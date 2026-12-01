@@ -1,11 +1,11 @@
 {
-  "asset_id": "d61048e6-f16c-4b25-8332-d20164706851",
-  "content_type": "image/png",
-  "created_at": "2026-12-01T23:45:20Z",
-  "original_filename": "teams-platform-icon.png",
+  "version": 1,
+  "asset_id": "6fe1e6ca-483f-4104-be5e-07f82cb2ebf1",
   "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
-  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/d61048e6-f16c-4b25-8332-d20164706851/teams-platform-icon.png",
-  "size": 3914,
-  "url": "/__l5e/assets-v1/d61048e6-f16c-4b25-8332-d20164706851/teams-platform-icon.png",
-  "version": 1
+  "url": "/__l5e/assets-v1/6fe1e6ca-483f-4104-be5e-07f82cb2ebf1/teams-platform-icon.png",
+  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/6fe1e6ca-483f-4104-be5e-07f82cb2ebf1/teams-platform-icon.png",
+  "original_filename": "teams-platform-icon.png",
+  "size": 24352,
+  "content_type": "image/png",
+  "created_at": "2026-12-01T23:52:05Z"
 }

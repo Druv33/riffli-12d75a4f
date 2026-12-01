@@ -37,3 +37,5 @@ use the editor.
 - Android permission flow lives in `src/routes/setup.tsx` (overlay → background → accessibility with prominent disclosure), BrainPal-style.
 - Floating bubble reads screen text only on bubble tap and only inserts text (never sends) — Play accessibility policy; it calls the public `/api/reply` route (rate-limited, capped input).
 - Capacitor CLI needs Node 24: run it via `nix shell nixpkgs#nodejs_24 -c node node_modules/@capacitor/cli/bin/capacitor ...`.
+- Platform icons share `src/lib/platform-icons.ts` and `PlatformIcon`; media uses asset pointers so directory rows and the reply picker show the same logos.
+- Content route metadata uses `pageMeta` so each screen supplies its own title and description.

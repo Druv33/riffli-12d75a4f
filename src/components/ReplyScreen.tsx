@@ -220,9 +220,11 @@ function AdvancedSheet() {
       <Drawer.Trigger className="press ml-auto flex items-center gap-1.5 rounded-full bg-secondary px-3 py-2 text-sm font-bold text-secondary-foreground"><SlidersHorizontal className="size-4" /><span className="sr-only">Style</span></Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-foreground/25" />
-        <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] max-w-md overflow-y-auto rounded-t-[32px] bg-background px-5 pb-10 pt-3">
+        <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] max-w-md flex-col rounded-t-[28px] bg-background px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3">
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" />
           <Drawer.Title className="text-2xl font-black">Make it sound like me</Drawer.Title>
+          <Drawer.Description className="mt-1 text-sm text-muted-foreground">Your personal writing preferences</Drawer.Description>
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {!pro && <p className="mt-1 text-sm font-bold text-warm-foreground">Sliders & language lock are Pro — <Link to="/pro" className="underline">unlock</Link></p>}
           <Field label="Language">
             <select disabled={!pro && s.language !== "Auto" && false} value={s.language} onChange={(e) => setState({ language: e.target.value })} className="w-full rounded-2xl border border-border bg-card px-4 py-3 font-bold">
@@ -239,7 +241,8 @@ function AdvancedSheet() {
           <Field label="My texting style (optional)">
             <textarea value={s.custom} disabled={!pro} onChange={(e) => setState({ custom: e.target.value.slice(0, 400) })} rows={3} placeholder="e.g. lowercase, short, I say 'haha' a lot, no 'dear'" className="w-full rounded-2xl border border-border bg-card p-3 font-semibold outline-hidden" />
           </Field>
-          <Drawer.Close className="btn-3d mt-6 h-14 w-full rounded-full font-black">Done</Drawer.Close>
+          </div>
+          <Drawer.Close asChild><Button variant="tactile" className="mt-3 h-12 shrink-0">Done</Button></Drawer.Close>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>

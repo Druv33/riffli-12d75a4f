@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: bun install
+      - name: Check published app URL
+        env:
+          RIFFLI_URL: ${{ vars.RIFFLI_URL }}
+        run: |
+          if [[ "$RIFFLI_URL" != https://* ]]; then
+            echo "Add an HTTPS RIFFLI_URL repository variable with this remix's published URL."
+            exit 1
+          fi
       - run: npx cap sync android
         env:
           RIFFLI_URL: ${{ vars.RIFFLI_URL }}

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AndroidRouteImport } from './routes/android'
 import { Route as AppsRouteImport } from './routes/apps'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as SavedRouteImport } from './routes/saved'
@@ -20,6 +21,11 @@ import { Route as ApiReplyRouteImport } from './routes/api/reply'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AndroidRoute = AndroidRouteImport.update({
+  id: '/android',
+  path: '/android',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppsRoute = AppsRouteImport.update({
@@ -55,6 +61,7 @@ const ApiReplyRoute = ApiReplyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
@@ -74,6 +82,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
@@ -84,12 +93,28 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/apps' | '/pro' | '/saved' | '/setup' | '/you' | '/api/reply'
+    | '/'
+    | '/android'
+    | '/apps'
+    | '/pro'
+    | '/saved'
+    | '/setup'
+    | '/you'
+    | '/api/reply'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/apps' | '/pro' | '/saved' | '/setup' | '/you' | '/api/reply'
+  to:
+    | '/'
+    | '/android'
+    | '/apps'
+    | '/pro'
+    | '/saved'
+    | '/setup'
+    | '/you'
+    | '/api/reply'
   id:
     | '__root__'
     | '/'
+    | '/android'
     | '/apps'
     | '/pro'
     | '/saved'
@@ -100,6 +125,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AndroidRoute: typeof AndroidRoute
   AppsRoute: typeof AppsRoute
   ProRoute: typeof ProRoute
   SavedRoute: typeof SavedRoute
@@ -115,6 +141,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/android': {
+      id: '/android'
+      path: '/android'
+      fullPath: '/android'
+      preLoaderRoute: typeof AndroidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apps': {
@@ -164,6 +197,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AndroidRoute: AndroidRoute,
   AppsRoute: AppsRoute,
   ProRoute: ProRoute,
   SavedRoute: SavedRoute,

@@ -65,7 +65,7 @@
   --color-blush: var(--blush);
   --color-butter: var(--butter);
   --color-peach: var(--peach);
-  --font-display: "Nunito", ui-rounded, system-ui, "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif;
+  --font-display: "Bricolage Grotesque", "Nunito", ui-rounded, system-ui, "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif;
   --font-sans: "Nunito", ui-rounded, system-ui, "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -141,8 +141,16 @@
 @keyframes riff-breathe { 0%,100% { transform: translateY(0) scale(1,1) } 50% { transform: translateY(-3px) scale(1.02,.98) } }
 @keyframes riff-blink { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(.1) } }
 @keyframes riff-hop { 0%,100% { transform: translateY(0) rotate(0) } 30% { transform: translateY(-14px) rotate(-6deg) } 60% { transform: translateY(0) rotate(4deg) } }
+@keyframes riff-tilt { 0%,100% { transform: rotate(0) } 30% { transform: rotate(-7deg) } 60% { transform: rotate(3deg) } }
 @keyframes riff-think { 0%,100% { transform: rotate(-4deg) } 50% { transform: rotate(4deg) } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(14px) scale(.96) } to { opacity: 1; transform: none } }
 @keyframes dot { 0%,80%,100% { opacity: .25; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-4px) } }
 .anim-pop { animation: pop-in 420ms cubic-bezier(.34,1.56,.64,1) both; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+@layer base {
+  h1, h2, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+}
+@keyframes hand-tap { 0%,100% { transform: translate(0,0) scale(1) } 45% { transform: translate(-6px,-4px) scale(1) } 60% { transform: translate(-6px,-4px) scale(.85) } 75% { transform: translate(-6px,-4px) scale(1) } }
+@keyframes toggle-on { 0%,40% { left: 2px; background: var(--muted-foreground) } 60%,100% { left: calc(100% - 18px); background: var(--peach) } }
+@keyframes sheet-up { from { transform: translateY(100%) } to { transform: none } }

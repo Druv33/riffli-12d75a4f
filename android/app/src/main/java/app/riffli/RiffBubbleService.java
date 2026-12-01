@@ -52,8 +52,14 @@ public class RiffBubbleService extends Service {
     private void showBubble() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         bubble = new ImageView(this);
-        bubble.setImageResource(R.drawable.riff_bubble);
-        bubble.setElevation(dp(8));
+        bubble.setImageResource(R.drawable.riff_bubble_img);
+        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.parseColor("#FAF3E3")); ring.setStroke(dp(2), Color.parseColor("#FFC184"));
+        bubble.setBackground(ring); bubble.setPadding(dp(3), dp(3), dp(3), dp(3));
+        bubble.setElevation(dp(10));
+        // gentle idle "breathing"
+        android.animation.ObjectAnimator br = android.animation.ObjectAnimator.ofPropertyValuesHolder(bubble,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.05f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, .96f));
+        br.setDuration(1600); br.setRepeatCount(-1); br.setRepeatMode(android.animation.ValueAnimator.REVERSE); br.start();
         bp = new WindowManager.LayoutParams(dp(60), dp(60), overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         bp.gravity = Gravity.TOP | Gravity.START; bp.x = 0; bp.y = dp(240);
         bubble.setOnTouchListener(new View.OnTouchListener() {
@@ -75,6 +81,36 @@ public class RiffBubbleService extends Service {
             }
         });
         wm.addView(bubble, bp);
+        android.content.SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
+        if (!pref.getBoolean("tip", false)) { pref.edit().putBoolean("tip", true).apply(); showTip(); }
+    }
+
+    private void showTip() {
+        LinearLayout tip = new LinearLayout(this); tip.setOrientation(LinearLayout.VERTICAL); tip.setGravity(Gravity.CENTER_HORIZONTAL);
+        int p = dp(18); tip.setPadding(p, p, p, p);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#FAF8F2")); bg.setCornerRadius(dp(26)); bg.setStroke(dp(1), Color.parseColor("#E9E4DD"));
+        tip.setBackground(bg); tip.setElevation(dp(14));
+        TextView t = new TextView(this); t.setText("Open any chat and tap me.\nI'll suggest what to say!"); t.setGravity(Gravity.CENTER); t.setTextSize(16); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextColor(Color.parseColor("#24212B"));
+        tip.addView(t);
+        TextView ok = pill("Got it", true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48)); lp.topMargin = dp(14);
+        tip.addView(ok, lp);
+        WindowManager.LayoutParams wl = new WindowManager.LayoutParams(dp(280), -2, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        wl.gravity = Gravity.TOP | Gravity.START; wl.x = dp(16); wl.y = bp.y + dp(70);
+        ok.setOnClickListener(v -> wm.removeView(tip));
+        tip.setScaleX(.8f); tip.setScaleY(.8f); tip.setAlpha(0);
+        wm.addView(tip, wl);
+        tip.animate().scaleX(1).scaleY(1).alpha(1).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator());
+    }
+
+    /** BrainPal-style tactile pill button. */
+    private TextView pill(String text, boolean primary) {
+        TextView b = new TextView(this); b.setText(text); b.setGravity(Gravity.CENTER); b.setTypeface(Typeface.DEFAULT_BOLD); b.setTextSize(15);
+        b.setTextColor(Color.parseColor(primary ? "#3A2410" : "#24212B")); b.setPadding(dp(16), dp(8), dp(16), dp(8));
+        GradientDrawable g = primary ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor("#FFF0B8"), Color.parseColor("#FFC184")}) : new GradientDrawable();
+        if (!primary) g.setColor(Color.parseColor("#F1EEE7"));
+        g.setCornerRadius(dp(40)); b.setBackground(g);
+        b.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) v.animate().scaleX(.95f).scaleY(.95f).setDuration(80); else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) v.animate().scaleX(1).scaleY(1).setDuration(160); return false; });
+        return b;
     }
 
     private void onBubbleTap() {
@@ -100,10 +136,20 @@ public class RiffBubbleService extends Service {
         GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#FAF8F2")); bg.setCornerRadius(dp(28)); bg.setStroke(dp(1), Color.parseColor("#E9E4DD"));
         panel.setBackground(bg); panel.setElevation(dp(12));
         LinearLayout head = new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = new TextView(this); t.setText("Riff's ideas"); t.setTextSize(18); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextColor(Color.parseColor("#24212B"));
+        ImageView face = new ImageView(this); face.setImageResource(R.drawable.riff_thinking);
+        head.addView(face, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView t = new TextView(this); t.setText("  Riff's ideas"); t.setTextSize(18); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextColor(Color.parseColor("#24212B"));
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = new TextView(this); x.setText("✕"); x.setTextSize(18); x.setPadding(dp(12), 0, 0, 0); x.setOnClickListener(v -> closePanel());
         head.addView(x); panel.addView(head);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout tones = new LinearLayout(this);
+        for (String tn : new String[]{"Natural", "Funny", "Flirty", "Confident", "Polite", "Professional"}) {
+            TextView c = pill(tn, tn.equals(tone)); c.setTextSize(13);
+            c.setOnClickListener(v -> { tone = tn; closePanel(); onBubbleTap(); });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, dp(36)); l.rightMargin = dp(6); tones.addView(c, l);
+        }
+        hs.addView(tones); LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2); hl.topMargin = dp(10); panel.addView(hs, hl);
         status = new TextView(this); status.setTextColor(Color.parseColor("#77717D")); status.setPadding(0, dp(8), 0, dp(4)); panel.addView(status);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -2, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.BOTTOM; lp.y = dp(90); lp.horizontalMargin = 0.03f;
@@ -132,20 +178,30 @@ public class RiffBubbleService extends Service {
 
     private void showSuggestions(JSONArray s) {
         if (panel == null) return;
-        status.setText("Tap one to put it in the message box");
+        status.setText("Tap a reply to add it · you press Send");
+        TextView again = pill("↻  New ideas", false); again.setOnClickListener(v -> { closePanel(); onBubbleTap(); });
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(44)); al.topMargin = dp(10);
         String[] colors = {"#FFF0B8", "#E4DAFF", "#C3EEDC"};
         for (int i = 0; i < s.length(); i++) {
             JSONObject o = s.optJSONObject(i); if (o == null) continue;
             final String text = o.optString("text");
             TextView card = new TextView(this);
-            card.setText(o.optString("label") + "\n" + text);
+            android.text.SpannableString sp = new android.text.SpannableString(o.optString("label").toUpperCase() + "\n" + text);
+            int ll = o.optString("label").length();
+            sp.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, ll, 0);
+            sp.setSpan(new android.text.style.RelativeSizeSpan(.75f), 0, ll, 0);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(Color.parseColor("#77717D")), 0, ll, 0);
+            card.setText(sp); card.setLineSpacing(dp(2), 1f);
             card.setTextColor(Color.parseColor("#24212B")); card.setTextSize(15); card.setPadding(dp(14), dp(12), dp(14), dp(12));
             GradientDrawable g = new GradientDrawable(); g.setColor(Color.WHITE); g.setCornerRadius(dp(20)); g.setStroke(dp(2), Color.parseColor(colors[i % 3]));
             card.setBackground(g);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8);
             card.setOnClickListener(v -> pick(text));
+            card.setAlpha(0); card.setTranslationY(dp(16));
             panel.addView(card, lp);
+            card.animate().alpha(1).translationY(0).setStartDelay(i * 90L).setDuration(280).setInterpolator(new android.view.animation.OvershootInterpolator());
         }
+        panel.addView(again, al);
     }
 
     private void pick(String text) {

@@ -16,6 +16,8 @@ public class RiffPlugin extends Plugin {
         r.put("overlay", Settings.canDrawOverlays(getContext()));
         r.put("reader", RiffAccessibilityService.instance != null);
         r.put("running", RiffBubbleService.running);
+        android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        r.put("background", pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
         call.resolve(r);
     }
     @PluginMethod public void openOverlaySettings(PluginCall call) {
@@ -25,6 +27,10 @@ public class RiffPlugin extends Plugin {
     @PluginMethod public void openReaderSettings(PluginCall call) {
         Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i); call.resolve();
+    }
+    @PluginMethod public void requestBackground(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve();
     }
     @PluginMethod public void start(PluginCall call) {
         RiffBubbleService.apiBase = call.getString("apiBase", "");

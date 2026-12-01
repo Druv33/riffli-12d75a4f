@@ -34,5 +34,6 @@ use the editor.
 - AI replies go through `src/lib/reply.functions.ts` → `reply.server.ts` (streamResponse + json_schema); keep prompts server-side.
 - Demo entitlement logic is isolated in `store.ts` (isPro/remaining); production billing must be server-verified, never trust the local flag.
 - Android APK = Capacitor shell loading the live web URL (`capacitor.config.ts`, RIFFLI_URL) because AI runs server-side; native Java in `android/app/src/main/java/app/riffli/`.
+- Android permission flow lives in `src/routes/setup.tsx` (overlay → background → accessibility with prominent disclosure), BrainPal-style.
 - Floating bubble reads screen text only on bubble tap and only inserts text (never sends) — Play accessibility policy; it calls the public `/api/reply` route (rate-limited, capped input).
 - Capacitor CLI needs Node 24: run it via `nix shell nixpkgs#nodejs_24 -c node node_modules/@capacitor/cli/bin/capacitor ...`.

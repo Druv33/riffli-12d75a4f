@@ -1,0 +1,168 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
+import { Riff } from "@/components/Riff";
+import { haptic } from "@/components/Shell";
+import { Riff as RiffNative, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { useStore } from "@/lib/store";
+
+export const Route = createFileRoute("/setup")({
+  head: () => ({ meta: [{ title: "Set up Floating Riff · Riffli" }] }),
+  component: Setup,
+});
+
+type Key = "overlay" | "background" | "reader";
+const STEPS: { key: Key; title: string; sub: string; setting: string; steps: string[] }[] = [
+  { key: "overlay", title: "Display over other apps", sub: "To show Riff on your chats", setting: "Display over other apps", steps: ['Tap on "Riffli"', 'Turn on the "Allow display over other apps" toggle'] },
+  { key: "background", title: "Background", sub: "To keep Riff ready", setting: "Battery", steps: ['Tap "Allow" on the pop-up'] },
+  { key: "reader", title: "Accessibility", sub: "To read the chat & add your reply", setting: "Accessibility", steps: ['Tap on "Downloaded apps"', 'Tap on "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
+];
+
+function Setup() {
+  const native = isAndroidApp();
+  const s = useStore();
+  const nav = useNavigate();
+  const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false, background: false });
+  const [guide, setGuide] = useState<Key | null>(null);
+  const [disclosure, setDisclosure] = useState(false);
+  const [why, setWhy] = useState(false);
+
+  const refresh = () => native && RiffNative.status().then(setSt).catch(() => {});
+  useEffect(() => {
+    refresh();
+    const on = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+
+  const done = { overlay: st.overlay, background: !!st.background, reader: st.reader };
+  const current = STEPS.find((x) => !done[x.key])?.key ?? null;
+
+  const allow = (k: Key) => {
+    haptic();
+    if (!native) { toast("Install the Riffli Android app to allow this"); return; }
+    if (k === "reader") setDisclosure(true);
+    else if (k === "background") RiffNative.requestBackground().then(() => setTimeout(refresh, 600));
+    else setGuide(k);
+  };
+  const openSettings = (k: Key) => {
+    setGuide(null);
+    if (k === "overlay") RiffNative.openOverlaySettings();
+    if (k === "reader") RiffNative.openReaderSettings();
+  };
+  const start = async () => {
+    haptic(30);
+    await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language });
+    toast.success("Riff is floating! Open WhatsApp, Instagram or Tinder and tap Riff.");
+    nav({ to: "/" });
+  };
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
+      <button onClick={() => nav({ to: "/" })} aria-label="Close" className="press grid size-10 place-items-center self-end rounded-full bg-muted"><X className="size-5" /></button>
+      <div className="flex flex-1 flex-col justify-center">
+        <div className="mx-auto"><Riff mood={current ? "curious" : "success"} size={130} /></div>
+        <h1 className="mt-2 text-center text-[30px] font-extrabold leading-[1.1]">{current ? <>Enable permissions to<br />float Riff on your chats</> : <>All set!<br />Riff is ready to help</>}</h1>
+        <div className="mt-8 space-y-1">
+          {STEPS.map((x, i) => {
+            const ok = done[x.key];
+            const locked = !ok && current !== x.key;
+            return (
+              <div key={x.key} style={{ animationDelay: `${i * 80}ms` }} className={`anim-pop flex items-center gap-3 py-3 transition-opacity ${locked ? "opacity-35" : ""}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[17px] font-extrabold">{x.title}</p>
+                  <p className="text-sm font-semibold text-muted-foreground">{x.sub}</p>
+                </div>
+                {ok ? (
+                  <span className="grid size-9 place-items-center rounded-full bg-accent"><Check className="size-5" strokeWidth={3} /></span>
+                ) : (
+                  <button disabled={locked} onClick={() => allow(x.key)} className="btn-3d h-11 rounded-full px-6 text-[15px] font-black">Allow</button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {!current && native && <button onClick={start} className="btn-3d mt-8 h-16 w-full rounded-full text-lg font-black">Start Floating Riff</button>}
+        {!native && <p className="mt-6 rounded-2xl bg-butter/60 p-4 text-center text-sm font-bold">This setup works in the Riffli Android app. On the web, copy a message and paste it on the Reply screen.</p>}
+      </div>
+      <button onClick={() => setWhy(true)} className="press card-soft mt-6 flex w-full items-center gap-3 rounded-full px-4 py-3.5 text-left">
+        <BadgeCheck className="size-6 shrink-0 fill-butter text-[oklch(0.62_0.14_50)]" />
+        <span className="flex-1 font-bold">Why should I give this permission?</span>
+        <ChevronRight className="size-5 text-muted-foreground" />
+      </button>
+
+      {guide && (
+        <Sheet onClose={() => setGuide(null)}>
+          <PhoneGuide k={guide} />
+          <ol className="mt-5 space-y-2.5">
+            {STEPS.find((x) => x.key === guide)!.steps.map((t, i) => (
+              <li key={t} className="flex items-center gap-3 font-bold"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-black text-background">{i + 1}</span>{t}</li>
+            ))}
+          </ol>
+          <button onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-full text-lg font-black">Got it</button>
+        </Sheet>
+      )}
+      {disclosure && (
+        <Sheet onClose={() => setDisclosure(false)}>
+          <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can read your chat</h2>
+          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads the messages visible on screen to suggest replies, and types the reply you choose into the message box. Riff never sends messages, never reads passwords, and never runs this in the background.</p>
+          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Your chats are never stored or shared.</p>
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</button>
+            <button onClick={() => { setDisclosure(false); setGuide("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</button>
+          </div>
+        </Sheet>
+      )}
+      {why && (
+        <Sheet onClose={() => setWhy(false)}>
+          <h2 className="text-2xl font-extrabold">Why Riff needs these</h2>
+          <ul className="mt-4 space-y-3 font-semibold text-muted-foreground">
+            <li><b className="text-foreground">Display over other apps</b> — shows the little Riff bubble on WhatsApp, Instagram, Tinder and others.</li>
+            <li><b className="text-foreground">Background</b> — keeps Riff from being closed by battery saver.</li>
+            <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat and types your chosen reply. You always press Send.</li>
+          </ul>
+          <button onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</button>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-foreground/30" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ animation: "sheet-up 380ms cubic-bezier(.32,1.2,.5,1)" }} className="mx-auto w-full max-w-md rounded-t-[32px] bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-3">
+        <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-border" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Animated mock of the Android settings screen the user will see. */
+function PhoneGuide({ k }: { k: Key }) {
+  const rows = k === "overlay" ? ["Account Centre", "Airtel", "Android Auto", "Riffli", "Calculator", "Camera"] : ["Accessibility Menu", "Accessibility button", "Shortcut from Lock screen", "Downloaded apps", "Riffli"];
+  return (
+    <div className="mx-auto w-[78%] rounded-[30px] border-[6px] border-foreground bg-card p-3 shadow-xl">
+      <p className="px-1 pb-2 text-xs font-black">{k === "overlay" ? "← Display over other apps" : "← Accessibility"}</p>
+      <div className="space-y-1">
+        {rows.map((r) => {
+          const hit = r === "Riffli" || (k === "reader" && r === "Downloaded apps");
+          return (
+            <div key={r} className={`relative flex items-center gap-2 rounded-xl px-2 py-2 text-[11px] font-bold ${hit ? "bg-butter" : ""}`}>
+              {r === "Riffli" ? <Riff size={18} /> : <span className="size-[18px] rounded-md bg-muted" />}
+              <span className="flex-1">{r}</span>
+              {r === "Riffli" ? (
+                <span className="relative h-5 w-9 rounded-full bg-muted"><span className="absolute top-0.5 size-4 rounded-full" style={{ animation: "toggle-on 2.4s ease-in-out infinite" }} /></span>
+              ) : (
+                <span className="text-[9px] text-muted-foreground">{k === "overlay" ? "Allowed" : ""}</span>
+              )}
+              {r === "Riffli" && <span className="absolute right-6 top-4 text-xl" style={{ animation: "hand-tap 2.4s ease-in-out infinite" }}>👆</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

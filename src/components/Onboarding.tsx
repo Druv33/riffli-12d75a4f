@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { Riff, type Mood } from "./Riff";
 import { haptic } from "./Shell";
 import { setState } from "@/lib/store";
+import { isAndroidApp } from "@/lib/native";
 
 const FOCUS = ["Everyday chats", "Dating and flirting", "Social media", "Professional conversations", "Everything"];
 const LANGS = ["Auto", "English", "Roman Hinglish", "Hindi", "Gujarati"];
@@ -16,6 +17,7 @@ export function Onboarding() {
   const finish = () => {
     haptic(20);
     setState({ onboarded: true, focus: focus || "Everything", language: lang, style });
+    if (isAndroidApp()) location.assign("/setup");
   };
   const next = () => {
     haptic();

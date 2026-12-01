@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "89d2fc48-8c83-499e-b33a-9e57c572ae1d",
-  "project_id": "6ce23b74-269f-4d08-8d5d-2c7e15190eba",
-  "url": "/__l5e/assets-v1/89d2fc48-8c83-499e-b33a-9e57c572ae1d/tinder-platform-icon.png",
-  "r2_key": "a/v1/6ce23b74-269f-4d08-8d5d-2c7e15190eba/89d2fc48-8c83-499e-b33a-9e57c572ae1d/tinder-platform-icon.png",
-  "original_filename": "tinder-platform-icon.png",
-  "size": 1801,
   "content_type": "image/jpeg",
-  "created_at": "2026-12-01T23:45:11Z"
+  "created_at": "2026-12-01T23:45:11Z",
+  "original_filename": "tinder-platform-icon.png",
+  "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
+  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/89d2fc48-8c83-499e-b33a-9e57c572ae1d/tinder-platform-icon.png",
+  "size": 1801,
+  "url": "/__l5e/assets-v1/89d2fc48-8c83-499e-b33a-9e57c572ae1d/tinder-platform-icon.png",
+  "version": 1
 }

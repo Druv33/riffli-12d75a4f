@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "06a316eb-4dd5-4ebb-91de-59d8233209d9",
-  "project_id": "6ce23b74-269f-4d08-8d5d-2c7e15190eba",
-  "url": "/__l5e/assets-v1/06a316eb-4dd5-4ebb-91de-59d8233209d9/instagram-platform-icon.png",
-  "r2_key": "a/v1/6ce23b74-269f-4d08-8d5d-2c7e15190eba/06a316eb-4dd5-4ebb-91de-59d8233209d9/instagram-platform-icon.png",
-  "original_filename": "instagram-platform-icon.png",
-  "size": 8100,
   "content_type": "image/png",
-  "created_at": "2026-12-01T23:45:08Z"
+  "created_at": "2026-12-01T23:45:08Z",
+  "original_filename": "instagram-platform-icon.png",
+  "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
+  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/06a316eb-4dd5-4ebb-91de-59d8233209d9/instagram-platform-icon.png",
+  "size": 8100,
+  "url": "/__l5e/assets-v1/06a316eb-4dd5-4ebb-91de-59d8233209d9/instagram-platform-icon.png",
+  "version": 1
 }

@@ -1,4 +1,6 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
+import { PlatformPicker } from "./PlatformPicker";
 import { FloatingCard } from "./FloatingCard";
 import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +13,7 @@ import { Riff, type Mood } from "./Riff";
 import { Chip, haptic } from "./Shell";
 import { getReplies } from "@/lib/reply.functions";
 import type { ReplyResult } from "@/lib/reply.server";
-import { PLATFORMS, TONES, LANGUAGES, GOALS, TWEAKS } from "@/lib/catalog";
+import { TONES, LANGUAGES, GOALS, TWEAKS } from "@/lib/catalog";
 import { useStore, setState, isPro, remaining, consumeGeneration } from "@/lib/store";
 import { offlineReplies } from "@/lib/offline";
 
@@ -21,7 +23,10 @@ async function shrink(file: File): Promise<string> {
   const c = document.createElement("canvas");
   c.width = img.width * scale;
   c.height = img.height * scale;
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  const context = c.getContext("2d");
+  if (!context) throw new Error("Could not load this image");
+  context.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
   return c.toDataURL("image/jpeg", 0.82);
 }
 
@@ -31,7 +36,7 @@ export function ReplyScreen() {
   const left = remaining(s);
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
-  const [goal, setGoal] = useState(GOALS[0]!);
+  const [goal, setGoal] = useState("Reply to a message");
   const [result, setResult] = useState<ReplyResult & { offline?: boolean }>();
   const [editing, setEditing] = useState<number | null>(null);
   const [mood, setMood] = useState<Mood>("happy");
@@ -101,66 +106,59 @@ export function ReplyScreen() {
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between">
-        <span className="text-2xl font-black tracking-tight">riffli</span>
+        <span className="font-display text-2xl font-bold">riffli</span>
         <Link to="/pro" className="press flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-extrabold text-secondary-foreground">
           <Crown className="size-3.5" /> {pro ? `Pro · ${left} left` : `${left} free left`}
         </Link>
       </header>
 
       <div className="flex items-center gap-3">
-        <Riff mood={m.isPending ? "thinking" : mood} size={84} key={mood} />
+        <Riff mood={m.isPending ? "thinking" : mood} size={76} key={mood} />
         <div>
-          <h1 className="text-[26px] font-black leading-tight">{m.isPending ? "Thinking…" : "What's on your mind?"}</h1>
-          <p className="text-sm font-semibold text-muted-foreground">Paste their message — Riff finds your words.</p>
+          <h1 className="text-[26px] font-bold leading-tight">{m.isPending ? "Thinking…" : "A reply that feels like you."}</h1>
+          <p className="text-sm font-semibold text-muted-foreground">What did they say?</p>
         </div>
       </div>
 
-      <div className="card-soft rounded-[28px] p-4">
+      <div className="composer-surface rounded-[20px] p-4">
         <div className="mb-2 flex items-center gap-2">
-          <select
-            aria-label="Platform"
-            value={s.platform}
-            onChange={(e) => setState({ platform: e.target.value })}
-            className="rounded-full bg-muted px-3 py-1.5 text-sm font-bold outline-hidden"
-          >
-            {Object.entries(PLATFORMS).map(([cat, list]) => (
-              <optgroup key={cat} label={cat}>{list.map((p) => <option key={p}>{p}</option>)}</optgroup>
-            ))}
-          </select>
-          {profile && <span className="text-xs font-bold text-muted-foreground">profile: {profile.tone}</span>}
+          <PlatformPicker />
+          {profile && <span className="text-xs font-bold text-muted-foreground">{profile.tone}</span>}
         </div>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
+          aria-label="Message to reply to"
           rows={4}
           placeholder={'e.g. "Aaj ka kya plan hai? 😄"'}
-          className="w-full resize-none bg-transparent text-[17px] font-semibold leading-relaxed outline-hidden placeholder:text-muted-foreground/60"
+          className="w-full resize-none bg-transparent text-[16px] font-medium leading-relaxed outline-hidden placeholder:text-muted-foreground/60"
         />
         {image && (
           <div className="relative mb-2 inline-block">
             <img src={image} alt="Chat screenshot" className="h-24 rounded-2xl border border-border object-cover" />
-            <button onClick={() => setImage(undefined)} aria-label="Remove screenshot" className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-foreground text-background"><X className="size-3.5" /></button>
+            <Button variant="ghost" onClick={() => setImage(undefined)} aria-label="Remove screenshot" className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-foreground text-background"><X className="size-3.5" /></Button>
           </div>
         )}
-        <div className="flex gap-2">
-          <button onClick={paste} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ClipboardPaste className="size-4" />Paste</button>
-          <button onClick={() => fileRef.current?.click()} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ImagePlus className="size-4" />Screenshot</button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={paste} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ClipboardPaste className="size-4" />Paste</Button>
+          <Button variant="ghost" onClick={() => fileRef.current?.click()} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ImagePlus className="size-4" />Screenshot</Button>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setImage(await shrink(f)); e.target.value = ""; }} />
           <AdvancedSheet />
         </div>
       </div>
 
-      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-        {GOALS.map((g) => <Chip key={g} active={goal === g} onClick={() => setGoal(g)}>{g}</Chip>)}
-      </div>
+      <label className="flex items-center justify-between gap-3">
+        <span className="section-label mb-0">I want to</span>
+        <select aria-label="Reply goal" value={goal} onChange={(e) => setGoal(e.target.value)} className="min-w-0 max-w-[75%] rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold outline-hidden">{GOALS.map((g) => <option key={g}>{g}</option>)}</select>
+      </label>
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
         {TONES.slice(0, pro ? TONES.length : 5).map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{t}</Chip>)}
         {!pro && <Link to="/pro" className="shrink-0"><Chip>+8 Pro tones</Chip></Link>}
       </div>
 
-      <button onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-16 w-full items-center justify-center gap-2 rounded-full text-lg font-black">
+      <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">
         {m.isPending ? <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-foreground" style={{ animation: `dot 1s ${i * 0.15}s infinite` }} />)}</span> : "Find my reply"}
-      </button>
+      </Button>
 
       {!result && <FloatingCard />}
 
@@ -175,7 +173,7 @@ export function ReplyScreen() {
             )}
           </div>
           {result.suggestions.map((r, i) => (
-            <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[24px] p-4">
+            <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[18px] p-4">
               <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold ${["bg-butter", "bg-secondary", "bg-accent"][i % 3]}`}>{r.label}</span>
               {editing === i ? (
                 <textarea autoFocus value={r.text} onChange={(e) => updateSuggestion(i, e.target.value)} onBlur={() => setEditing(null)} rows={3} className="mt-2 w-full resize-none rounded-2xl bg-muted p-3 text-[17px] font-semibold outline-hidden" />
@@ -183,7 +181,7 @@ export function ReplyScreen() {
                 <p className="mt-2 text-[17px] font-semibold leading-relaxed">{r.text}</p>
               )}
               <div className="mt-3 flex items-center gap-1.5">
-                <button onClick={() => copy(r.text)} className="press flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-extrabold text-background"><Copy className="size-4" />Copy</button>
+                <Button variant="ghost" onClick={() => copy(r.text)} className="press flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-extrabold text-background"><Copy className="size-4" />Copy</Button>
                 <IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil className="size-4" /></IconBtn>
                 <IconBtn label="Save" onClick={() => save(r.text, r.label)}><Bookmark className="size-4" /></IconBtn>
                 {"share" in navigator && <IconBtn label="Share" onClick={() => navigator.share({ text: r.text }).catch(() => {})}><span className="text-xs font-black">↗</span></IconBtn>}
@@ -197,10 +195,10 @@ export function ReplyScreen() {
                 {TWEAKS.map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}
               </div>
               {result.meaning && (
-                <button onClick={() => setShowMeaning((v) => !v)} className="card-soft w-full rounded-[24px] p-4 text-left">
-                  <span className="flex items-center gap-2 font-extrabold"><Lightbulb className="size-4 text-[oklch(0.62_0.14_50)]" />What could this mean?</span>
+                <Button variant="ghost" onClick={() => setShowMeaning((v) => !v)} className="card-soft w-full rounded-[18px] p-4 text-left">
+                  <span className="flex items-center gap-2 font-extrabold"><Lightbulb className="size-4 text-warm-foreground" />What could this mean?</span>
                   {showMeaning && <p className="anim-pop mt-2 font-semibold text-muted-foreground">{result.meaning}</p>}
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -211,7 +209,7 @@ export function ReplyScreen() {
 }
 
 function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return <button aria-label={label} onClick={onClick} className="press grid size-9 place-items-center rounded-full bg-muted">{children}</button>;
+  return <Button variant="ghost" aria-label={label} onClick={onClick} className="press grid size-9 place-items-center rounded-full bg-muted">{children}</Button>;
 }
 
 function AdvancedSheet() {
@@ -219,13 +217,13 @@ function AdvancedSheet() {
   const pro = isPro(s);
   return (
     <Drawer.Root>
-      <Drawer.Trigger className="press ml-auto flex items-center gap-1.5 rounded-full bg-secondary px-3 py-2 text-sm font-bold text-secondary-foreground"><SlidersHorizontal className="size-4" />Style</Drawer.Trigger>
+      <Drawer.Trigger className="press ml-auto flex items-center gap-1.5 rounded-full bg-secondary px-3 py-2 text-sm font-bold text-secondary-foreground"><SlidersHorizontal className="size-4" /><span className="sr-only">Style</span></Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-foreground/25" />
         <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] max-w-md overflow-y-auto rounded-t-[32px] bg-background px-5 pb-10 pt-3">
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" />
           <Drawer.Title className="text-2xl font-black">Make it sound like me</Drawer.Title>
-          {!pro && <p className="mt-1 text-sm font-bold text-[oklch(0.62_0.14_50)]">Sliders & language lock are Pro — <Link to="/pro" className="underline">unlock</Link></p>}
+          {!pro && <p className="mt-1 text-sm font-bold text-warm-foreground">Sliders & language lock are Pro — <Link to="/pro" className="underline">unlock</Link></p>}
           <Field label="Language">
             <select disabled={!pro && s.language !== "Auto" && false} value={s.language} onChange={(e) => setState({ language: e.target.value })} className="w-full rounded-2xl border border-border bg-card px-4 py-3 font-bold">
               {LANGUAGES.map((l) => <option key={l} value={l}>{l === "Auto" ? "Auto-match conversation" : l}</option>)}
@@ -234,7 +232,7 @@ function AdvancedSheet() {
           <Field label="Length"><Seg options={["Short", "Medium", "Detailed"]} value={s.length} onChange={(v) => setState({ length: v })} /></Field>
           <Field label="Emoji"><Seg options={["None", "Minimal", "Match conversation"]} value={s.emoji} onChange={(v) => setState({ emoji: v })} /></Field>
           {(["formality", "playfulness", "directness"] as const).map((k) => (
-            <Field key={k} label={`${k[0]!.toUpperCase() + k.slice(1)} · ${s[k]}/5`}>
+            <Field key={k} label={`${k.charAt(0).toUpperCase() + k.slice(1)} · ${s[k]}/5`}>
               <input type="range" min={1} max={5} disabled={!pro} value={s[k]} onChange={(e) => setState({ [k]: Number(e.target.value) })} className="w-full accent-[var(--peach)]" />
             </Field>
           ))}
@@ -253,7 +251,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Seg({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex rounded-full bg-muted p-1">
-      {options.map((o) => <button key={o} onClick={() => onChange(o)} className={`flex-1 rounded-full py-2 text-sm font-bold transition-all ${value === o ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{o}</button>)}
+      {options.map((o) => <Button variant="ghost" key={o} onClick={() => onChange(o)} className={`flex-1 rounded-full py-2 text-sm font-bold transition-all ${value === o ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{o}</Button>)}
     </div>
   );
 }

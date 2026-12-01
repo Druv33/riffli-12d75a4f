@@ -1,3 +1,5 @@
+import { pageMeta } from "@/lib/page-meta";
+import { Button } from "@/components/ui/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -8,7 +10,7 @@ import { Riff as RiffNative, isAndroidApp, type RiffStatus } from "@/lib/native"
 import { useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/setup")({
-  head: () => ({ meta: [{ title: "Set up Floating Riff · Riffli" }] }),
+  head: () => pageMeta("Floating Riff setup · Riffli", "Review and enable Android overlay, background and accessibility permissions for Floating Riff."),
   component: Setup,
 });
 
@@ -60,7 +62,7 @@ function Setup() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
-      <button onClick={() => nav({ to: "/" })} aria-label="Close" className="press grid size-10 place-items-center self-end rounded-full bg-muted"><X className="size-5" /></button>
+      <Button variant="ghost" onClick={() => nav({ to: "/" })} aria-label="Close" className="press grid size-10 place-items-center self-end rounded-full bg-muted"><X className="size-5" /></Button>
       <div className="flex flex-1 flex-col justify-center">
         <div className="mx-auto"><Riff mood={current ? "curious" : "success"} size={130} /></div>
         <h1 className="mt-2 text-center text-[30px] font-extrabold leading-[1.1]">{current ? <>Enable permissions to<br />float Riff on your chats</> : <>All set!<br />Riff is ready to help</>}</h1>
@@ -77,40 +79,40 @@ function Setup() {
                 {ok ? (
                   <span className="grid size-9 place-items-center rounded-full bg-accent"><Check className="size-5" strokeWidth={3} /></span>
                 ) : (
-                  <button disabled={locked} onClick={() => allow(x.key)} className="btn-3d h-11 rounded-full px-6 text-[15px] font-black">Allow</button>
+                  <Button variant="ghost" disabled={locked} onClick={() => allow(x.key)} className="btn-3d h-11 rounded-full px-6 text-[15px] font-black">Allow</Button>
                 )}
               </div>
             );
           })}
         </div>
-        {!current && native && <button onClick={start} className="btn-3d mt-8 h-16 w-full rounded-full text-lg font-black">Start Floating Riff</button>}
+        {!current && native && <Button variant="ghost" onClick={start} className="btn-3d mt-8 h-16 w-full rounded-2xl text-base font-bold">Start Floating Riff</Button>}
         {!native && <p className="mt-6 rounded-2xl bg-butter/60 p-4 text-center text-sm font-bold">This setup works in the Riffli Android app. On the web, copy a message and paste it on the Reply screen.</p>}
       </div>
-      <button onClick={() => setWhy(true)} className="press card-soft mt-6 flex w-full items-center gap-3 rounded-full px-4 py-3.5 text-left">
-        <BadgeCheck className="size-6 shrink-0 fill-butter text-[oklch(0.62_0.14_50)]" />
+      <Button variant="ghost" onClick={() => setWhy(true)} className="press card-soft mt-6 flex w-full items-center gap-3 rounded-full px-4 py-3.5 text-left">
+        <BadgeCheck className="size-6 shrink-0 fill-butter text-warm-foreground" />
         <span className="flex-1 font-bold">Why should I give this permission?</span>
         <ChevronRight className="size-5 text-muted-foreground" />
-      </button>
+      </Button>
 
       {guide && (
         <Sheet onClose={() => setGuide(null)}>
           <PhoneGuide k={guide} />
           <ol className="mt-5 space-y-2.5">
-            {STEPS.find((x) => x.key === guide)!.steps.map((t, i) => (
+            {(STEPS.find((x) => x.key === guide)?.steps ?? []).map((t, i) => (
               <li key={t} className="flex items-center gap-3 font-bold"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-black text-background">{i + 1}</span>{t}</li>
             ))}
           </ol>
-          <button onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-full text-lg font-black">Got it</button>
+          <Button variant="ghost" onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-2xl text-base font-bold">Got it</Button>
         </Sheet>
       )}
       {disclosure && (
         <Sheet onClose={() => setDisclosure(false)}>
           <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can read your chat</h2>
-          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads the messages visible on screen to suggest replies, and types the reply you choose into the message box. Riff never sends messages, never reads passwords, and never runs this in the background.</p>
-          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Your chats are never stored or shared.</p>
+          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads the messages visible on screen to suggest replies, and types the reply you choose into the message box. Riff never sends messages, never reads passwords, and never reads chats in the background.</p>
+          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Visible messages are sent to AI only when you tap Riff.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
-            <button onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</button>
-            <button onClick={() => { setDisclosure(false); setGuide("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</button>
+            <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
+            <Button variant="ghost" onClick={() => { setDisclosure(false); setGuide("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
           </div>
         </Sheet>
       )}
@@ -122,7 +124,7 @@ function Setup() {
             <li><b className="text-foreground">Background</b> — keeps Riff from being closed by battery saver.</li>
             <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat and types your chosen reply. You always press Send.</li>
           </ul>
-          <button onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</button>
+          <Button variant="ghost" onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</Button>
         </Sheet>
       )}
     </div>

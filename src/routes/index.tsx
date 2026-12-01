@@ -1,3 +1,4 @@
+import { pageMeta } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/Shell";
 import { Onboarding } from "@/components/Onboarding";
@@ -6,7 +7,7 @@ import { Riff } from "@/components/Riff";
 import { useStore, useHydrated } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Riffli — Your words, just better" }] }),
+  head: () => pageMeta("Riffli — Replies that feel like you", "Write natural multilingual replies from messages and screenshots with Riffli."),
   component: Index,
 });
 

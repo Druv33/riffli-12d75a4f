@@ -1,0 +1,2 @@
+{ "name": "Riffli — Your words, just better", "short_name": "Riffli", "start_url": "/", "display": "standalone", "background_color": "#FAF8F2", "theme_color": "#FAF8F2",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

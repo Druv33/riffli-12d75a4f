@@ -1,23 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Shell } from "@/components/Shell";
+import { Onboarding } from "@/components/Onboarding";
+import { ReplyScreen } from "@/components/ReplyScreen";
+import { Riff } from "@/components/Riff";
+import { useStore, useHydrated } from "@/lib/store";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({ meta: [{ title: "Riffli — Your words, just better" }] }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const s = useStore();
+  const hydrated = useHydrated();
+  if (!hydrated) return <div className="grid min-h-dvh place-items-center bg-background"><Riff size={110} /></div>;
+  if (!s.onboarded) return <Onboarding />;
+  return <Shell><ReplyScreen /></Shell>;
 }

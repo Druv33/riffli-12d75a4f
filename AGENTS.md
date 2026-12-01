@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- App state (prefs, saved replies, demo plan) lives in localStorage via `src/lib/store.ts`; no accounts by design (user wants no login).
+- AI replies go through `src/lib/reply.functions.ts` → `reply.server.ts` (streamResponse + json_schema); keep prompts server-side.
+- Demo entitlement logic is isolated in `store.ts` (isPro/remaining); production billing must be server-verified, never trust the local flag.

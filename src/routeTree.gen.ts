@@ -14,6 +14,7 @@ import { Route as AppsRouteImport } from './routes/apps'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as YouRouteImport } from './routes/you'
+import { Route as ApiReplyRouteImport } from './routes/api/reply'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const YouRoute = YouRouteImport.update({
   path: '/you',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiReplyRoute = ApiReplyRouteImport.update({
+  id: '/api/reply',
+  path: '/api/reply',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/you': typeof YouRoute
+  '/api/reply': typeof ApiReplyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/you': typeof YouRoute
+  '/api/reply': typeof ApiReplyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,14 @@ export interface FileRoutesById {
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/you': typeof YouRoute
+  '/api/reply': typeof ApiReplyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/apps' | '/pro' | '/saved' | '/you'
+  fullPaths: '/' | '/apps' | '/pro' | '/saved' | '/you' | '/api/reply'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/apps' | '/pro' | '/saved' | '/you'
-  id: '__root__' | '/' | '/apps' | '/pro' | '/saved' | '/you'
+  to: '/' | '/apps' | '/pro' | '/saved' | '/you' | '/api/reply'
+  id: '__root__' | '/' | '/apps' | '/pro' | '/saved' | '/you' | '/api/reply'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +86,7 @@ export interface RootRouteChildren {
   ProRoute: typeof ProRoute
   SavedRoute: typeof SavedRoute
   YouRoute: typeof YouRoute
+  ApiReplyRoute: typeof ApiReplyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +126,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof YouRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/reply': {
+      id: '/api/reply'
+      path: '/api/reply'
+      fullPath: '/api/reply'
+      preLoaderRoute: typeof ApiReplyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -125,6 +142,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProRoute: ProRoute,
   SavedRoute: SavedRoute,
   YouRoute: YouRoute,
+  ApiReplyRoute: ApiReplyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

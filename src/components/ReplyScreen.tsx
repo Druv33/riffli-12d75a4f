@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FloatingCard } from "./FloatingCard";
+import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,6 +39,9 @@ export function ReplyScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
   const profile = s.profiles[s.platform];
   const fn = useServerFn(getReplies);
+  useEffect(() => {
+    if (isAndroidApp()) RiffNative.takeSharedText().then((r) => r.text && setText(r.text)).catch(() => {});
+  }, []);
 
   const m = useMutation({
     mutationFn: (tweak?: string) =>
@@ -156,6 +161,8 @@ export function ReplyScreen() {
       <button onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-16 w-full items-center justify-center gap-2 rounded-full text-lg font-black">
         {m.isPending ? <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-foreground" style={{ animation: `dot 1s ${i * 0.15}s infinite` }} />)}</span> : "Find my reply"}
       </button>
+
+      {!result && <FloatingCard />}
 
       {result && result.suggestions.length > 0 && (
         <section className="space-y-3 pt-1">

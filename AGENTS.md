@@ -39,3 +39,4 @@ use the editor.
 - Capacitor CLI needs Node 24: run it via `nix shell nixpkgs#nodejs_24 -c node node_modules/@capacitor/cli/bin/capacitor ...`.
 - Platform icons share `src/lib/platform-icons.ts` and `PlatformIcon`; media uses asset pointers so directory rows and the reply picker show the same logos.
 - Content route metadata uses `pageMeta` so each screen supplies its own title and description.
+- Native DM extraction uses Android-independent ChatSnapshot rules with speaker attribution and a latest incoming target; reject uncertain captures and stale insertions to avoid replying in the wrong conversation.

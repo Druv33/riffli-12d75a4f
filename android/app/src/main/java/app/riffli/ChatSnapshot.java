@@ -1,0 +1,47 @@
+package app.riffli;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Android-independent visible-message rules, also exercised by the native regression test. */
+public final class ChatSnapshot {
+    public static final class Message {
+        public final String text, speaker;
+        public final int top, left;
+        public Message(String text, String speaker, int top, int left) {
+            this.text = text; this.speaker = speaker; this.top = top; this.left = left;
+        }
+    }
+
+    public static String speaker(String resourceIds, int left, int right, int screenLeft, int screenRight, boolean rtl) {
+        String ids = resourceIds.toLowerCase(java.util.Locale.ROOT);
+        if (ids.matches(".*(incoming|received|inbound).*")) return "THEM";
+        if (ids.matches(".*(outgoing|sent_message|outbound).*")) return "ME";
+        int width = screenRight - screenLeft;
+        if (width <= 0 || right - left > width * .85) return "UNKNOWN";
+        int startGap = left - screenLeft, endGap = screenRight - right;
+        if (Math.abs(startGap - endGap) < width * .12) return "UNKNOWN";
+        boolean onLeft = startGap < endGap;
+        return onLeft != rtl ? "THEM" : "ME";
+    }
+
+    public static String format(List<Message> input) {
+        List<Message> messages = new ArrayList<>(input);
+        messages.sort(Comparator.comparingInt((Message m) -> m.top).thenComparingInt(m -> m.left));
+        if (messages.isEmpty()) return "";
+        // An unreadable latest bubble is not permission to reply to an older message.
+        if (messages.get(messages.size() - 1).speaker.equals("UNKNOWN")) return "";
+        Message target = null;
+        for (Message message : messages) if (message.speaker.equals("THEM")) target = message;
+        if (target == null) return "";
+        StringBuilder result = new StringBuilder("VISIBLE_CHAT_ONLY; side attribution uses app IDs or layout, not certainty.\nRECENT_CONTEXT:\n");
+        for (int i = Math.max(0, messages.size() - 8); i < messages.size(); i++) {
+            Message message = messages.get(i);
+            result.append(message.speaker).append(": ").append(message.text.replace('\n', ' ')).append('\n');
+        }
+        return result.append("\nLAST_INCOMING_MESSAGE: ").append(target.text.replace('\n', ' ')).toString();
+    }
+
+    public static int initialX(int screenWidth, int bubbleSize) { return Math.max(0, (screenWidth - bubbleSize) / 2); }
+}

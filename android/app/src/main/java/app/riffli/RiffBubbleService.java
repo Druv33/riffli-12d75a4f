@@ -31,6 +31,7 @@ public class RiffBubbleService extends Service {
     private WindowManager.LayoutParams panelLp;
     private int requestSeq = 0;
     private String lastCapturedChat = "";
+    private String capturedPackage = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     public static void setChatVisible(Context ctx, boolean visible) {
@@ -102,7 +103,7 @@ public class RiffBubbleService extends Service {
         int size = dp(46);
         int screenW = getResources().getDisplayMetrics().widthPixels;
         bp = new WindowManager.LayoutParams(size, size, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        bp.gravity = Gravity.TOP | Gravity.START; bp.x = screenW - size - dp(12); bp.y = dp(210);
+        bp.gravity = Gravity.TOP | Gravity.START; bp.x = ChatSnapshot.initialX(screenW, size); bp.y = dp(12);
         bubble.setVisibility(startVisible ? View.VISIBLE : View.GONE);
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy; int ox, oy; boolean moved;
@@ -114,7 +115,7 @@ public class RiffBubbleService extends Service {
                         int sw = getResources().getDisplayMetrics().widthPixels;
                         int sh = getResources().getDisplayMetrics().heightPixels;
                         bp.x = Math.max(dp(4), Math.min(sw - size - dp(4), ox + (int) (e.getRawX() - sx)));
-                        bp.y = Math.max(dp(32), Math.min(sh - size - dp(48), oy + (int) (e.getRawY() - sy)));
+                        bp.y = Math.max(dp(8), Math.min(sh - size - dp(48), oy + (int) (e.getRawY() - sy)));
                         wm.updateViewLayout(bubble, bp);
                         repositionPanelUnderBubble();
                         return true;
@@ -161,28 +162,34 @@ public class RiffBubbleService extends Service {
         if (panel != null) { closePanel(); return; }
         RiffAccessibilityService a = RiffAccessibilityService.instance;
         String chat = a != null ? a.readVisibleChat() : "";
-        if (chat.isEmpty()) {
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) chat = String.valueOf(cm.getPrimaryClip().getItemAt(0).coerceToText(this));
-        }
         lastCapturedChat = chat;
+        capturedPackage = RiffAccessibilityService.lastPackage;
         openPanel();
         if (chat.trim().isEmpty()) {
             showLoading(false, null);
-            setStatus("Turn on 'Riff screen reading' in Riffli, or copy the message first.");
+            setStatus("Can't identify the incoming DM. Paste it in Riffli instead.");
             return;
         }
         triggerGeneration(chat);
     }
 
     private void triggerGeneration(String chat) {
+        RiffAccessibilityService reader = RiffAccessibilityService.instance;
+        String current = reader == null ? "" : reader.readVisibleChat();
+        if (current.isEmpty() || !capturedPackage.equals(RiffAccessibilityService.lastPackage)) {
+            closePanel(); return;
+        }
+        chat = current;
+        lastCapturedChat = current;
         final int seq = ++requestSeq;
         if (resultsBox != null) resultsBox.removeAllViews();
         String preview = lastLine(chat);
         setStatus("Replying to: \"" + preview + "\"");
         showLoading(true, "Crafting " + tone + " replies…");
         final String c = chat;
-        new Thread(() -> fetchReplies(c, seq)).start();
+        final String selectedTone = tone;
+        final String selectedPackage = capturedPackage;
+        new Thread(() -> fetchReplies(c, selectedTone, selectedPackage, seq)).start();
     }
 
     private void openPanel() {
@@ -259,8 +266,8 @@ public class RiffBubbleService extends Service {
     private void computePanelPosition(int panelW) {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int bx = bp != null ? bp.x : screenW - dp(58);
-        int by = bp != null ? bp.y : dp(210);
+        int bx = bp != null ? bp.x : ChatSnapshot.initialX(screenW, dp(46));
+        int by = bp != null ? bp.y : dp(12);
         int x = bx + dp(23) - panelW / 2;
         x = Math.max(dp(10), Math.min(screenW - panelW - dp(10), x));
         int y = by + dp(52);
@@ -305,21 +312,27 @@ public class RiffBubbleService extends Service {
         }
     }
 
-    private void fetchReplies(String chat, int seq) {
+    private void fetchReplies(String chat, String selectedTone, String selectedPackage, int seq) {
         String base = (apiBase != null && apiBase.startsWith("https://")) ? apiBase : DEFAULT_API_BASE;
+        HttpURLConnection c = null;
         try {
-            JSONObject body = new JSONObject().put("text", chat).put("tone", tone).put("language", language)
-                .put("platform", RiffAccessibilityService.lastPackage);
-            HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
+            JSONObject body = new JSONObject().put("text", chat).put("tone", selectedTone).put("language", "Auto")
+                .put("platform", selectedPackage);
+            c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
             c.setConnectTimeout(10000);
-            c.setReadTimeout(25000);
+            c.setReadTimeout(0);
             c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
-            c.getOutputStream().write(body.toString().getBytes("UTF-8"));
+            try (OutputStream output = c.getOutputStream()) { output.write(body.toString().getBytes("UTF-8")); }
             InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
-            String res = new BufferedReader(new InputStreamReader(in)).lines().reduce("", (a, b) -> a + b);
+            if (in == null) throw new IOException("Empty reply response");
+            String res;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+                res = reader.lines().reduce("", (a, b) -> a + b);
+            }
             JSONObject j = new JSONObject(res);
             if (j.has("error") && !j.isNull("error") && j.optJSONArray("suggestions") == null) {
-                if (seq == requestSeq) { showLoading(false, null); setStatus(j.getString("error")); }
+                String error = j.getString("error");
+                ui.post(() -> { if (seq == requestSeq && panel != null) { showLoading(false, null); setStatus(error); } });
                 return;
             }
             JSONArray s = j.getJSONArray("suggestions");
@@ -327,12 +340,14 @@ public class RiffBubbleService extends Service {
         } catch (Exception e) {
             JSONArray offline = buildOfflineReplies(chat);
             ui.post(() -> showSuggestions(offline, true, seq));
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
     private String lastLine(String chat) {
-        int idx = chat.lastIndexOf("LAST_MESSAGE:");
-        String l = idx >= 0 ? chat.substring(idx + 13).trim() : chat.trim();
+        int idx = chat.lastIndexOf("LAST_INCOMING_MESSAGE:");
+        String l = idx >= 0 ? chat.substring(idx + "LAST_INCOMING_MESSAGE:".length()).trim() : chat.trim();
         String[] lines = l.split("\\n+");
         l = lines.length > 0 ? lines[lines.length - 1].trim() : l;
         return l.length() > 32 ? l.substring(0, 32) + "…" : l;
@@ -340,6 +355,8 @@ public class RiffBubbleService extends Service {
 
     /** Real-chat-aware offline quick replies when internet is unavailable. */
     private JSONArray buildOfflineReplies(String chat) {
+        int targetIndex = chat.lastIndexOf("LAST_INCOMING_MESSAGE:");
+        if (targetIndex >= 0) chat = chat.substring(targetIndex + "LAST_INCOMING_MESSAGE:".length()).trim();
         String lower = chat.toLowerCase();
         boolean hinglish = lower.matches(".*\\b(kya|hai|haan|nahi|kal|aaj|bhai|yaar|theek|kar|raha|rahi|milte|plan|chal|baat)\\b.*");
         boolean isQuestion = chat.contains("?") || lower.contains("kya") || lower.contains("when") || lower.contains("where") || lower.contains("plan");
@@ -413,6 +430,11 @@ public class RiffBubbleService extends Service {
 
     private void pick(String text) {
         RiffAccessibilityService a = RiffAccessibilityService.instance;
+        if (a == null || !capturedPackage.equals(RiffAccessibilityService.lastPackage)
+                || !lastCapturedChat.equals(a.readVisibleChat())) {
+            Toast.makeText(this, "Chat changed — tap Riff for a fresh reply", Toast.LENGTH_SHORT).show();
+            closePanel(); return;
+        }
         boolean ok = a != null && a.insertIntoMessageBox(text);
         if (!ok) {
             ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Riff", text));

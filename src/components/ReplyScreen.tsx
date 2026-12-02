@@ -18,6 +18,14 @@ import { TONES, LANGUAGES, GOALS, TWEAKS } from "@/lib/catalog";
 import { useStore, setState, isPro, remaining, consumeGeneration } from "@/lib/store";
 import { offlineReplies } from "@/lib/offline";
 
+const PLACEHOLDERS: Record<string, string> = {
+  English: 'e.g. "What\'s the plan for tonight? 😄"',
+  "Roman Hinglish": 'e.g. "Aaj ka kya plan hai? 😄"',
+  Hindi: 'e.g. "आज का क्या प्लान है? 😄"',
+  Gujarati: 'e.g. "આજનો શું પ્લાન છે? 😄"',
+  Auto: 'e.g. "What\'s the plan for tonight? 😄"',
+};
+
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
   const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
@@ -131,7 +139,7 @@ export function ReplyScreen() {
           onChange={(e) => setText(e.target.value)}
           aria-label="Message to reply to"
           rows={4}
-          placeholder={'e.g. "Aaj ka kya plan hai? 😄"'}
+          placeholder={PLACEHOLDERS[s.language] ?? PLACEHOLDERS["English"]}
           className="w-full resize-none bg-transparent text-[16px] font-medium leading-relaxed outline-hidden placeholder:text-muted-foreground/60"
         />
         {image && (

@@ -337,49 +337,6 @@ public class RiffBubbleService extends Service {
         l = lines.length > 0 ? lines[lines.length - 1].trim() : l;
         return l.length() > 32 ? l.substring(0, 32) + "…" : l;
     }
-        for (String tn : new String[]{"Natural", "Funny", "Flirty", "Confident", "Polite", "Professional"}) {
-            TextView c = pill(tn, tn.equals(tone)); c.setTextSize(13);
-            c.setOnClickListener(v -> { tone = tn; closePanel(); onBubbleTap(); });
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, dp(36)); l.rightMargin = dp(6); tones.addView(c, l);
-        }
-        hs.addView(tones); LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2); hl.topMargin = dp(10); panel.addView(hs, hl);
-        status = new TextView(this); status.setTextColor(Color.parseColor("#77717D")); status.setPadding(0, dp(8), 0, dp(4)); panel.addView(status);
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -2, overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.BOTTOM; lp.y = dp(90); lp.horizontalMargin = 0.03f;
-        panel.setAlpha(0f); panel.setTranslationY(dp(40));
-        wm.addView(panel, lp);
-        panel.animate().alpha(1).translationY(0).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(1.2f));
-    }
-    private void setStatus(String s) { ui.post(() -> { if (status != null) status.setText(s); }); }
-    private void closePanel() { if (panel != null) { wm.removeView(panel); panel = null; } }
-
-    private void fetchReplies(String chat) {
-        String base = (apiBase != null && apiBase.startsWith("https://")) ? apiBase : DEFAULT_API_BASE;
-        try {
-            JSONObject body = new JSONObject().put("text", chat).put("tone", tone).put("language", language)
-                .put("platform", RiffAccessibilityService.lastPackage);
-            HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(25000);
-            c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
-            c.getOutputStream().write(body.toString().getBytes("UTF-8"));
-            InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
-            String res = new BufferedReader(new InputStreamReader(in)).lines().reduce("", (a, b) -> a + b);
-            JSONObject j = new JSONObject(res);
-            if (j.has("error") && !j.isNull("error") && j.optJSONArray("suggestions") == null) { setStatus(j.getString("error")); return; }
-            JSONArray s = j.getJSONArray("suggestions");
-            ui.post(() -> showSuggestions(s, false));
-        } catch (Exception e) {
-            JSONArray offline = buildOfflineReplies(chat);
-            ui.post(() -> showSuggestions(offline, true));
-        }
-    }
-
-    private String lastLine(String chat) {
-        String[] lines = chat.trim().split("\\n+");
-        String l = lines.length > 0 ? lines[lines.length - 1].trim() : chat.trim();
-        return l.length() > 42 ? l.substring(0, 42) + "…" : l;
-    }
 
     /** Real-chat-aware offline quick replies when internet is unavailable. */
     private JSONArray buildOfflineReplies(String chat) {

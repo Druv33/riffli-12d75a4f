@@ -22,6 +22,9 @@ public final class ChatSnapshotTest {
         equal("", ChatSnapshot.format(Arrays.asList(new ChatSnapshot.Message("Hi", "THEM", 100, 16), new ChatSnapshot.Message("Unknown", "UNKNOWN", 200, 16))));
         equal(157, ChatSnapshot.initialX(360, 46));
         equal(0, ChatSnapshot.initialX(40, 46));
+        java.util.List<ChatSnapshot.Message> longChat = new java.util.ArrayList<>();
+        for (int i = 0; i < 8; i++) longChat.add(new ChatSnapshot.Message("a".repeat(599), "THEM", i * 100, 16));
+        equal(true, ChatSnapshot.format(longChat).length() <= 4000);
         System.out.println("Native DM direction, latest incoming target, RTL, uncertainty and top-centre tests passed.");
     }
 }

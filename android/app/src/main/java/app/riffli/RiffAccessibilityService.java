@@ -44,6 +44,13 @@ public class RiffAccessibilityService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
+        if (pkg.equals(getPackageName()) && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            AccessibilityNodeInfo active = getRootInActiveWindow();
+            if (active != null && active.getPackageName() != null && active.getPackageName().toString().equals(getPackageName())) {
+                RiffBubbleService.setChatVisible(this, false);
+            }
+            return;
+        }
         // Ignore our own overlay/app, system UI, and soft keyboards so typing doesn't flicker the bubble
         if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard")) {
             return;

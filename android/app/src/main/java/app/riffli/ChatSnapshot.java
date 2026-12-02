@@ -36,7 +36,13 @@ public final class ChatSnapshot {
         for (Message message : messages) if (message.speaker.equals("THEM")) target = message;
         if (target == null) return "";
         StringBuilder result = new StringBuilder("VISIBLE_CHAT_ONLY; side attribution uses app IDs or layout, not certainty.\nRECENT_CONTEXT:\n");
-        for (int i = Math.max(0, messages.size() - 8); i < messages.size(); i++) {
+        int from = messages.size(), budget = 0;
+        while (from > Math.max(0, messages.size() - 8)) {
+            int size = messages.get(from - 1).text.length() + 12;
+            if (budget + size > 3200) break;
+            budget += size; from--;
+        }
+        for (int i = from; i < messages.size(); i++) {
             Message message = messages.get(i);
             result.append(message.speaker).append(": ").append(message.text.replace('\n', ' ')).append('\n');
         }

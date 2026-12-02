@@ -14,6 +14,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: bun install
+      - name: Check native DM rules
+        run: |
+          mkdir -p /tmp/riff-native-tests
+          javac -d /tmp/riff-native-tests android/app/src/main/java/app/riffli/ChatSnapshot.java android/app/src/test/java/app/riffli/ChatSnapshotTest.java
+          java -cp /tmp/riff-native-tests app.riffli.ChatSnapshotTest
       - run: npx cap sync android
         env:
           RIFFLI_URL: ${{ vars.RIFFLI_URL || 'https://riffli.lovable.app' }}

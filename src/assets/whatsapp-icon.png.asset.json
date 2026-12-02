@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "a97d2c75-fb65-43fe-9fdd-1087e0600b26",
-  "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
-  "url": "/__l5e/assets-v1/a97d2c75-fb65-43fe-9fdd-1087e0600b26/whatsapp-platform-icon.png",
-  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/a97d2c75-fb65-43fe-9fdd-1087e0600b26/whatsapp-platform-icon.png",
-  "original_filename": "whatsapp-platform-icon.png",
-  "size": 33884,
   "content_type": "image/png",
-  "created_at": "2026-12-01T23:52:03Z"
+  "created_at": "2026-12-01T23:52:03Z",
+  "original_filename": "whatsapp-platform-icon.png",
+  "project_id": "52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7",
+  "r2_key": "a/v1/52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7/a97d2c75-fb65-43fe-9fdd-1087e0600b26/whatsapp-platform-icon.png",
+  "size": 33884,
+  "url": "/__l5e/assets-v1/a97d2c75-fb65-43fe-9fdd-1087e0600b26/whatsapp-platform-icon.png",
+  "version": 1
 }

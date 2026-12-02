@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "931a6276-a9f3-45c6-b3c2-29881aab3273",
-  "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
-  "url": "/__l5e/assets-v1/931a6276-a9f3-45c6-b3c2-29881aab3273/telegram-platform-icon.png",
-  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/931a6276-a9f3-45c6-b3c2-29881aab3273/telegram-platform-icon.png",
-  "original_filename": "telegram-platform-icon.png",
-  "size": 21991,
   "content_type": "image/png",
-  "created_at": "2026-12-01T23:52:03Z"
+  "created_at": "2026-12-01T23:52:03Z",
+  "original_filename": "telegram-platform-icon.png",
+  "project_id": "52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7",
+  "r2_key": "a/v1/52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7/931a6276-a9f3-45c6-b3c2-29881aab3273/telegram-platform-icon.png",
+  "size": 21991,
+  "url": "/__l5e/assets-v1/931a6276-a9f3-45c6-b3c2-29881aab3273/telegram-platform-icon.png",
+  "version": 1
 }

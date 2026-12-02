@@ -1,11 +1,11 @@
 {
-  "version": 1,
   "asset_id": "b001c65b-43a4-48f5-9886-2e3b8ca6105d",
-  "project_id": "bcf7aa62-cdfd-44cc-964b-fab78989d0c2",
-  "url": "/__l5e/assets-v1/b001c65b-43a4-48f5-9886-2e3b8ca6105d/google-messages-platform-icon.svg",
-  "r2_key": "a/v1/bcf7aa62-cdfd-44cc-964b-fab78989d0c2/b001c65b-43a4-48f5-9886-2e3b8ca6105d/google-messages-platform-icon.svg",
-  "original_filename": "google-messages-platform-icon.svg",
-  "size": 708,
   "content_type": "image/svg+xml",
-  "created_at": "2026-12-01T23:54:01Z"
+  "created_at": "2026-12-01T23:54:01Z",
+  "original_filename": "google-messages-platform-icon.svg",
+  "project_id": "52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7",
+  "r2_key": "a/v1/52ed6d62-ac3d-43ed-a5b1-b50e6bb17de7/b001c65b-43a4-48f5-9886-2e3b8ca6105d/google-messages-platform-icon.svg",
+  "size": 708,
+  "url": "/__l5e/assets-v1/b001c65b-43a4-48f5-9886-2e3b8ca6105d/google-messages-platform-icon.svg",
+  "version": 1
 }

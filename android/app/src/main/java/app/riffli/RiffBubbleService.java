@@ -15,7 +15,8 @@ import java.net.*;
 /** User-started floating Riff bubble. Tap = read visible chat, get 3 replies, tap one to insert it. */
 public class RiffBubbleService extends Service {
     public static boolean running = false;
-    public static String apiBase = "";
+    public static final String DEFAULT_API_BASE = "https://riffli.lovable.app";
+    public static String apiBase = DEFAULT_API_BASE;
     public static String tone = "Natural";
     public static String language = "Auto";
     private WindowManager wm;
@@ -28,6 +29,12 @@ public class RiffBubbleService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && "STOP".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        android.content.SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
+        if (apiBase != null && apiBase.startsWith("https://")) {
+            pref.edit().putString("apiBase", apiBase).apply();
+        } else {
+            apiBase = pref.getString("apiBase", DEFAULT_API_BASE);
+        }
         startForegroundNote();
         if (bubble == null && Settings.canDrawOverlays(this)) showBubble();
         running = true;
@@ -123,7 +130,8 @@ public class RiffBubbleService extends Service {
         }
         openPanel();
         if (chat.trim().isEmpty()) { setStatus("Turn on 'Riff screen reading' in Riffli, or copy the message first."); return; }
-        setStatus("Riff is thinking…");
+        String preview = lastLine(chat);
+        setStatus("Reading: \"" + preview + "\" · Riff is thinking…");
         final String c = chat;
         new Thread(() -> fetchReplies(c)).start();
     }
@@ -161,10 +169,13 @@ public class RiffBubbleService extends Service {
     private void closePanel() { if (panel != null) { wm.removeView(panel); panel = null; } }
 
     private void fetchReplies(String chat) {
+        String base = (apiBase != null && apiBase.startsWith("https://")) ? apiBase : DEFAULT_API_BASE;
         try {
             JSONObject body = new JSONObject().put("text", chat).put("tone", tone).put("language", language)
                 .put("platform", RiffAccessibilityService.lastPackage);
-            HttpURLConnection c = (HttpURLConnection) new URL(apiBase + "/api/reply").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(25000);
             c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
             c.getOutputStream().write(body.toString().getBytes("UTF-8"));
             InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
@@ -172,13 +183,63 @@ public class RiffBubbleService extends Service {
             JSONObject j = new JSONObject(res);
             if (j.has("error") && !j.isNull("error") && j.optJSONArray("suggestions") == null) { setStatus(j.getString("error")); return; }
             JSONArray s = j.getJSONArray("suggestions");
-            ui.post(() -> showSuggestions(s));
-        } catch (Exception e) { setStatus("Couldn't reach Riff. Check internet."); }
+            ui.post(() -> showSuggestions(s, false));
+        } catch (Exception e) {
+            JSONArray offline = buildOfflineReplies(chat);
+            ui.post(() -> showSuggestions(offline, true));
+        }
     }
 
-    private void showSuggestions(JSONArray s) {
+    private String lastLine(String chat) {
+        String[] lines = chat.trim().split("\\n+");
+        String l = lines.length > 0 ? lines[lines.length - 1].trim() : chat.trim();
+        return l.length() > 42 ? l.substring(0, 42) + "…" : l;
+    }
+
+    /** Real-chat-aware offline quick replies when internet is unavailable. */
+    private JSONArray buildOfflineReplies(String chat) {
+        String lower = chat.toLowerCase();
+        boolean hinglish = lower.matches(".*\\b(kya|hai|haan|nahi|kal|aaj|bhai|yaar|theek|kar|raha|rahi|milte|plan|chal|baat)\\b.*");
+        boolean isQuestion = chat.contains("?") || lower.contains("kya") || lower.contains("when") || lower.contains("where") || lower.contains("plan");
+        boolean isSorry = lower.contains("sorry") || lower.contains("maaf") || lower.contains("late");
+        JSONArray arr = new JSONArray();
+        try {
+            if (hinglish) {
+                if (isSorry) {
+                    arr.put(new JSONObject().put("label", "Offline · Chill").put("text", "Arre koi baat nahi, sab theek hai! Jab free ho tab baat karte hain."));
+                    arr.put(new JSONObject().put("label", "Offline · Warm").put("text", "No worries yaar, tension mat lo. Baad mein aram se milte hain."));
+                    arr.put(new JSONObject().put("label", "Offline · Short").put("text", "Koi nahi, all good!"));
+                } else if (isQuestion) {
+                    arr.put(new JSONObject().put("label", "Offline · Natural").put("text", "Haan bilkul! Tum batao kitne baje aur kahan suit karega?"));
+                    arr.put(new JSONObject().put("label", "Offline · Chill").put("text", "Abhi thoda busy hu, thodi der mein pakka batata hu!"));
+                    arr.put(new JSONObject().put("label", "Offline · Fun").put("text", "Scene set hai! Bas time bata do, main ready hu."));
+                } else {
+                    arr.put(new JSONObject().put("label", "Offline · Natural").put("text", "Haan bilkul, sahi bola! Aur batao kya chal raha hai?"));
+                    arr.put(new JSONObject().put("label", "Offline · Warm").put("text", "Haha nice! Achha laga sun ke, baat karte hain."));
+                    arr.put(new JSONObject().put("label", "Offline · Short").put("text", "Done hai, milte hain!"));
+                }
+            } else {
+                if (isSorry) {
+                    arr.put(new JSONObject().put("label", "Offline · Warm").put("text", "No worries at all! Totally understand, catch up whenever you're free."));
+                    arr.put(new JSONObject().put("label", "Offline · Short").put("text", "All good, don't stress about it!"));
+                    arr.put(new JSONObject().put("label", "Offline · Friendly").put("text", "Happens to the best of us — we're good!"));
+                } else if (isQuestion) {
+                    arr.put(new JSONObject().put("label", "Offline · Natural").put("text", "Sounds good to me! What time works best for you?"));
+                    arr.put(new JSONObject().put("label", "Offline · Quick").put("text", "Give me a few minutes and I'll get back to you properly."));
+                    arr.put(new JSONObject().put("label", "Offline · Playful").put("text", "I'm in! Tell me the plan and I'll be there."));
+                } else {
+                    arr.put(new JSONObject().put("label", "Offline · Natural").put("text", "Love that! Tell me more when you get a minute."));
+                    arr.put(new JSONObject().put("label", "Offline · Short").put("text", "Sounds great, thanks for letting me know!"));
+                    arr.put(new JSONObject().put("label", "Offline · Friendly").put("text", "Haha totally agree with you on that one."));
+                }
+            }
+        } catch (Exception ignored) {}
+        return arr;
+    }
+
+    private void showSuggestions(JSONArray s, boolean offline) {
         if (panel == null) return;
-        status.setText("Tap a reply to add it · you press Send");
+        status.setText(offline ? "Offline quick replies from this chat · tap to add" : "AI replies ready · tap one to add, you press Send");
         TextView again = pill("↻  New ideas", false); again.setOnClickListener(v -> { closePanel(); onBubbleTap(); });
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(44)); al.topMargin = dp(10);
         String[] colors = {"#FFF0B8", "#E4DAFF", "#C3EEDC"};

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { PlatformPicker } from "./PlatformPicker";
+import { SheetPicker } from "./SheetPicker";
 import { FloatingCard } from "./FloatingCard";
 import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
@@ -147,10 +148,18 @@ export function ReplyScreen() {
         </div>
       </div>
 
-      <label className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <span className="section-label mb-0">I want to</span>
-        <select aria-label="Reply goal" value={goal} onChange={(e) => setGoal(e.target.value)} className="min-w-0 max-w-[75%] rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold outline-hidden">{GOALS.map((g) => <option key={g}>{g}</option>)}</select>
-      </label>
+        <SheetPicker
+          title="What do you want to do?"
+          description="Pick your reply goal"
+          ariaLabel="Reply goal"
+          value={goal}
+          options={GOALS}
+          onChange={setGoal}
+          triggerClassName="max-w-[72%]"
+        />
+      </div>
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
         {TONES.slice(0, pro ? TONES.length : 5).map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{t}</Chip>)}
         {!pro && <Link to="/pro" className="shrink-0"><Chip>+8 Pro tones</Chip></Link>}
@@ -227,9 +236,14 @@ function AdvancedSheet() {
           <div className="min-h-0 flex-1 overflow-y-auto pb-3">
           {!pro && <p className="mt-1 text-sm font-bold text-warm-foreground">Sliders & language lock are Pro — <Link to="/pro" className="underline">unlock</Link></p>}
           <Field label="Language">
-            <select disabled={!pro && s.language !== "Auto" && false} value={s.language} onChange={(e) => setState({ language: e.target.value })} className="w-full rounded-2xl border border-border bg-card px-4 py-3 font-bold">
-              {LANGUAGES.map((l) => <option key={l} value={l}>{l === "Auto" ? "Auto-match conversation" : l}</option>)}
-            </select>
+            <SheetPicker
+              title="Reply language"
+              description="Auto-match replies in the same language & script"
+              value={s.language}
+              options={LANGUAGES.map((l) => ({ value: l, label: l === "Auto" ? "Auto-match conversation" : l }))}
+              onChange={(v) => setState({ language: v })}
+              triggerClassName="w-full h-12"
+            />
           </Field>
           <Field label="Length"><Seg options={["Short", "Medium", "Detailed"]} value={s.length} onChange={(v) => setState({ length: v })} /></Field>
           <Field label="Emoji"><Seg options={["None", "Minimal", "Match conversation"]} value={s.emoji} onChange={(v) => setState({ emoji: v })} /></Field>

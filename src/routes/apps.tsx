@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Drawer } from "vaul";
 import { Search, ChevronRight } from "lucide-react";
 import { PlatformIcon } from "@/components/PlatformIcon";
+import { SheetPicker } from "@/components/SheetPicker";
 import { Shell, Chip } from "@/components/Shell";
 import { PLATFORMS, TONES, LANGUAGES } from "@/lib/catalog";
 import { useStore, setState, type AppProfile } from "@/lib/store";
@@ -79,9 +80,14 @@ function ProfileSheet({ app, onClose }: { app: string | null; onClose: () => voi
           <p className="mt-4 mb-2 text-xs font-extrabold uppercase text-muted-foreground">Tone</p>
           <div className="flex flex-wrap gap-2">{TONES.map((t) => <Chip key={t} active={p.tone === t} onClick={() => set({ tone: t })}>{t}</Chip>)}</div>
           <p className="mt-5 mb-2 text-xs font-extrabold uppercase text-muted-foreground">Language</p>
-          <select value={p.language} onChange={(e) => set({ language: e.target.value })} className="w-full rounded-2xl border border-border bg-card px-4 py-3 font-bold">
-            {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
-          </select>
+          <SheetPicker
+            title={`${app ?? "App"} language`}
+            description="Choose default reply language for this app"
+            value={p.language}
+            options={LANGUAGES.map((l) => ({ value: l, label: l === "Auto" ? "Auto-match conversation" : l }))}
+            onChange={(v) => set({ language: v })}
+            triggerClassName="w-full h-12"
+          />
           <p className="mt-5 mb-2 text-xs font-extrabold uppercase text-muted-foreground">Length</p>
           <div className="flex gap-2">{["Short", "Medium", "Detailed"].map((l) => <Chip key={l} active={p.length === l} onClick={() => set({ length: l })}>{l}</Chip>)}</div>
           <p className="mt-5 mb-2 text-xs font-extrabold uppercase text-muted-foreground">Emoji</p>

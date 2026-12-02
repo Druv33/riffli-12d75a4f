@@ -28,6 +28,8 @@ export function Riff({ mood = "happy", size = 120, className = "" }: { mood?: Mo
         width={size}
         height={size}
         draggable={false}
+        loading="eager"
+        decoding="sync"
         className="relative size-full select-none object-contain"
         style={{ animation: ANIM[mood], transformOrigin: "50% 90%" }}
       />

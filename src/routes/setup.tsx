@@ -102,6 +102,12 @@ function Setup() {
               <li key={t} className="flex items-center gap-3 font-bold"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-black text-background">{i + 1}</span>{t}</li>
             ))}
           </ol>
+          {guide === "reader" && (
+            <div className="mt-4 rounded-2xl bg-butter/70 p-3.5 text-xs font-bold leading-relaxed text-foreground">
+              <p>If <b>Riffli</b> looks greyed out in Downloaded apps (Android 13+ APK security): open App Info → tap <b>⋮ (top right)</b> → <b>Allow restricted settings</b>, then return here.</p>
+              <Button variant="ghost" onClick={() => RiffNative.openAppInfo()} className="press mt-2.5 h-9 rounded-full bg-card px-4 text-xs font-black shadow-xs">Open App Info</Button>
+            </div>
+          )}
           <Button variant="ghost" onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-2xl text-base font-bold">Got it</Button>
         </Sheet>
       )}

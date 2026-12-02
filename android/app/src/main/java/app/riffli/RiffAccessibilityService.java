@@ -1,24 +1,45 @@
 package app.riffli;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Reads visible chat text only on demand (when the user taps the bubble). Never sends anything. */
 public class RiffAccessibilityService extends AccessibilityService {
     public static RiffAccessibilityService instance;
     public static String lastPackage = "";
+    private static final Set<String> CHAT_APPS = new HashSet<>(Arrays.asList(
+        "com.whatsapp", "com.whatsapp.w4b", "com.instagram.android", "com.tinder",
+        "com.bumble.app", "co.hinge.app", "org.telegram.messenger", "com.snapchat.android",
+        "com.facebook.orca", "com.discord", "com.google.android.apps.messaging",
+        "com.linkedin.android", "com.twitter.android", "com.zhiliaoapp.musically"
+    ));
 
     @Override protected void onServiceConnected() { instance = this; }
     @Override public void onDestroy() { instance = null; super.onDestroy(); }
     @Override public void onInterrupt() {}
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e.getPackageName() != null && !e.getPackageName().toString().equals(getPackageName()))
-            lastPackage = e.getPackageName().toString();
+        if (e.getPackageName() == null) return;
+        String pkg = e.getPackageName().toString();
+        if (!pkg.equals(getPackageName())) {
+            lastPackage = pkg;
+            if (CHAT_APPS.contains(pkg) && !RiffBubbleService.running && Settings.canDrawOverlays(this)) {
+                try {
+                    Intent i = new Intent(this, RiffBubbleService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                } catch (Exception ignored) {}
+            }
+        }
     }
 
     /** Last ~20 visible text lines of the chat app window. */

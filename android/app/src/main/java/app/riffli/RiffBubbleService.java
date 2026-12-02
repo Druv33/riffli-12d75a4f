@@ -38,7 +38,7 @@ public class RiffBubbleService extends Service {
         startForegroundNote();
         if (bubble == null && Settings.canDrawOverlays(this)) showBubble();
         running = true;
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private void startForegroundNote() {

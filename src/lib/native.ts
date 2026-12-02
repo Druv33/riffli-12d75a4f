@@ -5,6 +5,7 @@ type RiffNative = {
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
+  openAppInfo(): Promise<void>;
   requestBackground(): Promise<void>;
   start(o: { apiBase: string; tone: string; language: string }): Promise<void>;
   stop(): Promise<void>;

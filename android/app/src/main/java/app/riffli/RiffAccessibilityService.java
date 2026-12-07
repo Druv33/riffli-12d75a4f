@@ -16,159 +16,95 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Reads visible chat text only on demand (when the user taps the bubble). Never sends anything. */
+/** Reads visible content only on explicit bubble tap; insertion never sends. */
 public class RiffAccessibilityService extends AccessibilityService {
     public static RiffAccessibilityService instance;
     public static String lastPackage = "";
+    public static final Set<String> enabledApps = new HashSet<>();
+    public static final Set<String> enabledPackages = new HashSet<>();
     private static final Pattern NOISE_TIME = Pattern.compile("^\\d{1,2}:\\d{2}(\\s?[AaPp][Mm])?$");
-    private static final Set<String> CHAT_APPS = new HashSet<>(Arrays.asList(
-        "com.whatsapp", "com.whatsapp.w4b", "com.instagram.android", "com.tinder",
-        "com.bumble.app", "co.hinge.app", "org.telegram.messenger", "com.snapchat.android",
-        "com.facebook.orca", "com.discord", "com.google.android.apps.messaging",
-        "com.linkedin.android", "com.twitter.android", "com.zhiliaoapp.musically"
-    ));
-    private static final Set<String> NOISE_LABELS = new HashSet<>(Arrays.asList(
-        "online", "typing...", "typing…", "today", "yesterday", "message", "type a message",
-        "active now", "seen", "delivered", "sent", "unread", "audio call", "video call",
-        "search", "camera", "gallery", "send", "reply", "forward", "copy"
-    ));
+    private static final Set<String> CHAT_APPS = new HashSet<>(Arrays.asList("com.whatsapp", "com.whatsapp.w4b", "com.instagram.android", "com.tinder", "com.bumble.app", "co.hinge.app", "org.telegram.messenger", "com.snapchat.android", "com.facebook.orca", "com.discord", "com.google.android.apps.messaging", "com.linkedin.android", "com.twitter.android"));
+    private static final Set<String> ASSISTANT_APPS = new HashSet<>(Arrays.asList("com.android.chrome", "com.openai.chatgpt", "com.google.android.apps.bard", "com.anthropic.claude"));
+    private static final Set<String> NOISE_LABELS = new HashSet<>(Arrays.asList("online", "typing...", "typing…", "today", "yesterday", "message", "type a message", "active now", "seen", "delivered", "sent", "unread", "audio call", "video call", "search", "camera", "gallery", "send", "reply", "forward", "copy"));
 
     @Override protected void onServiceConnected() { instance = this; }
-    @Override public void onDestroy() {
-        instance = null;
-        RiffBubbleService.setChatVisible(this, false);
-        super.onDestroy();
-    }
+    @Override public void onDestroy() { instance = null; RiffBubbleService.setChatVisible(this, false); super.onDestroy(); }
     @Override public void onInterrupt() {}
-
+    private boolean allowed(String pkg) {
+        if (!enabledPackages.isEmpty()) return enabledPackages.contains(pkg);
+        if (!enabledApps.isEmpty()) return false;
+        return CHAT_APPS.contains(pkg) || ASSISTANT_APPS.contains(pkg);
+    }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
-        if (pkg.equals(getPackageName()) && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            AccessibilityNodeInfo active = getRootInActiveWindow();
-            if (active != null && active.getPackageName() != null && active.getPackageName().toString().equals(getPackageName())) {
-                RiffBubbleService.setChatVisible(this, false);
-            }
-            return;
-        }
-        // Ignore our own overlay/app, system UI, and soft keyboards so typing doesn't flicker the bubble
-        if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard")) {
-            return;
-        }
+        if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard")) { if (pkg.equals(getPackageName())) RiffBubbleService.setChatVisible(this, false); return; }
         AccessibilityNodeInfo appRoot = getActiveAppRoot();
-        String activePkg = (appRoot != null && appRoot.getPackageName() != null)
-            ? appRoot.getPackageName().toString()
-            : pkg;
-        if (activePkg.equals(getPackageName())) return;
-
+        String activePkg = appRoot != null && appRoot.getPackageName() != null ? appRoot.getPackageName().toString() : pkg;
+        if (activePkg.equals(getPackageName())) { RiffBubbleService.setChatVisible(this, false); return; }
         lastPackage = activePkg;
-        boolean inChatApp = CHAT_APPS.contains(activePkg);
-        boolean inChatScreen = inChatApp && appRoot != null && findEditable(appRoot) != null;
-
-        if (inChatScreen) {
+        boolean supported = allowed(activePkg);
+        boolean visible = supported && appRoot != null && (ASSISTANT_APPS.contains(activePkg) || enabledPackages.contains(activePkg) || findEditable(appRoot) != null);
+        if (visible) {
             if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
-                try {
-                    Intent i = new Intent(this, RiffBubbleService.class);
-                    i.putExtra("visible", true);
-                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
-                } catch (Exception ignored) {}
-            } else {
-                RiffBubbleService.setChatVisible(this, true);
-            }
-        } else {
-            RiffBubbleService.setChatVisible(this, false);
-        }
+                try { Intent i = new Intent(this, RiffBubbleService.class); i.putExtra("visible", true); if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); } catch (Exception ignored) {}
+            } else RiffBubbleService.setChatVisible(this, true);
+        } else RiffBubbleService.setChatVisible(this, false);
     }
-
     private AccessibilityNodeInfo getActiveAppRoot() {
         AccessibilityNodeInfo active = getRootInActiveWindow();
-        if (active != null && active.getPackageName() != null
-                && CHAT_APPS.contains(active.getPackageName().toString())) return active;
+        if (active != null && active.getPackageName() != null && allowed(active.getPackageName().toString())) return active;
         for (AccessibilityWindowInfo w : getWindows()) {
             AccessibilityNodeInfo r = w.getRoot();
-            if (r != null && r.getPackageName() != null
-                    && !r.getPackageName().toString().equals(getPackageName())
-                    && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && w.isActive()) {
-                return r;
-            }
+            if (r != null && r.getPackageName() != null && !r.getPackageName().toString().equals(getPackageName()) && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && w.isActive()) return r;
         }
         return getRootInActiveWindow();
     }
-
-    /** Reads recent visible messages and highlights the last DM message for focused replies. */
     public String readVisibleChat() {
         AccessibilityNodeInfo root = getActiveAppRoot();
-        if (root == null || root.getPackageName() == null || !CHAT_APPS.contains(root.getPackageName().toString())) return "";
+        if (root == null || root.getPackageName() == null || !allowed(root.getPackageName().toString())) return "";
+        String pkg = root.getPackageName().toString();
+        boolean generalScreen = ASSISTANT_APPS.contains(pkg) || (enabledPackages.contains(pkg) && !CHAT_APPS.contains(pkg));
         AccessibilityNodeInfo composer = findEditable(root);
+        Rect screen = new Rect(); root.getBoundsInScreen(screen);
+        int composerTop = screen.bottom;
+        if (composer != null) { Rect box = new Rect(); composer.getBoundsInScreen(box); composerTop = box.top; }
+        List<ChatSnapshot.Message> messages = new ArrayList<>(); collect(root, messages, screen, composerTop, generalScreen);
+        if (generalScreen) {
+            StringBuilder out = new StringBuilder("VISIBLE_SCREEN_ONLY; user explicitly requested help.\nSCREEN_CONTENT:\n");
+            int budget = 3800;
+            for (ChatSnapshot.Message m : messages) { if (m.text.length() + 1 > budget) break; out.append(m.text).append('\n'); budget -= m.text.length() + 1; }
+            return out.toString();
+        }
         if (composer == null) return "";
-        Rect screen = new Rect(), box = new Rect();
-        root.getBoundsInScreen(screen); composer.getBoundsInScreen(box);
-        List<ChatSnapshot.Message> messages = new ArrayList<>();
-        collect(root, messages, screen, box.top);
         return ChatSnapshot.format(messages);
     }
-
-    private void collect(AccessibilityNodeInfo n, List<ChatSnapshot.Message> out, Rect screen, int composerTop) {
-        if (n == null) return;
-        if (n.isPassword() || n.isEditable() || !n.isVisibleToUser()) return;
+    private void collect(AccessibilityNodeInfo n, List<ChatSnapshot.Message> out, Rect screen, int composerTop, boolean generalScreen) {
+        if (n == null || n.isPassword() || n.isEditable() || !n.isVisibleToUser()) return;
         CharSequence t = n.getText();
         if (t != null && n.getChildCount() == 0) {
-            String s = t.toString().trim();
-            Rect bounds = new Rect(); n.getBoundsInScreen(bounds);
-            String id = n.getViewIdResourceName();
-            String ids = id == null ? "" : id;
-            boolean messageNode = ids.toLowerCase(java.util.Locale.ROOT).matches(".*(message|msg|bubble|chat_text).*" );
-            Rect bubbleBounds = new Rect(bounds);
-            AccessibilityNodeInfo parent = n.getParent();
-            for (int depth = 0; parent != null && depth < 6; depth++) {
-                String parentId = parent.getViewIdResourceName();
-                if (parentId != null) ids += " " + parentId;
-                Rect candidate = new Rect(); parent.getBoundsInScreen(candidate);
-                if (candidate.width() >= bounds.width() && candidate.width() < screen.width() * .85
-                        && candidate.top >= screen.top && candidate.bottom <= composerTop) bubbleBounds.set(candidate);
-                parent = parent.getParent();
-            }
-            messageNode = messageNode || ids.toLowerCase(java.util.Locale.ROOT).matches(".*(message|msg|bubble|incoming|outgoing).*" );
-            if (s.length() >= 1 && s.length() < 600 && !isNoise(s) && messageNode
-                    && bounds.top > screen.top + Math.round(64 * getResources().getDisplayMetrics().density)
-                    && bounds.bottom <= composerTop && !bounds.isEmpty()) {
+            String text = t.toString().trim(); Rect bounds = new Rect(); n.getBoundsInScreen(bounds);
+            String id = n.getViewIdResourceName(); String ids = id == null ? "" : id;
+            Rect bubbleBounds = new Rect(bounds); AccessibilityNodeInfo parent = n.getParent();
+            for (int depth = 0; parent != null && depth < 6; depth++) { String parentId = parent.getViewIdResourceName(); if (parentId != null) ids += " " + parentId; Rect candidate = new Rect(); parent.getBoundsInScreen(candidate); if (candidate.width() >= bounds.width() && candidate.width() < screen.width() * .85 && candidate.top >= screen.top && candidate.bottom <= composerTop) bubbleBounds.set(candidate); parent = parent.getParent(); }
+            boolean messageNode = generalScreen || ids.toLowerCase(java.util.Locale.ROOT).matches(".*(message|msg|bubble|chat_text|incoming|outgoing).*");
+            if (!text.isEmpty() && text.length() < 1200 && !isNoise(text) && messageNode && bounds.top > screen.top + Math.round(48 * getResources().getDisplayMetrics().density) && bounds.bottom <= composerTop && !bounds.isEmpty()) {
                 boolean rtl = getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
-                String speaker = ChatSnapshot.speaker(ids, bubbleBounds.left, bubbleBounds.right, screen.left, screen.right, rtl);
-                boolean duplicate = false;
-                for (ChatSnapshot.Message m : out) if (m.top == bounds.top && m.text.equals(s)) duplicate = true;
-                if (!duplicate) out.add(new ChatSnapshot.Message(s, speaker, bounds.top, bounds.left));
+                String speaker = generalScreen ? "UNKNOWN" : ChatSnapshot.speaker(ids, bubbleBounds.left, bubbleBounds.right, screen.left, screen.right, rtl);
+                boolean duplicate = false; for (ChatSnapshot.Message m : out) if (m.top == bounds.top && m.text.equals(text)) duplicate = true;
+                if (!duplicate) out.add(new ChatSnapshot.Message(text, speaker, bounds.top, bounds.left));
             }
         }
-        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, screen, composerTop);
+        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, screen, composerTop, generalScreen);
     }
-
-    private boolean isNoise(String s) {
-        String low = s.toLowerCase();
-        if (NOISE_LABELS.contains(low)) return true;
-        if (NOISE_TIME.matcher(s).matches()) return true;
-        if (low.startsWith("last seen") || low.startsWith("active ")) return true;
-        return false;
-    }
-
-    /** Puts the chosen reply into the chat's message box. The user presses Send themselves. */
+    private boolean isNoise(String s) { String low = s.toLowerCase(); return NOISE_LABELS.contains(low) || NOISE_TIME.matcher(s).matches() || low.startsWith("last seen") || low.startsWith("active "); }
     public boolean insertIntoMessageBox(String text) {
-        AccessibilityNodeInfo root = getActiveAppRoot();
-        AccessibilityNodeInfo box = root == null ? null : findEditable(root);
-        if (box == null) return false;
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-        return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        AccessibilityNodeInfo root = getActiveAppRoot(); AccessibilityNodeInfo box = root == null ? null : findEditable(root); if (box == null) return false;
+        Bundle args = new Bundle(); args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text); box.performAction(AccessibilityNodeInfo.ACTION_FOCUS); return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
     }
-
     private AccessibilityNodeInfo findEditable(AccessibilityNodeInfo n) {
         if (n == null) return null;
-        if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) {
-            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(java.util.Locale.ROOT);
-            String hint = String.valueOf(n.getHintText()).toLowerCase(java.util.Locale.ROOT);
-            if (!id.contains("search") && !hint.contains("search")) return n;
-        }
-        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = findEditable(n.getChild(i)); if (f != null) return f; }
-        return null;
+        if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) { String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(java.util.Locale.ROOT); String hint = String.valueOf(n.getHintText()).toLowerCase(java.util.Locale.ROOT); if (!id.contains("search") && !hint.contains("search")) return n; }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = findEditable(n.getChild(i)); if (f != null) return f; } return null;
     }
 }

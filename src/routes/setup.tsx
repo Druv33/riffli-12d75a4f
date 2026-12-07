@@ -8,10 +8,12 @@ import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { Riff as RiffNative, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
+import { useAccount } from "@/lib/account";
+import { AppGate } from "@/components/AppGate";
 
 export const Route = createFileRoute("/setup")({
   head: () => pageMeta("Floating Riff setup · Riffli", "Review and enable Android overlay, background and accessibility permissions for Floating Riff."),
-  component: Setup,
+  component: SetupPage,
 });
 
 type Key = "overlay" | "background" | "reader";
@@ -21,9 +23,12 @@ const STEPS: { key: Key; title: string; sub: string; setting: string; steps: str
   { key: "reader", title: "Accessibility", sub: "To read the chat & add your reply", setting: "Accessibility", steps: ['Tap on "Downloaded apps"', 'Tap on "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
 ];
 
+function SetupPage() { return <AppGate><Setup /></AppGate>; }
+
 function Setup() {
   const native = isAndroidApp();
   const s = useStore();
+  const account = useAccount();
   const nav = useNavigate();
   const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false, background: false });
   const [guide, setGuide] = useState<Key | null>(null);
@@ -33,7 +38,12 @@ function Setup() {
   const refresh = () => native && RiffNative.status().then(setSt).catch(() => {});
   useEffect(() => {
     refresh();
-    const on = () => document.visibilityState === "visible" && refresh();
+    const on = () => {
+      if (document.visibilityState === "visible") {
+        refresh();
+        if (guide) toast("Changed the setting? Return here—Riff will check it automatically.");
+      }
+    };
     document.addEventListener("visibilitychange", on);
     return () => document.removeEventListener("visibilitychange", on);
   }, []);
@@ -55,7 +65,8 @@ function Setup() {
   };
   const start = async () => {
     haptic(30);
-    await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language });
+    if (!account.session?.access_token) { toast.error("Sign in with Google again"); return; }
+    await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language, accessToken: account.session.access_token, userId: account.session.user.id, apps: account.data?.apps ?? [] });
     toast.success("Riff is floating! Open WhatsApp, Instagram or Tinder and tap Riff.");
     nav({ to: "/" });
   };

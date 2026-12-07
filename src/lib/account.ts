@@ -88,8 +88,8 @@ export function useAccount() {
       return {
         consent: consent.data?.terms_version === TERMS_VERSION,
         onboarded: !!profile.data?.onboarded,
-        displayName: profile.data?.display_name || session?.user.user_metadata?.full_name || "Riffli friend",
-        avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.avatar_url || null,
+        displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
+        avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.["avatar_url"] || null,
         balance: wallet.data?.balance ?? 0,
         saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
         contacts: (contacts.data ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, goal: c.goal, notes: c.notes })),
@@ -120,8 +120,8 @@ export async function savePersonalisation(onboarded = true) {
   const s = useStore();
   const { error } = await supabase.from("profiles").upsert({
     id: data.user.id,
-    display_name: data.user.user_metadata?.full_name || null,
-    avatar_url: data.user.user_metadata?.avatar_url || null,
+    display_name: data.user.user_metadata?.["full_name"] || null,
+    avatar_url: data.user.user_metadata?.["avatar_url"] || null,
     onboarded,
     preferences: preferencesFromState(s),
     updated_at: new Date().toISOString(),

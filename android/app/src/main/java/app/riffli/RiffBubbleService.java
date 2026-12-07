@@ -20,6 +20,10 @@ public class RiffBubbleService extends Service {
     public static String apiBase = DEFAULT_API_BASE;
     public static String tone = "Natural";
     public static String language = "Auto";
+    public static String accessToken = "";
+    public static String userId = "";
+    private String goal = "Reply to a message";
+    private EditText customInput;
     private WindowManager wm;
     private ImageView bubble;
     private LinearLayout panel;
@@ -66,6 +70,8 @@ public class RiffBubbleService extends Service {
         } else {
             apiBase = pref.getString("apiBase", DEFAULT_API_BASE);
         }
+        if (accessToken == null || accessToken.isEmpty()) accessToken = pref.getString("accessToken", "");
+        if (userId == null || userId.isEmpty()) userId = pref.getString("userId", "");
         startForegroundNote();
         boolean startVisible = intent != null && intent.getBooleanExtra("visible", false);
         if (bubble == null && Settings.canDrawOverlays(this)) showBubble(startVisible);
@@ -93,8 +99,8 @@ public class RiffBubbleService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         bubble = new ImageView(this);
         bubble.setImageResource(R.drawable.riff_bubble_img);
-        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.parseColor("#FAF3E3")); ring.setStroke(dp(2), Color.parseColor("#FFC184"));
-        bubble.setBackground(ring); bubble.setPadding(dp(2), dp(2), dp(2), dp(2));
+        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.parseColor("#FAF3E3"));
+        bubble.setBackground(ring); bubble.setPadding(dp(1), dp(1), dp(1), dp(1));
         bubble.setElevation(dp(8));
         // gentle idle "breathing"
         android.animation.ObjectAnimator br = android.animation.ObjectAnimator.ofPropertyValuesHolder(bubble,
@@ -165,9 +171,14 @@ public class RiffBubbleService extends Service {
         lastCapturedChat = chat;
         capturedPackage = RiffAccessibilityService.lastPackage;
         openPanel();
+        if (accessToken.isEmpty() || userId.isEmpty()) {
+            showLoading(false, null);
+            setStatus("Open Riffli and sign in with Google first.");
+            return;
+        }
         if (chat.trim().isEmpty()) {
             showLoading(false, null);
-            setStatus("Can't identify the incoming DM. Paste it in Riffli instead.");
+            setStatus("No readable text here. Open a chat or article and tap again.");
             return;
         }
         triggerGeneration(chat);
@@ -184,12 +195,14 @@ public class RiffBubbleService extends Service {
         final int seq = ++requestSeq;
         if (resultsBox != null) resultsBox.removeAllViews();
         String preview = lastLine(chat);
-        setStatus("Replying to: \"" + preview + "\"");
-        showLoading(true, "Crafting " + tone + " replies…");
+        setStatus(goal.equals("Reply to a message") ? "Last message: \"" + preview + "\"" : goal + " · 1 credit");
+        showLoading(true, goal.equals("Reply to a message") ? "Reading the vibe…" : "Working on it…");
         final String c = chat;
         final String selectedTone = tone;
         final String selectedPackage = capturedPackage;
-        new Thread(() -> fetchReplies(c, selectedTone, selectedPackage, seq)).start();
+        final String selectedGoal = goal;
+        final String custom = customInput == null ? "" : customInput.getText().toString().trim();
+        new Thread(() -> fetchReplies(c, selectedTone, selectedPackage, selectedGoal, custom, seq)).start();
     }
 
     private void openPanel() {
@@ -210,7 +223,7 @@ public class RiffBubbleService extends Service {
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
         LinearLayout tones = new LinearLayout(this);
         final java.util.List<TextView> toneViews = new java.util.ArrayList<>();
-        final String[] toneList = new String[]{"Natural", "Funny", "Flirty", "Confident", "Polite", "Pro"};
+        final String[] toneList = new String[]{"Auto", "Natural", "Funny", "Confident", "Polite", "Pro"};
         for (String tn : toneList) {
             TextView c = pill(tn, tn.equals(tone)); c.setTextSize(11); c.setPadding(dp(10), dp(4), dp(10), dp(4));
             toneViews.add(c);
@@ -223,7 +236,18 @@ public class RiffBubbleService extends Service {
         }
         hs.addView(tones); LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2); hl.topMargin = dp(7); panel.addView(hs, hl);
 
-        // Compact animated generating indicator right below the tone chips
+        android.widget.HorizontalScrollView actionsScroll = new android.widget.HorizontalScrollView(this); actionsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout actions = new LinearLayout(this);
+        final String[] modes = new String[]{"Reply", "Meaning", "Summary", "Guide", "Ask anything"};
+        final String[] modeGoals = new String[]{"Reply to a message", "Understand the message", "Summarize this screen", "Guide me", "Ask anything"};
+        for (int i = 0; i < modes.length; i++) {
+            final int index = i; TextView action = pill(modes[i], false); action.setTextSize(11); action.setPadding(dp(9), dp(3), dp(9), dp(3));
+            action.setOnClickListener(v -> { goal = modeGoals[index]; if (!lastCapturedChat.trim().isEmpty()) triggerGeneration(lastCapturedChat); });
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, dp(27)); al.rightMargin = dp(4); actions.addView(action, al);
+        }
+        actionsScroll.addView(actions); LinearLayout.LayoutParams asl = new LinearLayout.LayoutParams(-1, -2); asl.topMargin = dp(4); panel.addView(actionsScroll, asl);
+
+        // Compact animated generating indicator right below the controls
         loadingRow = new LinearLayout(this);
         loadingRow.setOrientation(LinearLayout.HORIZONTAL);
         loadingRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -245,6 +269,11 @@ public class RiffBubbleService extends Service {
         resultsBox = new LinearLayout(this);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
         panel.addView(resultsBox, new LinearLayout.LayoutParams(-1, -2));
+
+        customInput = new EditText(this); customInput.setHint("Ask Riff anything…"); customInput.setTextSize(12); customInput.setSingleLine(true);
+        customInput.setPadding(dp(9), 0, dp(9), 0); GradientDrawable inputBg = new GradientDrawable(); inputBg.setColor(Color.WHITE); inputBg.setCornerRadius(dp(12)); inputBg.setStroke(dp(1), Color.parseColor("#E9E4DD")); customInput.setBackground(inputBg);
+        customInput.setOnEditorActionListener((v, actionId, event) -> { goal = "Ask anything"; triggerGeneration(lastCapturedChat); return true; });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(36)); clp.topMargin = dp(6); panel.addView(customInput, clp);
 
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int panelW = Math.min(dp(272), screenW - dp(24));
@@ -308,20 +337,22 @@ public class RiffBubbleService extends Service {
         if (pulseAnim != null) { pulseAnim.cancel(); pulseAnim = null; }
         if (panel != null) {
             try { wm.removeView(panel); } catch (Exception ignored) {}
-            panel = null; resultsBox = null; loadingRow = null; status = null; panelLp = null;
+            panel = null; resultsBox = null; loadingRow = null; status = null; panelLp = null; customInput = null;
         }
     }
 
-    private void fetchReplies(String chat, String selectedTone, String selectedPackage, int seq) {
+    private void fetchReplies(String chat, String selectedTone, String selectedPackage, String selectedGoal, String custom, int seq) {
         String base = (apiBase != null && apiBase.startsWith("https://")) ? apiBase : DEFAULT_API_BASE;
         HttpURLConnection c = null;
         try {
-            JSONObject body = new JSONObject().put("text", chat).put("tone", selectedTone).put("language", "Auto")
-                .put("platform", selectedPackage);
+            JSONObject body = new JSONObject().put("text", chat).put("tone", selectedTone).put("language", language)
+                .put("platform", selectedPackage).put("goal", selectedGoal).put("custom", custom)
+                .put("reference", userId + ":" + java.util.UUID.randomUUID().toString());
             c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
             c.setConnectTimeout(10000);
-            c.setReadTimeout(0);
+            c.setReadTimeout(45000);
             c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + accessToken);
             try (OutputStream output = c.getOutputStream()) { output.write(body.toString().getBytes("UTF-8")); }
             InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
             if (in == null) throw new IOException("Empty reply response");
@@ -332,17 +363,26 @@ public class RiffBubbleService extends Service {
             JSONObject j = new JSONObject(res);
             if (j.has("error") && !j.isNull("error") && j.optJSONArray("suggestions") == null) {
                 String error = j.getString("error");
-                ui.post(() -> { if (seq == requestSeq && panel != null) { showLoading(false, null); setStatus(error); } });
+                boolean noCredits = "NO_CREDITS".equals(j.optString("errorCode"));
+                ui.post(() -> { if (seq == requestSeq && panel != null) { showLoading(false, null); setStatus(error); if (noCredits) notifyCreditEmpty(); } });
                 return;
             }
             JSONArray s = j.getJSONArray("suggestions");
             ui.post(() -> showSuggestions(s, false, seq));
         } catch (Exception e) {
-            JSONArray offline = buildOfflineReplies(chat);
-            ui.post(() -> showSuggestions(offline, true, seq));
+            ui.post(() -> { if (seq == requestSeq && panel != null) { showLoading(false, null); setStatus("Network issue—no credit used. Tap New ideas to retry."); } });
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    private void notifyCreditEmpty() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("riff_account", "Riffli account", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(this, 22, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "riff_account") : new Notification.Builder(this);
+        nm.notify(22, builder.setSmallIcon(R.drawable.riff_bubble).setContentTitle("Riff needs a top-up").setContentText("Your credits are finished. Tap to add more—no subscription.").setAutoCancel(true).setContentIntent(open).build());
     }
 
     private String lastLine(String chat) {
@@ -422,7 +462,7 @@ public class RiffBubbleService extends Service {
             resultsBox.addView(card, lp);
             card.animate().alpha(1).translationY(0).setStartDelay(i * 65L).setDuration(220).setInterpolator(new android.view.animation.OvershootInterpolator());
         }
-        TextView again = pill("↻  New ideas", false); again.setTextSize(12); again.setPadding(dp(10), dp(4), dp(10), dp(4));
+        TextView again = pill("↻  Regenerate · 1 credit", false); again.setTextSize(12); again.setPadding(dp(10), dp(4), dp(10), dp(4));
         again.setOnClickListener(v -> { if (!lastCapturedChat.trim().isEmpty()) triggerGeneration(lastCapturedChat); });
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(32)); al.topMargin = dp(7);
         resultsBox.addView(again, al);

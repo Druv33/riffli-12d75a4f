@@ -1,13 +1,16 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean };
+export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
 type RiffNative = {
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
   openAppInfo(): Promise<void>;
   requestBackground(): Promise<void>;
-  start(o: { apiBase: string; tone: string; language: string }): Promise<void>;
+  requestNotifications(): Promise<void>;
+  notify(o: { title: string; body: string }): Promise<void>;
+  start(o: { apiBase: string; tone: string; language: string; accessToken: string; userId: string; apps?: NativeAppControl[] }): Promise<void>;
   stop(): Promise<void>;
   takeSharedText(): Promise<{ text: string | null }>;
 };

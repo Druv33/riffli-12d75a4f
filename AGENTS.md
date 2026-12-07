@@ -30,12 +30,12 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- App state (prefs, saved replies, demo plan) lives in localStorage via `src/lib/store.ts`; no accounts by design (user wants no login).
-- AI replies go through `src/lib/reply.functions.ts` → `reply.server.ts` (streamResponse + json_schema); keep prompts server-side.
-- Demo entitlement logic is isolated in `store.ts` (isPro/remaining); production billing must be server-verified, never trust the local flag.
+- Google is the only login; `src/lib/auth.tsx` owns sessions and `src/lib/account.ts` syncs private profiles, saved replies, contacts, app controls and credits through Lovable Cloud.
+- AI replies go through `src/lib/reply.functions.ts` → `reply.server.ts` (streamResponse + json_schema); keep prompts server-side. Every successful generation/regeneration spends one server-verified credit; failures are refunded automatically.
+- Credit packs are demo-only top-ups with no subscriptions or real payments; never trust a local balance or payment flag.
 - Android APK = Capacitor shell loading the live web URL (`capacitor.config.ts`, RIFFLI_URL) because AI runs server-side; native Java in `android/app/src/main/java/app/riffli/`.
-- Android permission flow lives in `src/routes/setup.tsx` (overlay → background → accessibility with prominent disclosure), BrainPal-style.
-- Floating bubble reads screen text only on bubble tap and only inserts text (never sends) — Play accessibility policy; it calls the public `/api/reply` route (rate-limited, capped input).
+- Android permission flow lives in `src/routes/setup.tsx` (overlay → background → accessibility with prominent disclosure), inspired by the reference flow but using original Riffli design.
+- Floating bubble reads visible content only on explicit bubble tap and only inserts text (never sends). It uses bearer-authenticated `/api/reply` with account-scoped credit charging and per-app enable controls.
 - Capacitor CLI needs Node 24: run it via `nix shell nixpkgs#nodejs_24 -c node node_modules/@capacitor/cli/bin/capacitor ...`.
 - Platform icons share `src/lib/platform-icons.ts` and `PlatformIcon`; media uses asset pointers so directory rows and the reply picker show the same logos.
 - Content route metadata uses `pageMeta` so each screen supplies its own title and description.

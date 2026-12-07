@@ -57,7 +57,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
       <div className="flex gap-1.5">{Array.from({ length: total }, (_, i) => <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-primary" : "bg-muted"}`} />)}</div>
       <div key={step} className="anim-pop mt-5 flex-1">
         <div className="flex items-center gap-3">
-          <div className="shrink-0"><Riff size={64} mood={moods[step]} /></div>
+          <div className="shrink-0"><Riff size={64} mood={moods[step] ?? "happy"} /></div>
           <p className="rounded-2xl rounded-tl-md bg-butter px-4 py-3 text-sm font-extrabold leading-snug">{["I'll learn what you need—no generic replies.", "I'll turn that into your superpower.", "Your language. Your natural voice.", "Tiny details make replies feel human.", "Pick what sounds most like you."][step]}</p>
         </div>
         {step === 0 && <><Heading title="What should Riff help with?" sub="Choose your main goal. You can use every mode later." /><div className="mt-4 space-y-2">{FOCUS.map((f, i) => <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 35} onClick={() => setFocus(f.label)} Icon={f.Icon} />)}</div></>}

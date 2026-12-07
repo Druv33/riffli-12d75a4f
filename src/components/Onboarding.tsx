@@ -39,7 +39,8 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     haptic(20); setSaving(true);
     setState({ onboarded: true, focus, language: lang, style, emoji, custom: `My main challenge: ${challenge}` });
     try {
-      await savePersonalisation(true);
+      const { supabase } = await import("@/integrations/supabase/client");
+      if ((await supabase.auth.getSession()).data.session) await savePersonalisation(true);
       onComplete();
       if (isAndroidApp()) location.assign("/setup");
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save your preferences"); }

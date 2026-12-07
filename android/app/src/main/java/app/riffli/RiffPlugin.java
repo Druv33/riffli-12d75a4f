@@ -59,7 +59,7 @@ public class RiffPlugin extends Plugin {
         String token = call.getString("accessToken", ""); String userId = call.getString("userId", "");
         RiffBubbleService.accessToken = token; RiffBubbleService.userId = userId;
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putString("accessToken", token).putString("userId", userId).apply();
-        RiffAccessibilityService.enabledApps.clear(); RiffAccessibilityService.enabledPackages.clear();
+        RiffAccessibilityService.enabledApps.clear(); RiffAccessibilityService.enabledPackages.clear(); RiffAccessibilityService.disabledPackages.clear();
         try {
             JSArray apps = call.getArray("apps", new JSArray());
             for (int i = 0; i < apps.length(); i++) {
@@ -68,7 +68,7 @@ public class RiffPlugin extends Plugin {
                     String name = app.optString("app_name"); String pkg = app.optString("package_name");
                     if (!name.isEmpty()) RiffAccessibilityService.enabledApps.add(name);
                     if (!pkg.isEmpty() && !"null".equals(pkg)) RiffAccessibilityService.enabledPackages.add(pkg);
-                }
+                } else { String pkg = app.optString("package_name"); if (!pkg.isEmpty() && !"null".equals(pkg)) RiffAccessibilityService.disabledPackages.add(pkg); }
             }
         } catch (Exception ignored) {}
         requestNotifications(call);

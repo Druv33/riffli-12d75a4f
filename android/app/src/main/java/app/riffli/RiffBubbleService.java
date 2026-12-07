@@ -202,7 +202,9 @@ public class RiffBubbleService extends Service {
         final String selectedPackage = capturedPackage;
         final String selectedGoal = goal;
         final String custom = customInput == null ? "" : customInput.getText().toString().trim();
-        new Thread(() -> fetchReplies(c, selectedTone, selectedPackage, selectedGoal, custom, seq)).start();
+        final boolean scan = isScanGoal(selectedGoal);
+        if (scan) showLoading(true, "Scrolling & reading…");
+        new Thread(() -> { RiffAccessibilityService r = RiffAccessibilityService.instance; String payload = scan && r != null ? r.scrollAndRead(4) : c; fetchReplies(payload.isEmpty() ? c : payload, selectedTone, selectedPackage, selectedGoal, custom, seq); }).start();
     }
 
     private void openPanel() {
@@ -238,8 +240,8 @@ public class RiffBubbleService extends Service {
 
         android.widget.HorizontalScrollView actionsScroll = new android.widget.HorizontalScrollView(this); actionsScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout actions = new LinearLayout(this);
-        final String[] modes = new String[]{"Reply", "Meaning", "Summary", "Guide", "Ask anything"};
-        final String[] modeGoals = new String[]{"Reply to a message", "Understand the message", "Summarize this screen", "Guide me", "Ask anything"};
+        final String[] modes = new String[]{"Reply", "Meaning", "Summary", "Guide", "Scan & scroll", "Captions", "Profile tips", "Photo cleanup"};
+        final String[] modeGoals = new String[]{"Reply to a message", "Understand the message", "Summarize this screen", "Guide me", "Scan this feed", "Caption & title ideas", "Improve my dating profile", "Find photos to clean up"};
         for (int i = 0; i < modes.length; i++) {
             final int index = i; TextView action = pill(modes[i], false); action.setTextSize(11); action.setPadding(dp(9), dp(3), dp(9), dp(3));
             action.setOnClickListener(v -> { goal = modeGoals[index]; if (!lastCapturedChat.trim().isEmpty()) triggerGeneration(lastCapturedChat); });
@@ -468,8 +470,11 @@ public class RiffBubbleService extends Service {
         resultsBox.addView(again, al);
     }
 
+    private static boolean isScanGoal(String g) { return g.equals("Scan this feed") || g.equals("Caption & title ideas") || g.equals("Improve my dating profile") || g.equals("Find photos to clean up"); }
+
     private void pick(String text) {
         RiffAccessibilityService a = RiffAccessibilityService.instance;
+        if (isScanGoal(goal)) { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Riff", text)); Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show(); return; }
         if (a == null || !capturedPackage.equals(RiffAccessibilityService.lastPackage)
                 || !lastCapturedChat.equals(a.readVisibleChat())) {
             Toast.makeText(this, "Chat changed — tap Riff for a fresh reply", Toast.LENGTH_SHORT).show();

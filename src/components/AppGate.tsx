@@ -7,13 +7,19 @@ import { Onboarding } from "@/components/Onboarding";
 import { Riff } from "@/components/Riff";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
-import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
+import { useEffect } from "react";
+import { useStore } from "@/lib/store";
+import { savePersonalisation, acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const account = useAccount();
   const refresh = useRefreshAccount();
+  const local = useStore();
+  const needsSync = !!session && local.onboarded && account.data && !account.data.onboarded;
+  useEffect(() => { if (needsSync) savePersonalisation(true).then(refresh).catch(() => {}); }, [needsSync, refresh]);
   if (loading) return <Loading />;
+  if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;
   if (account.isPending) return <Loading />;
   if (account.isError) return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-background px-6 text-center"><Riff mood="curious" size={110} /><h1 className="mt-4 text-2xl font-black">Couldn't load your account</h1><p className="mt-2 font-semibold text-muted-foreground">Your data is safe. Check your connection and try again.</p><Button variant="tactile" className="mt-5 h-12 px-8" onClick={() => account.refetch()}>Try again</Button></main>;

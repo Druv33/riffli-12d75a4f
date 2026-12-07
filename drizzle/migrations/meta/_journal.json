@@ -1,20 +1,5 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1796639827188,
-      "tag": "0000_secure_account_functions_and_index_history",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1796640116870,
-      "tag": "0001_ensure_welcome_wallet_for_every_account",
-      "breakpoints": true
-    }
-  ]
+  "entries": []
 }

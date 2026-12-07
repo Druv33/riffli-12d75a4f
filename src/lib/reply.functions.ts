@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { generateReplies } from "./reply.server";
+import { refundCredit, reserveCredit } from "./auth-api";
 
 const schema = z.object({
   text: z.string().max(6000),
@@ -14,13 +16,31 @@ const schema = z.object({
   formality: z.number().min(1).max(5),
   playfulness: z.number().min(1).max(5),
   directness: z.number().min(1).max(5),
-  custom: z.string().max(500).optional(),
+  custom: z.string().max(1000).optional(),
+  contactContext: z.string().max(1200).optional(),
+  reference: z.string().min(8).max(120),
 });
 
 export const getReplies = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d) => {
     const v = schema.parse(d);
     if (!v.text.trim() && !v.image) throw new Error("Add a message or screenshot");
     return v;
   })
-  .handler(({ data }) => generateReplies(data));
+  .handler(async ({ data, context }) => {
+    let reservation;
+    try {
+      reservation = await reserveCredit(context.supabase, context.userId, data.reference);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const noCredits = message.includes("NO_CREDITS");
+      return { language: "", script: "", meaning: "", summary: "", detectedTone: "", detectedMood: "", nextStep: "", suggestions: [], error: noCredits ? "You're out of credits. Choose a top-up to continue." : "Could not verify your credits. Try again.", errorCode: noCredits ? "NO_CREDITS" as const : "GENERATION_FAILED" as const };
+    }
+    const result = await generateReplies(data);
+    if (result.error || !result.suggestions.length) {
+      await refundCredit(context.supabase, context.userId, data.reference);
+      return { ...result, errorCode: result.errorCode ?? "GENERATION_FAILED" as const };
+    }
+    return { ...result, creditsRemaining: reservation.balance };
+  });

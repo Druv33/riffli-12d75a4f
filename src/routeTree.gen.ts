@@ -12,9 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AndroidRouteImport } from './routes/android'
 import { Route as AppsRouteImport } from './routes/apps'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiReplyRouteImport } from './routes/api/reply'
 
@@ -33,6 +35,11 @@ const AppsRoute = AppsRouteImport.update({
   path: '/apps',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProRoute = ProRouteImport.update({
   id: '/pro',
   path: '/pro',
@@ -46,6 +53,11 @@ const SavedRoute = SavedRouteImport.update({
 const SetupRoute = SetupRouteImport.update({
   id: '/setup',
   path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YouRoute = YouRouteImport.update({
@@ -63,9 +75,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
+  '/privacy': typeof PrivacyRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/setup': typeof SetupRoute
+  '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
 }
@@ -73,9 +87,11 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
+  '/privacy': typeof PrivacyRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/setup': typeof SetupRoute
+  '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
 }
@@ -84,9 +100,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/android': typeof AndroidRoute
   '/apps': typeof AppsRoute
+  '/privacy': typeof PrivacyRoute
   '/pro': typeof ProRoute
   '/saved': typeof SavedRoute
   '/setup': typeof SetupRoute
+  '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
 }
@@ -96,9 +114,11 @@ export interface FileRouteTypes {
     | '/'
     | '/android'
     | '/apps'
+    | '/privacy'
     | '/pro'
     | '/saved'
     | '/setup'
+    | '/terms'
     | '/you'
     | '/api/reply'
   fileRoutesByTo: FileRoutesByTo
@@ -106,9 +126,11 @@ export interface FileRouteTypes {
     | '/'
     | '/android'
     | '/apps'
+    | '/privacy'
     | '/pro'
     | '/saved'
     | '/setup'
+    | '/terms'
     | '/you'
     | '/api/reply'
   id:
@@ -116,9 +138,11 @@ export interface FileRouteTypes {
     | '/'
     | '/android'
     | '/apps'
+    | '/privacy'
     | '/pro'
     | '/saved'
     | '/setup'
+    | '/terms'
     | '/you'
     | '/api/reply'
   fileRoutesById: FileRoutesById
@@ -127,9 +151,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AndroidRoute: typeof AndroidRoute
   AppsRoute: typeof AppsRoute
+  PrivacyRoute: typeof PrivacyRoute
   ProRoute: typeof ProRoute
   SavedRoute: typeof SavedRoute
   SetupRoute: typeof SetupRoute
+  TermsRoute: typeof TermsRoute
   YouRoute: typeof YouRoute
   ApiReplyRoute: typeof ApiReplyRoute
 }
@@ -157,6 +183,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pro': {
       id: '/pro'
       path: '/pro'
@@ -176,6 +209,13 @@ declare module '@tanstack/react-router' {
       path: '/setup'
       fullPath: '/setup'
       preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/you': {
@@ -199,9 +239,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AndroidRoute: AndroidRoute,
   AppsRoute: AppsRoute,
+  PrivacyRoute: PrivacyRoute,
   ProRoute: ProRoute,
   SavedRoute: SavedRoute,
   SetupRoute: SetupRoute,
+  TermsRoute: TermsRoute,
   YouRoute: YouRoute,
   ApiReplyRoute: ApiReplyRoute,
 }

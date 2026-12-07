@@ -1,32 +1,41 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { generateReplies } from "@/lib/reply.server";
+import { refundCredit, requireRequestUser, reserveCredit } from "@/lib/auth-api";
 
-// Used by the Android floating bubble. Public by design (no accounts); input is capped and rate-limited per IP.
-const hits = new Map<string, number[]>();
+// Native bubble: bearer-authenticated, account-credit verified, capped input.
 const body = z.object({
-  text: z.string().min(1).max(4000),
-  tone: z.string().max(40).default("Natural"),
+  text: z.string().min(1).max(5000),
+  tone: z.string().max(40).default("Auto"),
   language: z.string().max(40).default("Auto"),
-  platform: z.string().max(40).default("Chat app"),
+  platform: z.string().max(80).default("Chat app"),
   goal: z.string().max(80).default("Reply to a message"),
+  custom: z.string().max(800).optional(),
+  contactContext: z.string().max(1000).optional(),
+  reference: z.string().min(8).max(120),
 });
 
 export const Route = createFileRoute("/api/reply")({
-  server: {
-    handlers: {
-      POST: async ({ request }) => {
-        const ip = request.headers.get("cf-connecting-ip") ?? "x";
-        const now = Date.now();
-        const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-        if (recent.length >= 12) return Response.json({ error: "Slow down a little" }, { status: 429 });
-        hits.set(ip, [...recent, now]);
-        const parsed = body.safeParse(await request.json().catch(() => null));
-        if (!parsed.success) return Response.json({ error: "Invalid request" }, { status: 400 });
-        const d = parsed.data;
-        const r = await generateReplies({ ...d, length: "Short", emoji: "Match conversation", formality: 2, playfulness: 3, directness: 3 });
-        return Response.json(r, { status: r.error ? 502 : 200 });
-      },
-    },
-  },
+  server: { handlers: { POST: async ({ request }) => {
+    try {
+      const { supabase, userId } = await requireRequestUser(request);
+      const parsed = body.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ error: "Invalid request" }, { status: 400 });
+      const d = parsed.data;
+      let reservation;
+      try { reservation = await reserveCredit(supabase, userId, d.reference); }
+      catch (error) {
+        const noCredits = (error instanceof Error ? error.message : String(error)).includes("NO_CREDITS");
+        return Response.json({ error: noCredits ? "You're out of credits. Open Riffli for a top-up." : "Could not verify credits", errorCode: noCredits ? "NO_CREDITS" : "GENERATION_FAILED" }, { status: noCredits ? 402 : 503 });
+      }
+      const r = await generateReplies({ ...d, length: "Short", emoji: "Match conversation", formality: 2, playfulness: 3, directness: 3 });
+      if (r.error || !r.suggestions.length) {
+        await refundCredit(supabase, userId, d.reference);
+        return Response.json({ ...r, error: r.error || "No result—your credit was refunded" }, { status: 502 });
+      }
+      return Response.json({ ...r, creditsRemaining: reservation.balance });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Sign in required", errorCode: "AUTH" }, { status: 401 });
+    }
+  } } },
 });

@@ -5,7 +5,7 @@ export const PLATFORMS: Record<string, string[]> = {
   Professional: ["LinkedIn", "Slack", "Teams", "Gmail", "Business chat"],
   Other: ["Other App"],
 };
-export const TONES = ["Natural", "Friendly", "Funny", "Witty", "Playful", "Confident", "Romantic", "Caring", "Professional", "Polite", "Direct", "Calm", "Mature"];
+export const TONES = ["Auto", "Natural", "Friendly", "Funny", "Witty", "Playful", "Confident", "Romantic", "Caring", "Professional", "Polite", "Direct", "Calm", "Mature"];
 export const LANGUAGES = ["Auto", "English", "Roman Hinglish", "Hindi", "Gujarati", "Roman Gujarati", "Marathi", "Punjabi", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Urdu", "Arabic", "Spanish", "French", "German", "Portuguese", "Indonesian", "Korean", "Japanese"];
-export const GOALS = ["Reply to a message", "Start a conversation", "Keep it going", "Rewrite my reply", "Make it less awkward", "Say no politely", "Apologize naturally", "Flirt respectfully", "Professional follow-up", "Translate", "Set a boundary", "Understand the message"];
+export const GOALS = ["Reply to a message", "Ask anything", "Understand the message", "Summarize this screen", "Guide me", "Start a conversation", "Keep it going", "Rewrite my reply", "Make it less awkward", "Say no politely", "Apologize naturally", "Flirt respectfully", "Professional follow-up", "Close the deal", "Payment reminder", "Translate", "Set a boundary"];
 export const TWEAKS = ["Shorter", "More natural", "Funnier", "More confident", "Less formal", "More professional", "Less cringe", "Remove emojis"];

@@ -227,6 +227,7 @@ export type Database = {
     }
     Functions: {
       demo_topup_riffli_credits: { Args: { p_pack: string }; Returns: number }
+      refund_riffli_credit: { Args: { p_reference: string }; Returns: number }
       spend_riffli_credit: { Args: { p_reference: string }; Returns: number }
     }
     Enums: {

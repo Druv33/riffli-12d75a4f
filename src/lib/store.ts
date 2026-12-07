@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-export const PRO_PRICE = 199;
-export const FREE_LIMIT = 10;
-export const PRO_LIMIT = 600;
+/** Legacy demo-only fields remain readable so older local backups do not crash. */
+export const PRO_PRICE = 99;
+export const FREE_LIMIT = 20;
+export const PRO_LIMIT = 1000;
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type Saved = { id: string; text: string; label: string; at: number };
@@ -33,7 +34,7 @@ const defaults = (): State => ({
   onboarded: false,
   focus: "Everything",
   language: "Auto",
-  style: "Natural",
+  style: "Auto",
   emoji: "Minimal",
   length: "Short",
   formality: 2,

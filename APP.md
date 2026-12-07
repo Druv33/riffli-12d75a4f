@@ -54,9 +54,11 @@ Is guide mein **Publish → GitHub Connect → `RIFFLI_URL` Set → GitHub Actio
 
 ## Step 6: Phone mein Floating Riff ON karo
 
-1. Phone mein **Riffli** app kholo.
+1. Phone mein **Riffli** app kholo aur **Continue with Google** se sign in karo. Privacy consent aur 5-step personalisation complete karne par 20 welcome credits milenge.
 2. **Settings → Permissions** (ya `/setup`) mein jaakar 3 permissions allow karo:
    - **Display over other apps** (floating bubble ke liye)
    - **Background running** (taaki bubble band na ho)
    - **Riff screen reading** (Accessibility — sirf bubble tap karne par chat padhne aur reply box mein dalne ke liye; Send aap khud press karoge)
-3. Ab WhatsApp, Instagram, ya Tinder kholo, floating Riff bubble par tap karo, aur real-time AI reply (ya offline quick reply) ek tap mein chat box mein add karo!
+3. **Apps** screen se jin apps par Riff chahiye unhe on karo. WhatsApp, Instagram, Tinder, Chrome, ChatGPT ya apna custom app kholo.
+4. Bubble tap karke Reply, Meaning, Summary, Guide ya Ask anything choose karo. Har successful generation/regeneration par 1 credit lagega; failure par automatic refund hoga. Reply select karne par wo text box mein add hoga—**Send aap khud dabayenge**.
+5. Credits khatam hone par phone notification aayega. Wallet mein demo top-ups ₹29/100, ₹59/400 aur ₹99/1000 credits hain; koi subscription ya real payment nahi hai.

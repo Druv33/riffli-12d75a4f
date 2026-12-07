@@ -7,11 +7,14 @@ import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { CREDIT_PACKS, topUpCredits, useAccount, useRefreshAccount, type CreditPack } from "@/lib/account";
 import { toast } from "sonner";
+import { AppGate } from "@/components/AppGate";
 
 export const Route = createFileRoute("/pro")({
   head: () => pageMeta("Credits · Riffli", "Top up Riffli credits with no subscription and no expiry. Demo mode collects no payment."),
-  component: Credits,
+  component: CreditsPage,
 });
+
+function CreditsPage() { return <AppGate><Credits /></AppGate>; }
 
 function Credits() {
   const account = useAccount(); const refresh = useRefreshAccount(); const [busy, setBusy] = useState<CreditPack | null>(null);

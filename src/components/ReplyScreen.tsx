@@ -65,7 +65,7 @@ export function ReplyScreen() {
         language: profile?.language ?? s.language, length: profile?.length ?? s.length, emoji: profile?.emoji ?? s.emoji,
         formality: s.formality, playfulness: s.playfulness, directness: s.directness, contactContext,
         custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n") || undefined,
-        reference: generationReference(account.session.user.id, crypto.randomUUID),
+        reference: generationReference(account.session.user.id, () => crypto.randomUUID()),
       } });
     },
     onMutate: () => { setMood("thinking"); setEditing(null); },

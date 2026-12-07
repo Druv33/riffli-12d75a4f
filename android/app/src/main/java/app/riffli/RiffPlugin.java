@@ -1,6 +1,7 @@
 package app.riffli;
 
 import android.Manifest;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -60,7 +61,7 @@ public class RiffPlugin extends Plugin {
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putString("accessToken", token).putString("userId", userId).apply();
         RiffAccessibilityService.enabledApps.clear(); RiffAccessibilityService.enabledPackages.clear();
         try {
-            JSONArray apps = call.getArray("apps", new JSONArray());
+            JSArray apps = call.getArray("apps", new JSArray());
             for (int i = 0; i < apps.length(); i++) {
                 JSONObject app = apps.getJSONObject(i);
                 if (app.optBoolean("enabled", true)) {

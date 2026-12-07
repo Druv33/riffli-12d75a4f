@@ -67,10 +67,16 @@ export function useAccount() {
       ]);
       const error = profile.error || consent.error || wallet.error || saved.error || contacts.error || apps.error || transactions.error;
       if (error) throw error;
+      let ensuredBalance: number | undefined;
+      if (!wallet.data || !profile.data) {
+        const ensured = await supabase.rpc("ensure_riffli_account");
+        if (ensured.error) throw ensured.error;
+        ensuredBalance = ensured.data;
+      }
       const raw = (profile.data?.preferences ?? {}) as Partial<ReturnType<typeof preferencesFromState>>;
-      if (profile.data) {
+      if (profile.data || ensuredBalance !== undefined) {
         setState({
-          onboarded: profile.data.onboarded,
+          onboarded: profile.data?.onboarded ?? false,
           focus: raw.focus ?? "Everything",
           language: raw.language ?? "Auto",
           style: raw.style ?? "Auto",
@@ -87,10 +93,10 @@ export function useAccount() {
       }
       return {
         consent: consent.data?.terms_version === TERMS_VERSION,
-        onboarded: !!profile.data?.onboarded,
+        onboarded: profile.data?.onboarded ?? (JSON.parse(localStorage.getItem("riffli-state-v1") || "{}").onboarded === true),
         displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
         avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.["avatar_url"] || null,
-        balance: wallet.data?.balance ?? 0,
+        balance: wallet.data?.balance ?? ensuredBalance ?? STARTER_CREDITS,
         saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
         contacts: (contacts.data ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, goal: c.goal, notes: c.notes })),
         apps: (apps.data ?? []).map((a) => ({ ...a, preferences: (a.preferences ?? {}) as AppProfile })),
@@ -104,7 +110,7 @@ export function useAccount() {
 export function useRefreshAccount() {
   const client = useQueryClient();
   const { session } = useAuth();
-  return () => client.invalidateQueries({ queryKey: ["riffli-account", session?.user.id] });
+  return async () => { await client.invalidateQueries({ queryKey: ["riffli-account", session?.user.id] }); };
 }
 
 export async function acceptTerms() {
@@ -117,7 +123,9 @@ export async function acceptTerms() {
 export async function savePersonalisation(onboarded = true) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
-  const s = useStore();
+  const raw = localStorage.getItem("riffli-state-v1");
+  if (!raw) throw new Error("Your preferences are still loading—try again");
+  const s = JSON.parse(raw) as State;
   const { error } = await supabase.from("profiles").upsert({
     id: data.user.id,
     display_name: data.user.user_metadata?.["full_name"] || null,

@@ -53,7 +53,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <div className="mb-3 flex h-10 items-center justify-between">
         {step > 0 ? <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted"><ChevronLeft className="size-5" /></Button> : <span className="font-display text-2xl font-extrabold text-primary">riffli</span>}
-        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total}</span>
+        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total + 1}</span>
       </div>
       <div className="flex gap-1.5">{Array.from({ length: total }, (_, i) => <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-primary" : "bg-muted"}`} />)}</div>
       <div key={step} className="anim-pop mt-5 flex-1">

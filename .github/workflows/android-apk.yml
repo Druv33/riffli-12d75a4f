@@ -21,7 +21,7 @@ jobs:
           java -cp /tmp/riff-native-tests app.riffli.ChatSnapshotTest
       - run: npx cap sync android
         env:
-          RIFFLI_URL: ${{ vars.RIFFLI_URL || 'https://riffli.lovable.app' }}
+          RIFFLI_URL: ${{ vars.RIFFLI_URL || 'https://context-cued-replies.lovable.app' }}
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:

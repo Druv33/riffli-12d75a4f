@@ -7,7 +7,7 @@ Is guide mein **Publish → GitHub Connect → `RIFFLI_URL` Set → GitHub Actio
 ## Step 1: Lovable App Publish karo
 
 1. Lovable editor ke top-right mein **Publish** button par click karo.
-2. **Publish** confirm karo aur apna live HTTPS URL copy kar lo (jaise `https://riffli.lovable.app`).
+2. **Publish** confirm karo aur apna live HTTPS URL copy kar lo (jaise `https://context-cued-replies.lovable.app`).
 3. Ek baar browser mein wo URL khol kar check karo ki app open ho rahi hai aur reply generate ho raha hai.
 
 > **Kyun zaroori hai?** Android APK aapke live published URL ko load karta hai aur floating bubble usi URL ke `/api/reply` se real-time AI replies lata hai.
@@ -29,7 +29,7 @@ Is guide mein **Publish → GitHub Connect → `RIFFLI_URL` Set → GitHub Actio
 3. **Variables** tab select karo (Secrets nahi, **Variables**).
 4. **New repository variable** par click karo:
    - **Name:** `RIFFLI_URL`
-   - **Value:** Aapka published HTTPS URL (e.g. `https://riffli.lovable.app`) — end mein `/` mat lagana.
+   - **Value:** Aapka published HTTPS URL (e.g. `https://context-cued-replies.lovable.app`) — end mein `/` mat lagana.
 5. **Add variable** par click karo.
 
 ---

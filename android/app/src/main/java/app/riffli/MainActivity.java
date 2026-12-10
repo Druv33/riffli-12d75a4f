@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RiffPlugin.class);
         super.onCreate(savedInstanceState);
         styleSystemBars();
+        // Google blocks sign-in inside embedded WebViews; drop the "wv" marker so account picker works and redirects back here.
+        try { android.webkit.WebSettings ws = getBridge().getWebView().getSettings(); ws.setUserAgentString(ws.getUserAgentString().replace("; wv", "")); } catch (Exception ignored) {}
         readShare(getIntent());
     }
     private void styleSystemBars() {

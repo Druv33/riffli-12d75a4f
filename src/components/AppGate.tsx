@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
+import { isAndroidApp } from "@/lib/native";
 import { savePersonalisation, acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
@@ -18,6 +19,12 @@ export function AppGate({ children }: { children: ReactNode }) {
   const local = useStore();
   const needsSync = !!session && local.onboarded && account.data && !account.data.onboarded;
   useEffect(() => { if (needsSync) savePersonalisation(true).then(refresh).catch(() => {}); }, [needsSync, refresh]);
+  const ready = !!session && !!account.data?.consent && !!account.data?.onboarded;
+  useEffect(() => {
+    if (!ready || !isAndroidApp() || localStorage.getItem("riffli-setup-shown") || window.location.pathname === "/setup") return;
+    localStorage.setItem("riffli-setup-shown", "1");
+    window.location.assign("/setup");
+  }, [ready]);
   if (loading) return <Loading />;
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;

@@ -41,11 +41,12 @@ function Setup() {
     const on = () => {
       if (document.visibilityState === "visible") {
         refresh();
-        if (guide) toast("Changed the setting? Return here—Riff will check it automatically.");
       }
     };
     document.addEventListener("visibilitychange", on);
-    return () => document.removeEventListener("visibilitychange", on);
+    window.addEventListener("focus", on);
+    const poll = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 1200);
+    return () => { document.removeEventListener("visibilitychange", on); window.removeEventListener("focus", on); clearInterval(poll); };
   }, []);
 
   const done = { overlay: st.overlay, background: !!st.background, reader: st.reader };
@@ -56,7 +57,7 @@ function Setup() {
     if (!native) { toast("Install the Riffli Android app to allow this"); return; }
     if (k === "reader") setDisclosure(true);
     else if (k === "background") RiffNative.requestBackground().then(() => setTimeout(refresh, 600));
-    else setGuide(k);
+    else { RiffNative.openOverlaySettings(); toast("Tap Riffli, then turn on the switch. Come back—Riff checks automatically."); }
   };
   const openSettings = (k: Key) => {
     setGuide(null);
@@ -129,7 +130,7 @@ function Setup() {
           <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Visible messages are sent to AI only when you tap Riff.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
-            <Button variant="ghost" onClick={() => { setDisclosure(false); setGuide("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
+            <Button variant="ghost" onClick={() => { setDisclosure(false); openSettings("reader"); toast("Tap Downloaded apps → Riffli → turn on. Greyed out? App Info → ⋮ → Allow restricted settings."); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
           </div>
         </Sheet>
       )}

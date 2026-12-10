@@ -19,6 +19,8 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiReplyRouteImport } from './routes/api/reply'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as AuthNativeRouteImport } from './routes/auth/native'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -70,6 +72,16 @@ const ApiReplyRoute = ApiReplyRouteImport.update({
   path: '/api/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthNativeRoute = AuthNativeRouteImport.update({
+  id: '/auth/native',
+  path: '/auth/native',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -82,6 +94,8 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/native': typeof AuthNativeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +108,8 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/native': typeof AuthNativeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +123,8 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/native': typeof AuthNativeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -121,6 +139,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/auth/callback'
+    | '/auth/native'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -133,6 +153,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/auth/callback'
+    | '/auth/native'
   id:
     | '__root__'
     | '/'
@@ -145,6 +167,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/auth/callback'
+    | '/auth/native'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,6 +182,8 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   YouRoute: typeof YouRoute
   ApiReplyRoute: typeof ApiReplyRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  AuthNativeRoute: typeof AuthNativeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -232,6 +258,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/native': {
+      id: '/auth/native'
+      path: '/auth/native'
+      fullPath: '/auth/native'
+      preLoaderRoute: typeof AuthNativeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -246,6 +286,8 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   YouRoute: YouRoute,
   ApiReplyRoute: ApiReplyRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  AuthNativeRoute: AuthNativeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

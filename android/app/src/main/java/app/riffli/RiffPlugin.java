@@ -37,6 +37,10 @@ public class RiffPlugin extends Plugin {
         if (!Settings.ACTION_ACCESSIBILITY_SETTINGS.equals(action)) i.setData(Uri.parse("package:" + getContext().getPackageName()));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i);
     }
+    @PluginMethod public void openBrowser(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", "")));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve();
+    }
     @PluginMethod public void requestNotifications(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         call.resolve();

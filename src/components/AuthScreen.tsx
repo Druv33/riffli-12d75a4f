@@ -22,12 +22,12 @@ export function AuthScreen() {
         <p className="mx-auto mt-4 max-w-[320px] text-base font-semibold leading-relaxed text-muted-foreground">Sign in once so your style, contacts and credits follow you to every phone.</p>
       </div>
       <div className="relative mt-6 grid grid-cols-3 gap-2">
-        {["Replies", "Captions", "Screen tasks"].map((item) => <div key={item} className="card-soft rounded-2xl px-2 py-3 text-center text-xs font-extrabold"><Check className="mx-auto mb-1 size-4 text-accent-foreground" />{item}</div>)}
+        {["Smart replies", "Captions", "Screen tasks"].map((item, i) => <div key={item} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-2xl px-2 py-3.5 text-center text-xs font-extrabold"><span className="mx-auto mb-1.5 grid size-7 place-items-center rounded-full bg-accent"><Check className="size-4 text-accent-foreground" strokeWidth={3} /></span>{item}</div>)}
       </div>
       <div className="flex-1" />
       <div className="relative mt-7">
         <GoogleButton loading={loading} onClick={() => { setLoading(true); signIn().finally(() => setLoading(false)); }} />
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-3.5" />Only your Google account can see your data.</p>
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-3.5" />Pick any Google account on your phone · only you see your data</p>
         <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">By continuing, you agree to Riffli's <Link to="/terms" className="font-bold underline">Terms</Link> and <Link to="/privacy" className="font-bold underline">Privacy Policy</Link>.</p>
         <p className="mt-3 flex items-center justify-center gap-1 text-[11px] font-bold text-warm-foreground"><Sparkles className="size-3" />No password. No subscription.</p>
       </div>

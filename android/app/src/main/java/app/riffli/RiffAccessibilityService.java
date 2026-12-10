@@ -38,10 +38,10 @@ public class RiffAccessibilityService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
-        if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard")) { if (pkg.equals(getPackageName())) RiffBubbleService.setChatVisible(this, false); return; }
+        if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard")) { if (pkg.equals(getPackageName())) RiffBubbleService.hideNow(this); return; }
         AccessibilityNodeInfo appRoot = getActiveAppRoot();
         String activePkg = appRoot != null && appRoot.getPackageName() != null ? appRoot.getPackageName().toString() : pkg;
-        if (activePkg.equals(getPackageName())) { RiffBubbleService.setChatVisible(this, false); return; }
+        if (activePkg.equals(getPackageName())) { RiffBubbleService.hideNow(this); return; }
         lastPackage = activePkg;
         boolean supported = allowed(activePkg);
         boolean visible = supported && appRoot != null && (ASSISTANT_APPS.contains(activePkg) || activePkg.contains("gallery") || enabledPackages.contains(activePkg) || findEditable(appRoot) != null);

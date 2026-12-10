@@ -41,4 +41,6 @@ use the editor.
 - Content route metadata uses `pageMeta` so each screen supplies its own title and description.
 - Native DM extraction uses Android-independent ChatSnapshot rules with speaker attribution and a latest incoming target; reject uncertain captures and stale insertions to avoid replying in the wrong conversation.
 
-- Capacitor `allowNavigation` keeps OAuth domains inside the WebView so Google sign-in returns to the app, not an external browser.
+
+- Android Google sign-in opens /auth/native in the phone browser (device accounts) and returns via riffli://auth#tokens to /auth/callback, because WebViews cannot see phone Google accounts.
+- Bubble hides are debounced in RiffBubbleService.setChatVisible to stop blinking; use hideNow only when Riffli itself is foreground.

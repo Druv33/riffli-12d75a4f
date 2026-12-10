@@ -12,6 +12,7 @@ type RiffNative = {
   notify(o: { title: string; body: string }): Promise<void>;
   start(o: { apiBase: string; tone: string; language: string; accessToken: string; userId: string; apps?: NativeAppControl[] }): Promise<void>;
   stop(): Promise<void>;
+  openBrowser(o: { url: string }): Promise<void>;
   takeSharedText(): Promise<{ text: string | null }>;
 };
 

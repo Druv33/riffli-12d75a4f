@@ -41,8 +41,18 @@ public class RiffBubbleService extends Service {
     public static void setChatVisible(Context ctx, boolean visible) {
         RiffBubbleService svc = activeInstance;
         if (svc == null) return;
-        svc.ui.post(() -> svc.applyBubbleVisibility(visible));
+        // Debounce hides: chat screens fire many transient events; hiding instantly made the bubble blink.
+        svc.ui.removeCallbacks(svc.pendingHide);
+        if (visible) svc.ui.post(() -> svc.applyBubbleVisibility(true));
+        else svc.ui.postDelayed(svc.pendingHide, 1400);
     }
+    public static void hideNow(Context ctx) {
+        RiffBubbleService svc = activeInstance;
+        if (svc == null) return;
+        svc.ui.removeCallbacks(svc.pendingHide);
+        svc.ui.post(() -> svc.applyBubbleVisibility(false));
+    }
+    private final Runnable pendingHide = () -> applyBubbleVisibility(false);
 
     private void applyBubbleVisibility(boolean visible) {
         if (bubble == null) return;

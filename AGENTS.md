@@ -40,3 +40,5 @@ use the editor.
 - Platform icons share `src/lib/platform-icons.ts` and `PlatformIcon`; media uses asset pointers so directory rows and the reply picker show the same logos.
 - Content route metadata uses `pageMeta` so each screen supplies its own title and description.
 - Native DM extraction uses Android-independent ChatSnapshot rules with speaker attribution and a latest incoming target; reject uncertain captures and stale insertions to avoid replying in the wrong conversation.
+
+- Capacitor `allowNavigation` keeps OAuth domains inside the WebView so Google sign-in returns to the app, not an external browser.

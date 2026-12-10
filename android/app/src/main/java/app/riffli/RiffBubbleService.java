@@ -16,7 +16,7 @@ import java.net.*;
 public class RiffBubbleService extends Service {
     public static boolean running = false;
     private static RiffBubbleService activeInstance = null;
-    public static final String DEFAULT_API_BASE = "https://context-cued-replies.lovable.app";
+    public static final String DEFAULT_API_BASE = "https://rifflix.lovable.app";
     public static String apiBase = DEFAULT_API_BASE;
     public static String tone = "Natural";
     public static String language = "Auto";

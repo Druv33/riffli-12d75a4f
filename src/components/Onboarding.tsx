@@ -9,19 +9,37 @@ import { toast } from "sonner";
 
 const FOCUS = [
   { label: "Everyday chats", hint: "Friends, family & relationships", Icon: MessageCircle },
-  { label: "Clients & business", hint: "Deals, follow-ups & payments", Icon: BriefcaseBusiness },
+  { label: "Clients & business", hint: "Deals, follow-ups & emails", Icon: BriefcaseBusiness },
   { label: "Dating & connection", hint: "Natural, respectful chemistry", Icon: Heart },
-  { label: "Work & professional", hint: "Boss, teams, email & LinkedIn", Icon: Users },
+  { label: "Work & professional", hint: "Manager, teams, email & LinkedIn", Icon: Users },
   { label: "Everything", hint: "One smart assistant for every screen", Icon: Sparkles },
 ];
-const LANGS = ["Auto", "English", "Roman Hinglish", "Hindi", "Gujarati"];
+const LANGS = ["Auto", "English", "Spanish", "French", "Hindi", "Roman Hinglish"];
 const STYLES = ["Auto", "Natural", "Friendly", "Confident", "Professional"];
 const CHALLENGES = ["I don't know what to say", "My replies sound dry", "Conversations fade away", "I overthink every message"];
 const EMOJIS = ["None", "Minimal", "Match conversation"];
 const SAMPLE = [
-  { prompt: "Client: Can you do it for ₹4,000?", replies: ["I can keep it at ₹5,000 and include priority delivery. Would that work?", "I understand the budget. At ₹4,000 I can offer the smaller scope instead."] },
-  { prompt: "Friend: Long time! Kya chal raha hai?", replies: ["Bas life full speed hai 😄 Tu suna, sab badhiya?", "Arre finally! Bahut time ho gaya—kab mil rahe hain?"] },
-  { prompt: "Boss: Can you send an update?", replies: ["Sure—I'm finishing the last section and will send it by 4 PM.", "Yes, the main work is done. I'll share a concise update shortly."] },
+  {
+    prompt: "Client: Could you do this project for $400 instead?",
+    replies: [
+      "I can keep it at $500 and include priority delivery. Would that work?",
+      "I appreciate the budget! At $400 I can offer a lighter scope to keep quality high.",
+    ],
+  },
+  {
+    prompt: "Friend: Long time no see! What's been new with you?",
+    replies: [
+      "Life's been moving fast 😄 Good things happening—how's everything on your end?",
+      "So good to hear from you! Way too long—we need to catch up properly soon.",
+    ],
+  },
+  {
+    prompt: "Manager: Quick check—can you share a status update?",
+    replies: [
+      "On it—wrapping up the final section now and will send it over by 4 PM.",
+      "Sure thing! The core work is done and I'll share a quick summary shortly.",
+    ],
+  },
 ];
 const CALIBRATION_TARGET = 2;
 
@@ -88,7 +106,6 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     const nextPicks = { ...picks, [sample]: replyIndex };
     setPicks(nextPicks);
     const count = Object.keys(nextPicks).length;
-    // After the 1st pick, smoothly move to the 2nd scenario so user completes 2/2 and unlocks Next.
     if (count < CALIBRATION_TARGET) {
       const nextScenario = (sample + 1) % SAMPLE.length;
       advanceTimer.current = setTimeout(() => setSample(nextScenario), 320);
@@ -121,7 +138,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             {[
               "I'll learn what you need—no generic replies.",
               "I'll turn that into your superpower.",
-              "Your language. Your natural voice.",
+              "Any language. Your natural voice.",
               "Tiny details make replies feel human.",
               calibrationDone ? "Style calibrated! Ready to meet your Riff." : "Pick 2 replies that sound most like you.",
             ][step]}
@@ -141,7 +158,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
 
         {step === 1 && (
           <>
-            <Heading title="What's your biggest challenge?" sub="Riff will prioritise this in every suggestion." />
+            <Heading title="What's your biggest challenge?" sub="Riff will prioritize this in every suggestion." />
             <div className="mt-4 space-y-2.5">
               {CHALLENGES.map((c, i) => (
                 <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />
@@ -155,7 +172,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
 
         {step === 2 && (
           <>
-            <Heading title="Which language feels like you?" sub="Auto matches the latest message's language and script." />
+            <Heading title="Which language feels like you?" sub="Auto matches any conversation's language and script worldwide." />
             <div className="mt-5 flex flex-wrap gap-2">
               {LANGS.map((l) => (
                 <Pill key={l} active={lang === l} onClick={() => setLang(l)}>{l === "Auto" ? "Auto detect" : l}</Pill>
@@ -191,7 +208,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             <div className="mt-5 card-soft rounded-2xl p-4">
               <p className="text-sm font-extrabold">Auto-tone is always on</p>
               <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                Riff detects client, friend, boss or partner—and adjusts the mood automatically.
+                Riff detects client, friend, manager or partner—and adapts the tone automatically.
               </p>
             </div>
           </>

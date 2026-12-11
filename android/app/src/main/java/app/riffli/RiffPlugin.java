@@ -56,6 +56,18 @@ public class RiffPlugin extends Plugin {
     @PluginMethod public void openReaderSettings(PluginCall call) { open(Settings.ACTION_ACCESSIBILITY_SETTINGS); call.resolve(); }
     @PluginMethod public void openAppInfo(PluginCall call) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); call.resolve(); }
 
+    @PluginMethod public void showSetupGuide(PluginCall call) {
+        String title = call.getString("title", "Riffli Setup Guide");
+        String body = call.getString("body", "Turn on the switch, then return to Riffli.");
+        RiffBubbleService.showSetupGuideOverlay(getContext(), title, body);
+        call.resolve();
+    }
+
+    @PluginMethod public void hideSetupGuide(PluginCall call) {
+        RiffBubbleService.hideSetupGuideOverlay();
+        call.resolve();
+    }
+
     @PluginMethod public void requestBackground(PluginCall call) {
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         if (pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName())) {

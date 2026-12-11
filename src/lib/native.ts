@@ -7,6 +7,8 @@ type RiffNative = {
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
   openAppInfo(): Promise<void>;
+  showSetupGuide(o: { title: string; body: string }): Promise<void>;
+  hideSetupGuide(): Promise<void>;
   requestBackground(): Promise<void>;
   requestNotifications(): Promise<void>;
   notify(o: { title: string; body: string }): Promise<void>;

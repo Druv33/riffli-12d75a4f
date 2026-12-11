@@ -25,7 +25,7 @@ describe("onboarding selections", () => {
     expect(screen.getByRole("button", { name: /Pick 2 more to continue/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /WARM & NATURAL/ }));
     act(() => vi.advanceTimersByTime(350));
-    expect(screen.getByText("Friend: Long time! Kya chal raha hai?")).toBeInTheDocument();
+    expect(screen.getByText("Friend: Long time no see! What's been new with you?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /CLEAR & CONFIDENT/ }));
     expect(screen.getByRole("button", { name: "Meet my Riff" })).toBeEnabled();
   });

@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onResume() {
         super.onResume();
         foreground = true;
+        RiffBubbleService.hideSetupGuideOverlay();
         RiffPlugin.notifyAppResumed();
     }
 
@@ -26,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             foreground = true;
+            RiffBubbleService.hideSetupGuideOverlay();
             RiffPlugin.notifyAppResumed();
         }
     }

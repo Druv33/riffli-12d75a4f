@@ -1,16 +1,19 @@
 package app.riffli;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.ColorSpace;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
+import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -18,15 +21,17 @@ import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
-/** Reads visible content only on explicit bubble tap/command; insertion never sends. */
+/** Reads visible content on explicit bubble tap/command, captures visual frames, and performs user-requested vertical scrolls. */
 public class RiffAccessibilityService extends AccessibilityService {
     public static RiffAccessibilityService instance;
     public static String lastPackage = "";
@@ -98,7 +103,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return enabledPackages.contains(pkg) || CHAT_APPS.contains(pkg) || ASSISTANT_APPS.contains(pkg) || pkg.contains("gallery");
     }
 
-    /** True only when user is inside a real messaging/chat conversation with an editable reply box. */
+    /** True only when user is inside a real messaging/email chat conversation with an editable reply box. */
     public boolean isChatContext() {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null || root.getPackageName() == null) return false;
@@ -143,15 +148,20 @@ public class RiffAccessibilityService extends AccessibilityService {
 
         if (supported) {
             lastPackage = activePkg;
+            boolean chatMode = CHAT_APPS.contains(activePkg) && appRoot != null && findEditable(appRoot) != null;
             if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
                 try {
                     Intent i = new Intent(this, RiffBubbleService.class);
                     i.putExtra("visible", true);
+                    i.putExtra("assistantTheme", !chatMode);
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                     else startService(i);
                 } catch (Exception ignored) {}
             } else {
                 RiffBubbleService.setChatVisible(this, true);
+                if (!RiffBubbleService.isPanelOpen()) {
+                    RiffBubbleService.setAssistantBubbleMode(!chatMode);
+                }
             }
             return;
         }
@@ -189,7 +199,29 @@ public class RiffAccessibilityService extends AccessibilityService {
         return active;
     }
 
-    /** Captures a compressed JPEG data URL of the current display on Android 11+ (must be called off main thread). */
+    /** Performs a strictly vertical center-screen swipe (never sideways!) for Reels, Gallery, Profiles, and Feeds. */
+    public boolean performVerticalSwipe(boolean scrollDown) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float x = dm.widthPixels * 0.5f;
+        float startY = scrollDown ? dm.heightPixels * 0.74f : dm.heightPixels * 0.28f;
+        float endY = scrollDown ? dm.heightPixels * 0.24f : dm.heightPixels * 0.76f;
+        Path path = new Path();
+        path.moveTo(x, startY);
+        path.lineTo(x, endY);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 280);
+        GestureDescription gesture = new GestureDescription.Builder().addStroke(stroke).build();
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicBoolean ok = new AtomicBoolean(false);
+        boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription gd) { ok.set(true); latch.countDown(); }
+            @Override public void onCancelled(GestureDescription gd) { latch.countDown(); }
+        }, null);
+        if (!dispatched) return false;
+        try { latch.await(1200, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+        return ok.get();
+    }
+
+    /** Captures a compressed JPEG data URL of the current display on Android 11+ (call off main thread). */
     public String captureScreenshotDataUrl() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
         final CountDownLatch latch = new CountDownLatch(1);
@@ -217,7 +249,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                                 target = scaled;
                             }
                             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                            target.compress(Bitmap.CompressFormat.JPEG, 68, baos);
+                            target.compress(Bitmap.CompressFormat.JPEG, 66, baos);
                             String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                             out.set("data:image/jpeg;base64," + b64);
                         }
@@ -239,7 +271,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return out.get();
     }
 
-    /** Captures visible text + visual screenshot(s); when shouldScroll is true, scrolls down up to maxPages and scrolls back up. */
+    /** Captures visible text + visual screenshot(s); scrolls strictly UP & DOWN using real vertical gestures. */
     public ScreenScanResult deepScanScreen(boolean shouldScroll, int maxPages) {
         int pages = shouldScroll ? Math.max(1, Math.min(3, maxPages)) : 1;
         StringBuilder allText = new StringBuilder();
@@ -258,19 +290,15 @@ public class RiffAccessibilityService extends AccessibilityService {
             String shot = captureScreenshotDataUrl();
             if (shot != null) images.add(shot);
             if (p == pages - 1 || allText.length() > 6500) break;
-            AccessibilityNodeInfo root = getActiveAppRoot();
-            AccessibilityNodeInfo list = findScrollable(root);
-            if (list == null || !list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+            if (!performVerticalSwipe(true)) break;
             scrolledSteps++;
-            try { Thread.sleep(600); } catch (InterruptedException ignored) { break; }
+            try { Thread.sleep(520); } catch (InterruptedException ignored) { break; }
         }
 
-        // Scroll back up to restore the user's original screen position.
+        // Smoothly swipe back up so the user returns right where they started.
         for (int s = 0; s < scrolledSteps; s++) {
-            AccessibilityNodeInfo root = getActiveAppRoot();
-            AccessibilityNodeInfo list = findScrollable(root);
-            if (list == null || !list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) break;
-            try { Thread.sleep(280); } catch (InterruptedException ignored) { break; }
+            if (!performVerticalSwipe(false)) break;
+            try { Thread.sleep(320); } catch (InterruptedException ignored) { break; }
         }
 
         String text = allText.length() > 7500 ? allText.substring(0, 7500) : allText.toString();
@@ -304,7 +332,21 @@ public class RiffAccessibilityService extends AccessibilityService {
             }
             return out.toString();
         }
-        return ChatSnapshot.format(messages);
+        String formatted = ChatSnapshot.format(messages);
+        if (!formatted.isEmpty()) return formatted;
+        // Fallback for self-chats, outgoing-last chats, or chats where message IDs lack incoming/outgoing labels.
+        if (!messages.isEmpty()) {
+            List<ChatSnapshot.Message> sorted = new ArrayList<>(messages);
+            sorted.sort(Comparator.comparingInt((ChatSnapshot.Message m) -> m.top).thenComparingInt(m -> m.left));
+            StringBuilder fb = new StringBuilder("VISIBLE_CHAT_ONLY;\nRECENT_CONTEXT:\n");
+            int start = Math.max(0, sorted.size() - 8);
+            for (int i = start; i < sorted.size(); i++) {
+                ChatSnapshot.Message m = sorted.get(i);
+                fb.append(m.speaker).append(": ").append(m.text.replace('\n', ' ')).append('\n');
+            }
+            return fb.toString();
+        }
+        return "";
     }
 
     private void collect(AccessibilityNodeInfo n, List<ChatSnapshot.Message> out, Rect screen, int composerTop, boolean generalScreen) {
@@ -337,16 +379,6 @@ public class RiffAccessibilityService extends AccessibilityService {
             }
         }
         for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, screen, composerTop, generalScreen);
-    }
-
-    private AccessibilityNodeInfo findScrollable(AccessibilityNodeInfo n) {
-        if (n == null) return null;
-        if (n.isScrollable() && n.isVisibleToUser()) return n;
-        for (int i = 0; i < n.getChildCount(); i++) {
-            AccessibilityNodeInfo f = findScrollable(n.getChild(i));
-            if (f != null) return f;
-        }
-        return null;
     }
 
     private boolean isNoise(String s) {

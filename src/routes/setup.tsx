@@ -18,9 +18,9 @@ export const Route = createFileRoute("/setup")({
 
 type Key = "overlay" | "background" | "reader";
 const STEPS: { key: Key; title: string; sub: string; setting: string; steps: string[] }[] = [
-  { key: "overlay", title: "Display over other apps", sub: "To show Riff on your chats", setting: "Display over other apps", steps: ['Tap on "Riffli"', 'Turn on the "Allow display over other apps" toggle'] },
-  { key: "background", title: "Background", sub: "To keep Riff ready", setting: "Battery", steps: ['Tap "Allow" on the pop-up'] },
-  { key: "reader", title: "Accessibility", sub: "To read the chat & add your reply", setting: "Accessibility", steps: ['Tap on "Downloaded apps"', 'Tap on "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
+  { key: "overlay", title: "Display over other apps", sub: "To show Riff on your chats & apps", setting: "Display over other apps", steps: ['Find and tap "Riffli" in the list', 'Turn on "Allow display over other apps"', "Press Back to return to Riffli"] },
+  { key: "background", title: "Background", sub: "To keep Riff ready anytime", setting: "Battery", steps: ['Tap "Allow" on the battery pop-up'] },
+  { key: "reader", title: "Accessibility", sub: "To read chats, scan screens & scroll", setting: "Accessibility", steps: ['Tap "Downloaded apps" (or Installed apps)', 'Tap "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
 ];
 
 function SetupPage() { return <AppGate><Setup /></AppGate>; }
@@ -81,6 +81,11 @@ function Setup() {
   const allow = (k: Key) => {
     haptic();
     if (!native) { toast("Install the Riffli Android app to allow this"); return; }
+    if (k === "overlay") {
+      // Show animated visual guide first since Android cannot draw a floating guide before Overlay permission is granted
+      setGuide("overlay");
+      return;
+    }
     if (k === "reader") {
       setDisclosure(true);
       return;
@@ -88,14 +93,15 @@ function Setup() {
     setBusy(k);
     window.setTimeout(() => setBusy((prev) => (prev === k ? null : prev)), 2500);
     if (k === "background") {
+      void RiffNative.showSetupGuide({
+        title: "Step 2 · Allow Background",
+        body: 'Tap "Allow" on the popup so Riffli stays active and never gets paused by battery saver.',
+      }).catch(() => {});
       RiffNative.requestBackground().then(() => {
         setTimeout(refresh, 300);
         setTimeout(refresh, 900);
         setTimeout(refresh, 1600);
       }).catch(() => setBusy(null));
-    } else {
-      RiffNative.openOverlaySettings().catch(() => setBusy(null));
-      toast("Tap Riffli, then turn on the switch. Come back—Riff checks automatically.");
     }
   };
 
@@ -103,8 +109,17 @@ function Setup() {
     setGuide(null);
     setBusy(k);
     window.setTimeout(() => setBusy((prev) => (prev === k ? null : prev)), 2500);
-    if (k === "overlay") RiffNative.openOverlaySettings().catch(() => setBusy(null));
-    if (k === "reader") RiffNative.openReaderSettings().catch(() => setBusy(null));
+    if (k === "overlay") {
+      RiffNative.openOverlaySettings().catch(() => setBusy(null));
+      toast('Find "Riffli", turn on "Allow display over other apps", then press Back.');
+    }
+    if (k === "reader") {
+      void RiffNative.showSetupGuide({
+        title: "Step 3 · Enable Accessibility",
+        body: 'Tap "Downloaded apps" → "Riffli" → Turn ON → "Allow".\nGreyed out? Open App Info → ⋮ → Allow restricted settings.',
+      }).catch(() => {});
+      RiffNative.openReaderSettings().catch(() => setBusy(null));
+    }
   };
 
   const start = async () => {
@@ -129,7 +144,7 @@ function Setup() {
       <div className="flex flex-1 flex-col justify-center">
         <div className="mx-auto"><Riff mood={current ? "curious" : "success"} size={130} /></div>
         <h1 className="mt-2 text-center text-[30px] font-extrabold leading-[1.1]">
-          {current ? <>Enable permissions to<br />float Riff on your chats</> : <>All set!<br />Riff is ready to help</>}
+          {current ? <>Enable permissions to<br />float Riff on your apps</> : <>All set!<br />Riff is ready to help</>}
         </h1>
         <div className="mt-8 space-y-1">
           {STEPS.map((x, i) => {
@@ -176,17 +191,17 @@ function Setup() {
               <Button variant="ghost" onClick={() => RiffNative.openAppInfo()} className="press mt-2.5 h-9 rounded-full bg-card px-4 text-xs font-black shadow-xs">Open App Info</Button>
             </div>
           )}
-          <Button variant="ghost" onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-2xl text-base font-bold">Got it</Button>
+          <Button variant="ghost" onClick={() => openSettings(guide)} className="btn-3d mt-6 h-14 w-full rounded-2xl text-base font-bold">Open Settings</Button>
         </Sheet>
       )}
       {disclosure && (
         <Sheet onClose={() => setDisclosure(false)}>
-          <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can read your chat</h2>
-          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads the messages visible on screen to suggest replies, and types the reply you choose into the message box. Riff never sends messages, never reads passwords, and never reads chats in the background.</p>
-          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Visible messages are sent to AI only when you tap Riff.</p>
+          <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can assist you</h2>
+          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads visible chats to suggest replies, inserts your chosen reply, or scans/scrolls the screen when you ask Assistant for help. Riff never sends messages on its own and never reads passwords.</p>
+          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Screen content is sent to AI only when you tap Riff.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
-            <Button variant="ghost" onClick={() => { setDisclosure(false); openSettings("reader"); toast("Tap Downloaded apps → Riffli → turn on. Greyed out? App Info → ⋮ → Allow restricted settings."); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
+            <Button variant="ghost" onClick={() => { setDisclosure(false); openSettings("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
           </div>
         </Sheet>
       )}
@@ -194,9 +209,9 @@ function Setup() {
         <Sheet onClose={() => setWhy(false)}>
           <h2 className="text-2xl font-extrabold">Why Riff needs these</h2>
           <ul className="mt-4 space-y-3 font-semibold text-muted-foreground">
-            <li><b className="text-foreground">Display over other apps</b> — shows the little Riff bubble on WhatsApp, Instagram, Tinder and others.</li>
+            <li><b className="text-foreground">Display over other apps</b> — shows the floating Riff bubble on WhatsApp, Instagram, Gallery, and other apps you enable.</li>
             <li><b className="text-foreground">Background</b> — keeps Riff from being closed by battery saver.</li>
-            <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat and types your chosen reply. You always press Send.</li>
+            <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat, inserts your chosen reply, or analyzes/scrolls your screen on command. You always stay in control.</li>
           </ul>
           <Button variant="ghost" onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</Button>
         </Sheet>
@@ -218,7 +233,7 @@ function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void
 
 /** Animated mock of the Android settings screen the user will see. */
 function PhoneGuide({ k }: { k: Key }) {
-  const rows = k === "overlay" ? ["Account Centre", "Airtel", "Android Auto", "Riffli", "Calculator", "Camera"] : ["Accessibility Menu", "Accessibility button", "Shortcut from Lock screen", "Downloaded apps", "Riffli"];
+  const rows = k === "overlay" ? ["Account Centre", "Calendar", "Chrome", "Riffli", "Calculator", "Camera"] : ["Accessibility Menu", "Accessibility button", "Shortcut from Lock screen", "Downloaded apps", "Riffli"];
   return (
     <div className="mx-auto w-[78%] rounded-[30px] border-[6px] border-foreground bg-card p-3 shadow-xl">
       <p className="px-1 pb-2 text-xs font-black">{k === "overlay" ? "← Display over other apps" : "← Accessibility"}</p>

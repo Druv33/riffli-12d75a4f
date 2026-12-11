@@ -4,11 +4,14 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.ColorSpace;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -22,8 +25,11 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -31,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
-/** Reads visible content on explicit bubble tap/command, captures visual frames, and performs user-requested vertical scrolls. */
+/** Reads visible content on explicit bubble tap/command, captures visual frames, maps interactive UI, and executes user-requested device actions. */
 public class RiffAccessibilityService extends AccessibilityService {
     public static RiffAccessibilityService instance;
     public static String lastPackage = "";
@@ -61,12 +67,59 @@ public class RiffAccessibilityService extends AccessibilityService {
         "search", "camera", "gallery", "send", "reply", "forward", "copy"
     ));
 
+    private static final Map<String, String> APP_ALIASES = new HashMap<>();
+    static {
+        APP_ALIASES.put("youtube", "com.google.android.youtube");
+        APP_ALIASES.put("yt", "com.google.android.youtube");
+        APP_ALIASES.put("whatsapp", "com.whatsapp");
+        APP_ALIASES.put("wa", "com.whatsapp");
+        APP_ALIASES.put("instagram", "com.instagram.android");
+        APP_ALIASES.put("insta", "com.instagram.android");
+        APP_ALIASES.put("ig", "com.instagram.android");
+        APP_ALIASES.put("spotify", "com.spotify.music");
+        APP_ALIASES.put("chrome", "com.android.chrome");
+        APP_ALIASES.put("browser", "com.android.chrome");
+        APP_ALIASES.put("gmail", "com.google.android.gm");
+        APP_ALIASES.put("email", "com.google.android.gm");
+        APP_ALIASES.put("mail", "com.google.android.gm");
+        APP_ALIASES.put("maps", "com.google.android.apps.maps");
+        APP_ALIASES.put("google maps", "com.google.android.apps.maps");
+        APP_ALIASES.put("photos", "com.google.android.apps.photos");
+        APP_ALIASES.put("google photos", "com.google.android.apps.photos");
+        APP_ALIASES.put("telegram", "org.telegram.messenger");
+        APP_ALIASES.put("snapchat", "com.snapchat.android");
+        APP_ALIASES.put("snap", "com.snapchat.android");
+        APP_ALIASES.put("facebook", "com.facebook.katana");
+        APP_ALIASES.put("fb", "com.facebook.katana");
+        APP_ALIASES.put("messenger", "com.facebook.orca");
+        APP_ALIASES.put("twitter", "com.twitter.android");
+        APP_ALIASES.put("x", "com.twitter.android");
+        APP_ALIASES.put("linkedin", "com.linkedin.android");
+        APP_ALIASES.put("discord", "com.discord");
+        APP_ALIASES.put("chatgpt", "com.openai.chatgpt");
+        APP_ALIASES.put("gemini", "com.google.android.apps.bard");
+        APP_ALIASES.put("claude", "com.anthropic.claude");
+        APP_ALIASES.put("amazon", "in.amazon.mShop.android.shopping");
+        APP_ALIASES.put("flipkart", "com.flipkart.android");
+        APP_ALIASES.put("pinterest", "com.pinterest");
+        APP_ALIASES.put("threads", "com.instagram.barcelona");
+        APP_ALIASES.put("tinder", "com.tinder");
+        APP_ALIASES.put("bumble", "com.bumble.app");
+        APP_ALIASES.put("hinge", "co.hinge.app");
+        APP_ALIASES.put("play store", "com.android.vending");
+        APP_ALIASES.put("settings", "com.android.settings");
+        APP_ALIASES.put("messages", "com.google.android.apps.messaging");
+        APP_ALIASES.put("files", "com.google.android.apps.nbu.files");
+    }
+
     public static final class ScreenScanResult {
         public final String text;
         public final List<String> images;
-        public ScreenScanResult(String text, List<String> images) {
+        public final String interactiveElements;
+        public ScreenScanResult(String text, List<String> images, String interactiveElements) {
             this.text = text;
             this.images = images;
+            this.interactiveElements = interactiveElements;
         }
     }
 
@@ -199,7 +252,29 @@ public class RiffAccessibilityService extends AccessibilityService {
         return active;
     }
 
-    /** Performs a strictly vertical center-screen swipe (never sideways!) for Reels, Gallery, Profiles, and Feeds. */
+    // ==================== DEVICE ACTION ENGINE ====================
+
+    public boolean tapAt(int x, int y) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float cx = Math.max(2f, Math.min(dm.widthPixels - 2f, x));
+        float cy = Math.max(2f, Math.min(dm.heightPixels - 2f, y));
+        Path p = new Path();
+        p.moveTo(cx, cy);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(p, 0, 75);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    public boolean doubleTapAt(int x, int y) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int tx = x > 0 ? x : Math.round(dm.widthPixels * 0.5f);
+        int ty = y > 0 ? y : Math.round(dm.heightPixels * 0.48f);
+        boolean first = tapAt(tx, ty);
+        try { Thread.sleep(85); } catch (InterruptedException ignored) {}
+        boolean second = tapAt(tx, ty);
+        return first || second;
+    }
+
+    /** Strictly vertical center-screen swipe (never sideways!). */
     public boolean performVerticalSwipe(boolean scrollDown) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float x = dm.widthPixels * 0.5f;
@@ -208,8 +283,23 @@ public class RiffAccessibilityService extends AccessibilityService {
         Path path = new Path();
         path.moveTo(x, startY);
         path.lineTo(x, endY);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 280);
-        GestureDescription gesture = new GestureDescription.Builder().addStroke(stroke).build();
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 270);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    public boolean performHorizontalSwipe(boolean swipeLeft) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float y = dm.heightPixels * 0.5f;
+        float startX = swipeLeft ? dm.widthPixels * 0.80f : dm.widthPixels * 0.20f;
+        float endX = swipeLeft ? dm.widthPixels * 0.20f : dm.widthPixels * 0.80f;
+        Path path = new Path();
+        path.moveTo(startX, y);
+        path.lineTo(endX, y);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 260);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    private boolean dispatchGestureSync(GestureDescription gesture) {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean ok = new AtomicBoolean(false);
         boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
@@ -220,6 +310,235 @@ public class RiffAccessibilityService extends AccessibilityService {
         try { latch.await(1200, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
         return ok.get();
     }
+
+    public boolean performBack() { return performGlobalAction(GLOBAL_ACTION_BACK); }
+    public boolean performHome() { return performGlobalAction(GLOBAL_ACTION_HOME); }
+    public boolean performRecents() { return performGlobalAction(GLOBAL_ACTION_RECENTS); }
+
+    /** Finds and clicks any visible node matching text/contentDescription, with coordinate tap fallback. */
+    public boolean clickNodeByQuery(String query) {
+        if (query == null || query.trim().isEmpty()) return false;
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null) return false;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        AccessibilityNodeInfo match = findNodeMatching(root, q, true);
+        if (match == null) match = findNodeMatching(root, q, false);
+        if (match == null) return false;
+        return clickNodeOrCenter(match);
+    }
+
+    private AccessibilityNodeInfo findNodeMatching(AccessibilityNodeInfo n, String q, boolean exact) {
+        if (n == null || !n.isVisibleToUser()) return null;
+        String txt = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        boolean hit = exact
+            ? (txt.equals(q) || desc.equals(q))
+            : ((!txt.isEmpty() && txt.contains(q)) || (!desc.isEmpty() && desc.contains(q)));
+        if (hit) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo found = findNodeMatching(n.getChild(i), q, exact);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private boolean clickNodeOrCenter(AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo cur = node;
+        for (int depth = 0; cur != null && depth < 5; depth++) {
+            if (cur.isClickable()) {
+                if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                break;
+            }
+            cur = cur.getParent();
+        }
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (!r.isEmpty()) {
+            return tapAt(r.centerX(), r.centerY());
+        }
+        return false;
+    }
+
+    /** Smart Like: clicks Like button in UI tree, or double-taps center of video/reel. */
+    public boolean likeCurrentMedia() {
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root != null) {
+            AccessibilityNodeInfo likeBtn = findLikeNode(root);
+            if (likeBtn != null && clickNodeOrCenter(likeBtn)) {
+                return true;
+            }
+        }
+        // Fallback: double-tap center of screen (works on Instagram Reels, TikTok, YouTube Shorts)
+        return doubleTapAt(0, 0);
+    }
+
+    private AccessibilityNodeInfo findLikeNode(AccessibilityNodeInfo n) {
+        if (n == null || !n.isVisibleToUser()) return null;
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+        boolean looksLike = (desc.equals("like") || desc.startsWith("like ") || desc.contains("like this video") || desc.contains("like video") || id.contains("like_button") || id.contains("row_feed_button_like"))
+            && !desc.contains("unlike") && !desc.contains("dislike") && !desc.contains("liked");
+        if (looksLike) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = findLikeNode(n.getChild(i));
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** Types text into active chat/search input box; optionally clicks Send/Search/Submit. */
+    public boolean typeText(String text, boolean submit) {
+        if (text == null) return false;
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null) return false;
+        AccessibilityNodeInfo box = findEditable(root);
+        if (box == null) box = findAnyEditable(root);
+        if (box == null) {
+            // Try clicking a Search or Message prompt first
+            if (clickNodeByQuery("message") || clickNodeByQuery("search") || clickNodeByQuery("add a comment")) {
+                try { Thread.sleep(320); } catch (InterruptedException ignored) {}
+                root = getActiveAppRoot();
+                if (root != null) {
+                    box = findEditable(root);
+                    if (box == null) box = findAnyEditable(root);
+                }
+            }
+        }
+        if (box == null) return false;
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        box.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        if (ok && submit) {
+            try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+            if (!clickNodeByQuery("send")) {
+                if (!clickNodeByQuery("search")) {
+                    clickNodeByQuery("post");
+                }
+            }
+        }
+        return ok;
+    }
+
+    /** Launches any installed app by alias or display name. */
+    public boolean openAppByName(String rawName) {
+        if (rawName == null || rawName.trim().isEmpty()) return false;
+        String q = rawName.trim().toLowerCase(Locale.ROOT);
+        PackageManager pm = getPackageManager();
+        String mappedPkg = APP_ALIASES.get(q);
+        if (mappedPkg != null) {
+            Intent launch = pm.getLaunchIntentForPackage(mappedPkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
+            }
+        }
+        // Scan all installed launchable apps
+        Intent main = new Intent(Intent.ACTION_MAIN);
+        main.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+        for (ResolveInfo ri : apps) {
+            String label = ri.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
+            if (label.equals(q) || label.contains(q) || q.contains(label)) {
+                Intent launch = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Searches YouTube directly for a song/video query and taps the first playable video result! */
+    public boolean playOnYouTube(String query) {
+        String cleanQuery = (query == null || query.trim().isEmpty()) ? "trending hit songs" : query.trim();
+        try {
+            Intent ytSearch = new Intent(Intent.ACTION_SEARCH);
+            ytSearch.setPackage("com.google.android.youtube");
+            ytSearch.putExtra("query", cleanQuery);
+            ytSearch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(ytSearch);
+        } catch (Exception e) {
+            try {
+                Intent webYt = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(cleanQuery)));
+                webYt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(webYt);
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        // Wait for YouTube search results to load, then tap the first playable video!
+        try { Thread.sleep(2100); } catch (InterruptedException ignored) {}
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root != null) {
+            AccessibilityNodeInfo videoNode = findFirstYouTubeVideo(root, dm.heightPixels);
+            if (videoNode != null && clickNodeOrCenter(videoNode)) {
+                return true;
+            }
+        }
+        // Reliable coordinate fallback: first video card thumbnail below YouTube search bar
+        return tapAt(Math.round(dm.widthPixels * 0.5f), Math.round(dm.heightPixels * 0.32f));
+    }
+
+    private AccessibilityNodeInfo findFirstYouTubeVideo(AccessibilityNodeInfo n, int screenH) {
+        if (n == null || !n.isVisibleToUser()) return null;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().toLowerCase(Locale.ROOT);
+        if (r.top > Math.round(screenH * 0.14f) && r.bottom < Math.round(screenH * 0.72f) && r.height() > Math.round(screenH * 0.08f)) {
+            if (desc.contains("play video") || desc.contains("views") || desc.contains("minutes") || desc.contains("seconds") || desc.contains("go to channel")) {
+                return n;
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = findFirstYouTubeVideo(n.getChild(i), screenH);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** Produces a compact map of up to 45 interactive UI elements with (x, y) coordinates for AI action planning. */
+    public String dumpInteractiveElements() {
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null) return "";
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        String pkg = root.getPackageName() == null ? lastPackage : root.getPackageName().toString();
+        StringBuilder sb = new StringBuilder();
+        sb.append("Screen: ").append(dm.widthPixels).append("x").append(dm.heightPixels)
+          .append(" | App: ").append(pkg).append('\n');
+        List<String> lines = new ArrayList<>();
+        collectInteractive(root, lines, 45);
+        for (String l : lines) sb.append(l).append('\n');
+        return sb.toString();
+    }
+
+    private void collectInteractive(AccessibilityNodeInfo n, List<String> out, int limit) {
+        if (n == null || out.size() >= limit || !n.isVisibleToUser() || n.isPassword()) return;
+        boolean interactive = n.isClickable() || n.isEditable();
+        String txt = n.getText() == null ? "" : n.getText().toString().trim();
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim();
+        String label = !txt.isEmpty() ? txt : desc;
+        if (interactive && !label.isEmpty()) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            if (!r.isEmpty() && r.width() > 8 && r.height() > 8) {
+                if (label.length() > 42) label = label.substring(0, 42) + "…";
+                label = label.replace('\n', ' ');
+                String kind = n.isEditable() ? "input" : "btn";
+                out.add("- [" + kind + "] \"" + label + "\" @(" + r.centerX() + "," + r.centerY() + ")");
+            }
+        }
+        for (int i = 0; i < n.getChildCount() && out.size() < limit; i++) {
+            collectInteractive(n.getChild(i), out, limit);
+        }
+    }
+
+    // ==================== SCREENSHOT & SCREEN READING ====================
 
     /** Captures a compressed JPEG data URL of the current display on Android 11+ (call off main thread). */
     public String captureScreenshotDataUrl() {
@@ -271,12 +590,13 @@ public class RiffAccessibilityService extends AccessibilityService {
         return out.get();
     }
 
-    /** Captures visible text + visual screenshot(s); scrolls strictly UP & DOWN using real vertical gestures. */
+    /** Captures visible text, interactive UI map, and visual screenshot(s); scrolls strictly UP & DOWN. */
     public ScreenScanResult deepScanScreen(boolean shouldScroll, int maxPages) {
         int pages = shouldScroll ? Math.max(1, Math.min(3, maxPages)) : 1;
         StringBuilder allText = new StringBuilder();
         Set<String> seen = new HashSet<>();
         List<String> images = new ArrayList<>();
+        String interactive = dumpInteractiveElements();
         int scrolledSteps = 0;
 
         for (int p = 0; p < pages; p++) {
@@ -302,7 +622,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
 
         String text = allText.length() > 7500 ? allText.substring(0, 7500) : allText.toString();
-        return new ScreenScanResult(text, images);
+        return new ScreenScanResult(text, images, interactive);
     }
 
     public String readVisibleChat() {
@@ -369,7 +689,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 if (candidate.width() >= bounds.width() && candidate.width() < screen.width() * .85 && candidate.top >= screen.top && candidate.bottom <= composerTop) bubbleBounds.set(candidate);
                 parent = parent.getParent();
             }
-            boolean messageNode = generalScreen || ids.toLowerCase(java.util.Locale.ROOT).matches(".*(message|msg|bubble|chat_text|incoming|outgoing).*");
+            boolean messageNode = generalScreen || ids.toLowerCase(Locale.ROOT).matches(".*(message|msg|bubble|chat_text|incoming|outgoing).*");
             if (!text.isEmpty() && text.length() < 1200 && !isNoise(text) && messageNode && bounds.top > screen.top + Math.round(48 * getResources().getDisplayMetrics().density) && bounds.bottom <= composerTop && !bounds.isEmpty()) {
                 boolean rtl = getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
                 String speaker = generalScreen ? "UNKNOWN" : ChatSnapshot.speaker(ids, bubbleBounds.left, bubbleBounds.right, screen.left, screen.right, rtl);
@@ -382,29 +702,33 @@ public class RiffAccessibilityService extends AccessibilityService {
     }
 
     private boolean isNoise(String s) {
-        String low = s.toLowerCase();
+        String low = s.toLowerCase(Locale.ROOT);
         return NOISE_LABELS.contains(low) || NOISE_TIME.matcher(s).matches() || low.startsWith("last seen") || low.startsWith("active ");
     }
 
     public boolean insertIntoMessageBox(String text) {
-        AccessibilityNodeInfo root = getActiveAppRoot();
-        AccessibilityNodeInfo box = root == null ? null : findEditable(root);
-        if (box == null) return false;
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-        return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        return typeText(text, false);
     }
 
     private AccessibilityNodeInfo findEditable(AccessibilityNodeInfo n) {
         if (n == null) return null;
         if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) {
-            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(java.util.Locale.ROOT);
-            String hint = String.valueOf(n.getHintText()).toLowerCase(java.util.Locale.ROOT);
+            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            String hint = String.valueOf(n.getHintText()).toLowerCase(Locale.ROOT);
             if (!id.contains("search") && !hint.contains("search")) return n;
         }
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo f = findEditable(n.getChild(i));
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo findAnyEditable(AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = findAnyEditable(n.getChild(i));
             if (f != null) return f;
         }
         return null;

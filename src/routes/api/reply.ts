@@ -3,11 +3,12 @@ import { z } from "zod";
 import { generateReplies } from "@/lib/reply.server";
 import { refundCredit, requireRequestUser, reserveCredit } from "@/lib/auth-api";
 
-// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options) & Assistant (1 deep visual/command answer).
+// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options) & Assistant (visual analysis + device actions).
 const body = z.object({
   text: z.string().max(8000).default(""),
   mode: z.enum(["reply", "assistant"]).default("reply"),
   images: z.array(z.string().max(450000)).max(3).optional(),
+  interactiveElements: z.string().max(6000).optional(),
   tone: z.string().max(40).default("Auto"),
   language: z.string().max(40).default("Auto"),
   platform: z.string().max(80).default("Chat app"),
@@ -15,7 +16,7 @@ const body = z.object({
   custom: z.string().max(1200).optional(),
   contactContext: z.string().max(1000).optional(),
   reference: z.string().min(8).max(120),
-}).refine((d) => d.text.trim().length > 0 || (d.custom && d.custom.trim().length > 0) || (d.images && d.images.length > 0), {
+}).refine((d) => d.text.trim().length > 0 || (d.custom && d.custom.trim().length > 0) || (d.images && d.images.length > 0) || (d.interactiveElements && d.interactiveElements.trim().length > 0), {
   message: "Provide screen text, a command, or a screenshot",
 });
 
@@ -42,7 +43,10 @@ export const Route = createFileRoute("/api/reply")({
       });
       if (r.error || !r.suggestions.length) {
         await refundCredit(supabase, userId, d.reference);
-        return Response.json({ ...r, error: r.error || "No result—your credit was refunded" }, { status: 502 });
+        return Response.json({
+          error: r.error || "No result—your credit was refunded",
+          errorCode: r.errorCode || "GENERATION_FAILED",
+        }, { status: 502 });
       }
       return Response.json({ ...r, creditsRemaining: reservation.balance });
     } catch (error) {

@@ -9,12 +9,13 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    public static boolean foreground = false;
+    @Override public void onResume() { super.onResume(); foreground = true; }
+    @Override public void onPause() { foreground = false; super.onPause(); }
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RiffPlugin.class);
         super.onCreate(savedInstanceState);
         styleSystemBars();
-        // Google blocks sign-in inside embedded WebViews; drop the "wv" marker so account picker works and redirects back here.
-        try { android.webkit.WebSettings ws = getBridge().getWebView().getSettings(); ws.setUserAgentString(ws.getUserAgentString().replace("; wv", "")); } catch (Exception ignored) {}
         readShare(getIntent());
         readAuth(getIntent());
     }
@@ -30,10 +31,11 @@ public class MainActivity extends BridgeActivity {
         }
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); readShare(intent); readAuth(intent); }
-    // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via riffli://auth#tokens.
+    // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via an encrypted riffli://auth payload.
     private void readAuth(Intent i) {
-        if (i == null || i.getData() == null || !"riffli".equals(i.getData().getScheme())) return;
+        if (i == null || i.getData() == null || (!"riffli".equals(i.getData().getScheme()) || !"auth".equals(i.getData().getHost()))) return;
         String frag = i.getData().getEncodedFragment();
+        i.setData(null);
         if (frag == null) return;
         try {
             String base = getBridge().getServerUrl();

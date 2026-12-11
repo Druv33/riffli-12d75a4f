@@ -73,6 +73,14 @@ export function useAccount() {
         if (ensured.error) throw ensured.error;
         ensuredBalance = ensured.data;
       }
+      // Save the pre-login draft before account hydration can replace it with defaults.
+      const draft = JSON.parse(localStorage.getItem("riffli-state-v1") || "{}") as Partial<State>;
+      if (!profile.data?.onboarded && draft.onboarded) {
+        await savePersonalisation(true);
+        const synced = await supabase.from("profiles").select("onboarded, display_name, avatar_url, preferences").eq("id", userId!).single();
+        if (synced.error) throw synced.error;
+        profile.data = synced.data;
+      }
       const raw = (profile.data?.preferences ?? {}) as Partial<ReturnType<typeof preferencesFromState>>;
       if (profile.data || ensuredBalance !== undefined) {
         setState({
@@ -93,7 +101,7 @@ export function useAccount() {
       }
       return {
         consent: consent.data?.terms_version === TERMS_VERSION,
-        onboarded: profile.data?.onboarded ?? (JSON.parse(localStorage.getItem("riffli-state-v1") || "{}").onboarded === true),
+        onboarded: profile.data?.onboarded ?? false,
         displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
         avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.["avatar_url"] || null,
         balance: wallet.data?.balance ?? ensuredBalance ?? STARTER_CREDITS,

@@ -62,7 +62,7 @@ public class RiffPlugin extends Plugin {
         RiffBubbleService.language = call.getString("language", "Auto");
         String token = call.getString("accessToken", ""); String userId = call.getString("userId", "");
         RiffBubbleService.accessToken = token; RiffBubbleService.userId = userId;
-        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putString("accessToken", token).putString("userId", userId).apply();
+        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putString("accessToken", token).putString("userId", userId).putBoolean("bubbleEnabled", true).apply();
         RiffAccessibilityService.enabledApps.clear(); RiffAccessibilityService.enabledPackages.clear(); RiffAccessibilityService.disabledPackages.clear();
         try {
             JSArray apps = call.getArray("apps", new JSArray());
@@ -75,11 +75,11 @@ public class RiffPlugin extends Plugin {
                 } else { String pkg = app.optString("package_name"); if (!pkg.isEmpty() && !"null".equals(pkg)) RiffAccessibilityService.disabledPackages.add(pkg); }
             }
         } catch (Exception ignored) {}
-        requestNotifications(call);
+        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         Intent i = new Intent(getContext(), RiffBubbleService.class);
         if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i); else getContext().startService(i);
         call.resolve();
     }
-    @PluginMethod public void stop(PluginCall call) { getContext().stopService(new Intent(getContext(), RiffBubbleService.class)); call.resolve(); }
+    @PluginMethod public void stop(PluginCall call) { getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putBoolean("bubbleEnabled", false).apply(); getContext().stopService(new Intent(getContext(), RiffBubbleService.class)); call.resolve(); }
     @PluginMethod public void takeSharedText(PluginCall call) { JSObject r = new JSObject(); r.put("text", sharedText); sharedText = null; call.resolve(r); }
 }

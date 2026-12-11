@@ -9,29 +9,29 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { isAndroidApp } from "@/lib/native";
-import { savePersonalisation, acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
+import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const account = useAccount();
   const refresh = useRefreshAccount();
   const local = useStore();
-  const needsSync = !!session && local.onboarded && account.data && !account.data.onboarded;
-  useEffect(() => { if (needsSync) savePersonalisation(true).then(refresh).catch(() => {}); }, [needsSync, refresh]);
   const ready = !!session && !!account.data?.consent && !!account.data?.onboarded;
   useEffect(() => {
-    if (!ready || !isAndroidApp() || localStorage.getItem("riffli-setup-shown") || window.location.pathname === "/setup") return;
-    localStorage.setItem("riffli-setup-shown", "1");
+    if (!ready || !isAndroidApp() || !session || localStorage.getItem(`riffli-setup:${session.user.id}`) || window.location.pathname === "/setup") return;
     window.location.assign("/setup");
-  }, [ready]);
+  }, [ready, session]);
+  useEffect(() => {
+    if (!ready || !isAndroidApp() || !session) return;
+    RiffNative.status().then(async (st) => { if (st.running) await RiffNative.start({ apiBase: location.origin, tone: local.style, language: local.language, accessToken: session.access_token, userId: session.user.id, apps: account.data?.apps ?? [] }); }).catch(() => {});
+  }, [ready, session?.access_token, local.style, local.language, account.data?.apps]);
   if (loading) return <Loading />;
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;
   if (account.isPending) return <Loading />;
   if (account.isError) return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-background px-6 text-center"><Riff mood="curious" size={110} /><h1 className="mt-4 text-2xl font-black">Couldn't load your account</h1><p className="mt-2 font-semibold text-muted-foreground">Your data is safe. Check your connection and try again.</p><Button variant="tactile" className="mt-5 h-12 px-8" onClick={() => account.refetch()}>Try again</Button></main>;
   if (!account.data.consent) return <Consent onDone={refresh} />;
-  if (!account.data.onboarded && local.onboarded) return <Loading />;
   if (!account.data.onboarded) return <Onboarding onComplete={refresh} />;
   return children;
 }

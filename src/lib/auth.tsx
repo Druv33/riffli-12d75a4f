@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { toast } from "sonner";
+import { beginNativeLogin } from "@/lib/native-auth";
 import { Riff, isAndroidApp } from "@/lib/native";
 
 type AuthContextValue = {
@@ -43,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     signIn: async () => {
       // In the Android app, sign in through the phone browser so the user's Google accounts appear (no email/password typing).
-      if (isAndroidApp()) { await Riff.openBrowser({ url: `${window.location.origin}/auth/native` }); return; }
+      if (isAndroidApp()) { const request = await beginNativeLogin(); await Riff.openBrowser({ url: `${window.location.origin}/auth/native?${new URLSearchParams(request)}` }); return; }
       const result = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: window.location.origin,
         extraParams: { prompt: "select_account" },

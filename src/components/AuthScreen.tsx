@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { Check, ShieldCheck, Sparkles } from "lucide-react";
 import { GoogleButton } from "@/components/GoogleButton";
@@ -26,9 +27,10 @@ export function AuthScreen() {
       </div>
       <div className="flex-1" />
       <div className="relative mt-7">
-        <GoogleButton loading={loading} onClick={() => { setLoading(true); signIn().finally(() => setLoading(false)); }} />
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-3.5" />Pick any Google account on your phone · only you see your data</p>
-        <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">By continuing, you agree to Riffli's <Link to="/terms" className="font-bold underline">Terms</Link> and <Link to="/privacy" className="font-bold underline">Privacy Policy</Link>.</p>
+        <GoogleButton loading={loading} onClick={() => { setLoading(true); signIn().catch(() => toast.error("Could not open Google. Please try again.")).finally(() => setLoading(false)); }} />
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-3.5" />Your account keeps your data private</p>
+        <p className="mt-2 text-center text-xs font-semibold text-muted-foreground">Google may briefly open in your phone browser, then return here.</p>
+         <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">By continuing, you agree to Riffli's <Link to="/terms" className="font-bold underline">Terms</Link> and <Link to="/privacy" className="font-bold underline">Privacy Policy</Link>.</p>
         <p className="mt-3 flex items-center justify-center gap-1 text-[11px] font-bold text-warm-foreground"><Sparkles className="size-3" />No password. No subscription.</p>
       </div>
     </main>

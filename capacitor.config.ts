@@ -10,8 +10,8 @@ const config: CapacitorConfig = {
   server: {
     url: APP_URL,
     androidScheme: "https",
-    // Keep Google sign-in inside the app so it returns to Riffli instead of an external browser.
-    allowNavigation: ["*.lovable.app", "*.lovable.dev", "accounts.google.com", "*.google.com", "*.googleusercontent.com", "*.gstatic.com", "*.supabase.co"],
+    // Google sign-in uses the phone browser; only the app origin remains inside the WebView.
+    allowNavigation: [new URL(APP_URL).hostname],
   },
   backgroundColor: "#FFFBF5",
 };

@@ -1,10 +1,9 @@
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { BriefcaseBusiness, Check, ChevronLeft, Heart, MessageCircle, Sparkles, Users } from "lucide-react";
 import { Riff, type Mood } from "./Riff";
 import { haptic } from "./Shell";
 import { setState } from "@/lib/store";
-import { isAndroidApp } from "@/lib/native";
 import { savePersonalisation } from "@/lib/account";
 import { toast } from "sonner";
 
@@ -33,25 +32,28 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const [style, setStyle] = useState("Auto");
   const [emoji, setEmoji] = useState("Minimal");
   const [sample, setSample] = useState(0);
+  const [chosenReply, setChosenReply] = useState<number | null>(null);
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
   const [saving, setSaving] = useState(false);
   const total = 5;
   const finish = async () => {
     haptic(20); setSaving(true);
-    setState({ onboarded: true, focus, language: lang, style, emoji, custom: `My main challenge: ${challenge}` });
+    setState({ onboarded: true, focus, language: lang, style, emoji, custom: `My main challenge: ${challenge}${chosenReply === null ? "" : `\nA reply that sounds like me: ${SAMPLE[sample]!.replies[chosenReply]}`}` });
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       if ((await supabase.auth.getSession()).data.session) await savePersonalisation(true);
       onComplete();
-      if (isAndroidApp()) location.assign("/setup");
+
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save your preferences"); }
     finally { setSaving(false); }
   };
-  const next = () => { haptic(); if (step === total - 1) finish(); else setStep((s) => s + 1); };
-  const advance = () => setTimeout(() => setStep((s) => (s < 2 ? s + 1 : s)), 380);
+  const next = () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); haptic(); if (step === total - 1) finish(); else setStep((s) => s + 1); };
+  const advance = () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); const from = step; advanceTimer.current = setTimeout(() => setStep((s) => s === from ? s + 1 : s), 380); };
   const moods: Mood[] = ["curious", "happy", "wink", "thinking", "success"];
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
+    <main className="select-none mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <div className="mb-3 flex h-10 items-center justify-between">
         {step > 0 ? <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted"><ChevronLeft className="size-5" /></Button> : <span className="font-display text-2xl font-extrabold text-primary">riffli</span>}
         <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total + 1}</span>
@@ -66,9 +68,9 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
         {step === 1 && <><Heading title="What's your biggest challenge?" sub="Riff will prioritise this in every suggestion." /><div className="mt-4 space-y-2.5">{CHALLENGES.map((c, i) => <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />)}</div><div className="mt-4 rounded-2xl bg-accent/60 p-4 text-sm font-bold text-accent-foreground">Your answers stay private and can be changed anytime.</div></>}
         {step === 2 && <><Heading title="Which language feels like you?" sub="Auto matches the latest message's language and script." /><div className="mt-5 flex flex-wrap gap-2">{LANGS.map((l) => <Pill key={l} active={lang === l} onClick={() => setLang(l)}>{l === "Auto" ? "Auto detect" : l}</Pill>)}</div><div className="mt-6"><p className="section-label">Your default style</p><div className="space-y-2">{STYLES.map((s) => <Option key={s} label={s} hint={s === "Auto" ? "Riff picks the best tone for each chat" : undefined} active={style === s} delay={0} onClick={() => setStyle(s)} />)}</div></div></>}
         {step === 3 && <><Heading title="How should Riff write?" sub="These become your defaults—not restrictions." /><p className="section-label mt-6">Emoji style</p><div className="space-y-2">{EMOJIS.map((e) => <Option key={e} label={e} active={emoji === e} delay={0} onClick={() => setEmoji(e)} />)}</div><div className="mt-5 card-soft rounded-2xl p-4"><p className="text-sm font-extrabold">Auto-tone is always on</p><p className="mt-1 text-sm font-semibold text-muted-foreground">Riff detects client, friend, boss or partner—and adjusts the mood automatically.</p></div></>}
-        {step === 4 && <><Heading title="Which reply sounds like you?" sub="One last tap to calibrate your style." /><div className="mt-4 rounded-t-2xl rounded-bl-2xl bg-muted p-3 text-sm font-bold">{SAMPLE[sample]!.prompt}</div><div className="mt-3 space-y-3">{SAMPLE[sample]!.replies.map((reply, i) => <button key={reply} onClick={() => setSample(i === 0 ? 0 : 1)} className="anim-pop w-full rounded-2xl border-2 border-border bg-card p-4 text-left text-[15px] font-semibold leading-relaxed active:border-primary"><span className="mb-2 block text-xs font-extrabold text-primary">{i === 0 ? "CLEAR & CONFIDENT" : "WARM & NATURAL"}</span>{reply}</button>)}</div><button onClick={() => setSample((sample + 1) % SAMPLE.length)} className="mt-3 w-full py-2 text-sm font-extrabold text-muted-foreground">Try another scenario</button></>}
+        {step === 4 && <><Heading title="Which reply sounds like you?" sub="One last tap to calibrate your style." /><div className="mt-4 rounded-t-2xl rounded-bl-2xl bg-muted p-3 text-sm font-bold">{SAMPLE[sample]!.prompt}</div><div className="mt-3 space-y-3">{SAMPLE[sample]!.replies.map((reply, i) => <button key={reply} aria-pressed={chosenReply === i} onClick={() => setChosenReply(i)} className={`anim-pop w-full rounded-2xl border-2 p-4 text-left text-[15px] font-semibold leading-relaxed ${chosenReply === i ? "border-primary bg-primary/10" : "border-border bg-card"}`}><span className="mb-2 block text-xs font-extrabold text-primary">{i === 0 ? "CLEAR & CONFIDENT" : "WARM & NATURAL"}</span>{reply}</button>)}</div><button onClick={() => { setSample((sample + 1) % SAMPLE.length); setChosenReply(null); }} className="mt-3 w-full py-2 text-sm font-extrabold text-muted-foreground">Try another scenario</button></>}
       </div>
-      <Button variant="ghost" disabled={saving} onClick={next} className="btn-3d mt-5 h-14 w-full shrink-0 rounded-2xl text-base font-extrabold">{saving ? "Saving your Riff…" : step === total - 1 ? "Meet my Riff" : "Continue"}</Button>
+      <Button variant="ghost" disabled={saving || (step === 4 && chosenReply === null)} onClick={next} className="btn-3d mt-5 h-14 w-full shrink-0 rounded-2xl text-base font-extrabold">{saving ? "Saving your Riff…" : step === total - 1 ? "Meet my Riff" : "Continue"}</Button>
     </main>
   );
 }

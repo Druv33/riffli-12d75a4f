@@ -19,6 +19,8 @@ jobs:
           mkdir -p /tmp/riff-native-tests
           javac -d /tmp/riff-native-tests android/app/src/main/java/app/riffli/ChatSnapshot.java android/app/src/test/java/app/riffli/ChatSnapshotTest.java
           java -cp /tmp/riff-native-tests app.riffli.ChatSnapshotTest
+          javac -d /tmp/riff-native-tests android/app/src/main/java/app/riffli/BubbleVisibility.java android/app/src/test/java/app/riffli/BubbleVisibilityTest.java
+          java -cp /tmp/riff-native-tests app.riffli.BubbleVisibilityTest
       - run: npx cap sync android
         env:
           RIFFLI_URL: ${{ vars.RIFFLI_URL || 'https://rifflix.lovable.app' }}

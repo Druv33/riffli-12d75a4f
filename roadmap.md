@@ -1,3 +1,3 @@
-- [x] Gallery/feed/dating-profile bubble modes, scroll scan
-- [x] Onboarding before sign-in, INR/USD toggle
-- [x] Answer remix next-step question
+- [ ] Finish safe phone Google sign-in handoff and preserve onboarding selections.
+- [ ] Check permission return, bubble visibility and credit charging paths; add regression tests.
+- [ ] Run web/native checks; phone account picker and overlay require physical-device verification.

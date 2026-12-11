@@ -68,6 +68,7 @@ function Setup() {
     haptic(30);
     if (!account.session?.access_token) { toast.error("Sign in with Google again"); return; }
     await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language, accessToken: account.session.access_token, userId: account.session.user.id, apps: account.data?.apps ?? [] });
+    localStorage.setItem(`riffli-setup:${account.session.user.id}`, "1");
     toast.success("Riff is floating! Open WhatsApp, Instagram or Tinder and tap Riff.");
     nav({ to: "/" });
   };

@@ -18,7 +18,7 @@ public class RiffBubbleService extends Service {
     private static RiffBubbleService activeInstance = null;
     public static final String DEFAULT_API_BASE = "https://rifflix.lovable.app";
     public static String apiBase = DEFAULT_API_BASE;
-    public static String tone = "Natural";
+    public static String tone = "Auto";
     public static String language = "Auto";
     public static String accessToken = "";
     public static String userId = "";
@@ -42,17 +42,24 @@ public class RiffBubbleService extends Service {
         RiffBubbleService svc = activeInstance;
         if (svc == null) return;
         // Debounce hides: chat screens fire many transient events; hiding instantly made the bubble blink.
-        svc.ui.removeCallbacks(svc.pendingHide);
-        if (visible) svc.ui.post(() -> svc.applyBubbleVisibility(true));
-        else svc.ui.postDelayed(svc.pendingHide, 1400);
+        svc.ui.post(() -> {
+            if (visible) {
+                svc.ui.removeCallbacks(svc.pendingHide);
+                svc.visibility.show();
+                svc.applyBubbleVisibility(true);
+            } else if (svc.visibility.shouldScheduleHide()) {
+                svc.ui.postDelayed(svc.pendingHide, 1400);
+            }
+        });
     }
     public static void hideNow(Context ctx) {
         RiffBubbleService svc = activeInstance;
         if (svc == null) return;
         svc.ui.removeCallbacks(svc.pendingHide);
-        svc.ui.post(() -> svc.applyBubbleVisibility(false));
+        svc.ui.post(() -> { svc.visibility.show(); svc.applyBubbleVisibility(false); });
     }
-    private final Runnable pendingHide = () -> applyBubbleVisibility(false);
+    private final BubbleVisibility visibility = new BubbleVisibility();
+    private final Runnable pendingHide = () -> { visibility.hidden(); applyBubbleVisibility(false); };
 
     private void applyBubbleVisibility(boolean visible) {
         if (bubble == null) return;
@@ -72,7 +79,7 @@ public class RiffBubbleService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (intent != null && "STOP".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if (intent != null && "STOP".equals(intent.getAction())) { getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("bubbleEnabled", false).apply(); stopSelf(); return START_NOT_STICKY; }
         activeInstance = this;
         android.content.SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
         if (apiBase != null && apiBase.startsWith("https://")) {

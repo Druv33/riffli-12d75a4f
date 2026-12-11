@@ -3,16 +3,20 @@ import { z } from "zod";
 import { generateReplies } from "@/lib/reply.server";
 import { refundCredit, requireRequestUser, reserveCredit } from "@/lib/auth-api";
 
-// Native bubble: bearer-authenticated, account-credit verified, capped input.
+// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options) & Assistant (1 deep visual/command answer).
 const body = z.object({
-  text: z.string().min(1).max(5000),
+  text: z.string().max(8000).default(""),
+  mode: z.enum(["reply", "assistant"]).default("reply"),
+  images: z.array(z.string().max(450000)).max(3).optional(),
   tone: z.string().max(40).default("Auto"),
   language: z.string().max(40).default("Auto"),
   platform: z.string().max(80).default("Chat app"),
-  goal: z.string().max(80).default("Reply to a message"),
-  custom: z.string().max(800).optional(),
+  goal: z.string().max(120).default("Reply to a message"),
+  custom: z.string().max(1200).optional(),
   contactContext: z.string().max(1000).optional(),
   reference: z.string().min(8).max(120),
+}).refine((d) => d.text.trim().length > 0 || (d.custom && d.custom.trim().length > 0) || (d.images && d.images.length > 0), {
+  message: "Provide screen text, a command, or a screenshot",
 });
 
 export const Route = createFileRoute("/api/reply")({
@@ -28,7 +32,14 @@ export const Route = createFileRoute("/api/reply")({
         const noCredits = (error instanceof Error ? error.message : String(error)).includes("NO_CREDITS");
         return Response.json({ error: noCredits ? "You're out of credits. Open Riffli for a top-up." : "Could not verify credits", errorCode: noCredits ? "NO_CREDITS" : "GENERATION_FAILED" }, { status: noCredits ? 402 : 503 });
       }
-      const r = await generateReplies({ ...d, length: "Short", emoji: "Match conversation", formality: 2, playfulness: 3, directness: 3 });
+      const r = await generateReplies({
+        ...d,
+        length: d.mode === "assistant" ? "Detailed" : "Short",
+        emoji: "Match conversation",
+        formality: 2,
+        playfulness: 3,
+        directness: 3,
+      });
       if (r.error || !r.suggestions.length) {
         await refundCredit(supabase, userId, d.reference);
         return Response.json({ ...r, error: r.error || "No result—your credit was refunded" }, { status: 502 });

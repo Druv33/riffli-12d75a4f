@@ -10,8 +10,26 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static boolean foreground = false;
-    @Override public void onResume() { super.onResume(); foreground = true; }
-    @Override public void onPause() { foreground = false; super.onPause(); }
+
+    @Override public void onResume() {
+        super.onResume();
+        foreground = true;
+        RiffPlugin.notifyAppResumed();
+    }
+
+    @Override public void onPause() {
+        foreground = false;
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            foreground = true;
+            RiffPlugin.notifyAppResumed();
+        }
+    }
+
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RiffPlugin.class);
         super.onCreate(savedInstanceState);
@@ -19,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         readShare(getIntent());
         readAuth(getIntent());
     }
+
     private void styleSystemBars() {
         Window w = getWindow();
         int bg = Color.parseColor("#FFFBF5");
@@ -30,7 +49,13 @@ public class MainActivity extends BridgeActivity {
             ctrl.setAppearanceLightNavigationBars(true);
         }
     }
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); readShare(intent); readAuth(intent); }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readShare(intent);
+        readAuth(intent);
+    }
+
     // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via an encrypted riffli://auth payload.
     private void readAuth(Intent i) {
         if (i == null || i.getData() == null || (!"riffli".equals(i.getData().getScheme()) || !"auth".equals(i.getData().getHost()))) return;
@@ -42,6 +67,7 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(base + "/auth/callback#" + frag));
         } catch (Exception ignored) {}
     }
+
     private void readShare(Intent i) {
         if (i != null && Intent.ACTION_SEND.equals(i.getAction()) && "text/plain".equals(i.getType()))
             RiffPlugin.sharedText = i.getStringExtra(Intent.EXTRA_TEXT);

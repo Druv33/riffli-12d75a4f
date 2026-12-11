@@ -18,13 +18,15 @@ describe("onboarding selections", () => {
     expect(screen.getByText("Which language feels like you?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Auto Riff picks the best tone/ })).toBeInTheDocument();
   });
-  it("selects a sample reply without changing the scenario and requires a selection to finish", () => {
+  it("completes 2 quick reply picks before enabling Meet my Riff", () => {
+    vi.useFakeTimers();
     render(<Onboarding onComplete={() => {}} />);
-    for (let i=0; i<4; i++) fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("button", { name: "Meet my Riff" })).toBeDisabled();
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: /Pick 2 more to continue/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /WARM & NATURAL/ }));
-    expect(screen.getByText("Client: Can you do it for ₹4,000?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /WARM & NATURAL/ })).toHaveAttribute("aria-pressed", "true");
+    act(() => vi.advanceTimersByTime(350));
+    expect(screen.getByText("Friend: Long time! Kya chal raha hai?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /CLEAR & CONFIDENT/ }));
     expect(screen.getByRole("button", { name: "Meet my Riff" })).toBeEnabled();
   });
 });

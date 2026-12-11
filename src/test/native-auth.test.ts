@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { beginNativeLogin, openNativeSession, sealNativeSession } from "@/lib/native-auth";
 
-beforeEach(() => { vi.stubGlobal("crypto", webcrypto); sessionStorage.clear(); });
+beforeEach(() => { vi.stubGlobal("crypto", webcrypto); sessionStorage.clear(); localStorage.clear(); });
 describe("phone login handoff", () => {
   it("returns only to the launching app, once, without plaintext credentials", async () => {
     const request = await beginNativeLogin();

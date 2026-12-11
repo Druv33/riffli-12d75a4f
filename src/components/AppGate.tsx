@@ -18,14 +18,36 @@ export function AppGate({ children }: { children: ReactNode }) {
   const refresh = useRefreshAccount();
   const local = useStore();
   const ready = !!session && !!account.data?.consent && !!account.data?.onboarded;
+
   useEffect(() => {
     if (!ready || !isAndroidApp() || !session || localStorage.getItem(`riffli-setup:${session.user.id}`) || window.location.pathname === "/setup") return;
-    window.location.assign("/setup");
+    RiffNative.status().then((st) => {
+      if (st.overlay && st.background && st.reader) {
+        localStorage.setItem(`riffli-setup:${session.user.id}`, "1");
+        return;
+      }
+      window.location.assign("/setup");
+    }).catch(() => {
+      window.location.assign("/setup");
+    });
   }, [ready, session]);
+
   useEffect(() => {
     if (!ready || !isAndroidApp() || !session) return;
-    RiffNative.status().then(async (st) => { if (st.running) await RiffNative.start({ apiBase: location.origin, tone: local.style, language: local.language, accessToken: session.access_token, userId: session.user.id, apps: account.data?.apps ?? [] }); }).catch(() => {});
+    RiffNative.status().then(async (st) => {
+      if (st.running) {
+        await RiffNative.start({
+          apiBase: location.origin,
+          tone: local.style,
+          language: local.language,
+          accessToken: session.access_token,
+          userId: session.user.id,
+          apps: account.data?.apps ?? [],
+        });
+      }
+    }).catch(() => {});
   }, [ready, session?.access_token, local.style, local.language, account.data?.apps]);
+
   if (loading) return <Loading />;
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;
@@ -36,8 +58,47 @@ export function AppGate({ children }: { children: ReactNode }) {
   return children;
 }
 
-function Loading() { return <main className="grid min-h-dvh place-items-center bg-background"><div className="text-center"><Riff mood="thinking" size={86} /><p className="mt-2 text-sm font-extrabold text-muted-foreground">Opening your Riff…</p></div></main>; }
+function Loading() {
+  return <main className="grid min-h-dvh place-items-center bg-background"><div className="text-center"><Riff mood="thinking" size={86} /><p className="mt-2 text-sm font-extrabold text-muted-foreground">Opening your Riff…</p></div></main>;
+}
 
 function Consent({ onDone }: { onDone: () => void }) {
-  return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center bg-background px-6"><Riff mood="happy" size={110} className="mx-auto" /><h1 className="mt-5 text-center font-display text-3xl font-extrabold">Your privacy, in plain words</h1><div className="mt-6 space-y-3">{["Chats and screenshots are processed only when you ask Riff for help.", "Preferences, saved replies, contacts and credits sync privately to your Google account.", "Riff never sends messages for you. You always review and tap Send."].map((t) => <p key={t} className="card-soft flex gap-3 rounded-2xl p-4 text-sm font-semibold"><Check className="size-5 shrink-0 text-accent-foreground" />{t}</p>)}</div><p className="mt-4 text-center text-xs text-muted-foreground">Read our <Link to="/privacy" className="font-bold underline">Privacy Policy</Link> and <Link to="/terms" className="font-bold underline">Terms</Link>.</p><Button variant="ghost" className="btn-3d mt-6 h-14 rounded-2xl font-black" onClick={async () => { try { await acceptTerms(); onDone(); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save consent"); } }}>I understand & agree</Button><p className="mt-3 flex items-center justify-center gap-1 text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-3.5" />Consent version {TERMS_VERSION}</p></main>;
+  return (
+    <main className="select-none mx-auto flex min-h-dvh max-w-md flex-col justify-center bg-background px-6">
+      <Riff mood="happy" size={110} className="mx-auto" />
+      <h1 className="mt-5 text-center font-display text-3xl font-extrabold">Your privacy, in plain words</h1>
+      <div className="mt-6 space-y-3">
+        {[
+          "Chats and screenshots are processed only when you ask Riff for help.",
+          "Preferences, saved replies, contacts and credits sync privately to your Google account.",
+          "Riff never sends messages for you. You always review and tap Send.",
+        ].map((t) => (
+          <p key={t} className="card-soft flex gap-3 rounded-2xl p-4 text-sm font-semibold">
+            <Check className="size-5 shrink-0 text-accent-foreground" />
+            {t}
+          </p>
+        ))}
+      </div>
+      <p className="mt-4 text-center text-xs text-muted-foreground">
+        Read our <Link to="/privacy" className="font-bold underline">Privacy Policy</Link> and <Link to="/terms" className="font-bold underline">Terms</Link>.
+      </p>
+      <Button
+        variant="ghost"
+        className="btn-3d mt-6 h-14 rounded-2xl font-black"
+        onClick={async () => {
+          try {
+            await acceptTerms();
+            onDone();
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Could not save consent");
+          }
+        }}
+      >
+        I understand & agree
+      </Button>
+      <p className="mt-3 flex items-center justify-center gap-1 text-xs font-semibold text-muted-foreground">
+        <ShieldCheck className="size-3.5" />Consent version {TERMS_VERSION}
+      </p>
+    </main>
+  );
 }

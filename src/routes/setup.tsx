@@ -1,7 +1,7 @@
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
 import { Riff } from "@/components/Riff";
@@ -31,23 +31,49 @@ function Setup() {
   const account = useAccount();
   const nav = useNavigate();
   const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false, background: false });
+  const [busy, setBusy] = useState<Key | null>(null);
   const [guide, setGuide] = useState<Key | null>(null);
   const [disclosure, setDisclosure] = useState(false);
   const [why, setWhy] = useState(false);
 
-  const refresh = () => native && RiffNative.status().then(setSt).catch(() => {});
+  const refresh = useCallback(() => {
+    if (!native) return;
+    RiffNative.status().then((next) => {
+      setSt(next);
+      setBusy((prev) => {
+        if (!prev) return null;
+        if ((prev === "overlay" && next.overlay) || (prev === "background" && next.background) || (prev === "reader" && next.reader)) return null;
+        return prev;
+      });
+    }).catch(() => {});
+  }, [native]);
+
   useEffect(() => {
     refresh();
     const on = () => {
       if (document.visibilityState === "visible") {
         refresh();
+        setTimeout(refresh, 250);
       }
     };
     document.addEventListener("visibilitychange", on);
     window.addEventListener("focus", on);
-    const poll = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 1200);
-    return () => { document.removeEventListener("visibilitychange", on); window.removeEventListener("focus", on); clearInterval(poll); };
-  }, []);
+    let listenerRemove: (() => void) | null = null;
+    if (native) {
+      RiffNative.addListener("appResumed", () => {
+        refresh();
+        setTimeout(refresh, 200);
+        setTimeout(refresh, 600);
+      }).then((h) => { listenerRemove = () => { void h.remove(); }; }).catch(() => {});
+    }
+    const poll = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 500);
+    return () => {
+      document.removeEventListener("visibilitychange", on);
+      window.removeEventListener("focus", on);
+      clearInterval(poll);
+      listenerRemove?.();
+    };
+  }, [native, refresh]);
 
   const done = { overlay: st.overlay, background: !!st.background, reader: st.reader };
   const current = STEPS.find((x) => !done[x.key])?.key ?? null;
@@ -55,34 +81,61 @@ function Setup() {
   const allow = (k: Key) => {
     haptic();
     if (!native) { toast("Install the Riffli Android app to allow this"); return; }
-    if (k === "reader") setDisclosure(true);
-    else if (k === "background") RiffNative.requestBackground().then(() => setTimeout(refresh, 600));
-    else { RiffNative.openOverlaySettings(); toast("Tap Riffli, then turn on the switch. Come back—Riff checks automatically."); }
+    if (k === "reader") {
+      setDisclosure(true);
+      return;
+    }
+    setBusy(k);
+    window.setTimeout(() => setBusy((prev) => (prev === k ? null : prev)), 2500);
+    if (k === "background") {
+      RiffNative.requestBackground().then(() => {
+        setTimeout(refresh, 300);
+        setTimeout(refresh, 900);
+        setTimeout(refresh, 1600);
+      }).catch(() => setBusy(null));
+    } else {
+      RiffNative.openOverlaySettings().catch(() => setBusy(null));
+      toast("Tap Riffli, then turn on the switch. Come back—Riff checks automatically.");
+    }
   };
+
   const openSettings = (k: Key) => {
     setGuide(null);
-    if (k === "overlay") RiffNative.openOverlaySettings();
-    if (k === "reader") RiffNative.openReaderSettings();
+    setBusy(k);
+    window.setTimeout(() => setBusy((prev) => (prev === k ? null : prev)), 2500);
+    if (k === "overlay") RiffNative.openOverlaySettings().catch(() => setBusy(null));
+    if (k === "reader") RiffNative.openReaderSettings().catch(() => setBusy(null));
   };
+
   const start = async () => {
     haptic(30);
     if (!account.session?.access_token) { toast.error("Sign in with Google again"); return; }
-    await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language, accessToken: account.session.access_token, userId: account.session.user.id, apps: account.data?.apps ?? [] });
+    await RiffNative.start({
+      apiBase: location.origin,
+      tone: s.style,
+      language: s.language,
+      accessToken: account.session.access_token,
+      userId: account.session.user.id,
+      apps: account.data?.apps ?? [],
+    });
     localStorage.setItem(`riffli-setup:${account.session.user.id}`, "1");
-    toast.success("Riff is floating! Open WhatsApp, Instagram or Tinder and tap Riff.");
+    toast.success("Riff is floating! Open WhatsApp, Instagram or any enabled app and tap Riff.");
     nav({ to: "/" });
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
+    <div className="select-none mx-auto flex min-h-dvh max-w-md flex-col bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <Button variant="ghost" onClick={() => nav({ to: "/" })} aria-label="Close" className="press grid size-10 place-items-center self-end rounded-full bg-muted"><X className="size-5" /></Button>
       <div className="flex flex-1 flex-col justify-center">
         <div className="mx-auto"><Riff mood={current ? "curious" : "success"} size={130} /></div>
-        <h1 className="mt-2 text-center text-[30px] font-extrabold leading-[1.1]">{current ? <>Enable permissions to<br />float Riff on your chats</> : <>All set!<br />Riff is ready to help</>}</h1>
+        <h1 className="mt-2 text-center text-[30px] font-extrabold leading-[1.1]">
+          {current ? <>Enable permissions to<br />float Riff on your chats</> : <>All set!<br />Riff is ready to help</>}
+        </h1>
         <div className="mt-8 space-y-1">
           {STEPS.map((x, i) => {
             const ok = done[x.key];
             const locked = !ok && current !== x.key;
+            const checking = busy === x.key;
             return (
               <div key={x.key} style={{ animationDelay: `${i * 80}ms` }} className={`anim-pop flex items-center gap-3 py-3 transition-opacity ${locked ? "opacity-35" : ""}`}>
                 <div className="min-w-0 flex-1">
@@ -92,7 +145,9 @@ function Setup() {
                 {ok ? (
                   <span className="grid size-9 place-items-center rounded-full bg-accent"><Check className="size-5" strokeWidth={3} /></span>
                 ) : (
-                  <Button variant="ghost" disabled={locked} onClick={() => allow(x.key)} className="btn-3d h-11 rounded-full px-6 text-[15px] font-black">Allow</Button>
+                  <Button variant="ghost" disabled={locked || checking} onClick={() => allow(x.key)} className="btn-3d h-11 rounded-full px-6 text-[15px] font-black">
+                    {checking ? "Checking…" : "Allow"}
+                  </Button>
                 )}
               </div>
             );

@@ -23,6 +23,7 @@ const SAMPLE = [
   { prompt: "Friend: Long time! Kya chal raha hai?", replies: ["Bas life full speed hai 😄 Tu suna, sab badhiya?", "Arre finally! Bahut time ho gaya—kab mil rahe hain?"] },
   { prompt: "Boss: Can you send an update?", replies: ["Sure—I'm finishing the last section and will send it by 4 PM.", "Yes, the main work is done. I'll share a concise update shortly."] },
 ];
+const CALIBRATION_TARGET = 2;
 
 export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState(0);
@@ -32,51 +33,280 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const [style, setStyle] = useState("Auto");
   const [emoji, setEmoji] = useState("Minimal");
   const [sample, setSample] = useState(0);
-  const [chosenReply, setChosenReply] = useState<number | null>(null);
+  const [picks, setPicks] = useState<Record<number, number>>({});
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
   const [saving, setSaving] = useState(false);
   const total = 5;
+
+  const pickedCount = Object.keys(picks).length;
+  const calibrationDone = pickedCount >= CALIBRATION_TARGET;
+  const currentChoice = picks[sample] ?? null;
+
   const finish = async () => {
-    haptic(20); setSaving(true);
-    setState({ onboarded: true, focus, language: lang, style, emoji, custom: `My main challenge: ${challenge}${chosenReply === null ? "" : `\nA reply that sounds like me: ${SAMPLE[sample]!.replies[chosenReply]}`}` });
+    haptic(20);
+    setSaving(true);
+    const sampleNotes = Object.entries(picks)
+      .map(([idx, replyIdx]) => SAMPLE[Number(idx)]?.replies[replyIdx])
+      .filter(Boolean)
+      .join(" | ");
+    setState({
+      onboarded: true,
+      focus,
+      language: lang,
+      style,
+      emoji,
+      custom: `My main challenge: ${challenge}${sampleNotes ? `\nReplies that sound like me: ${sampleNotes}` : ""}`,
+    });
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       if ((await supabase.auth.getSession()).data.session) await savePersonalisation(true);
       onComplete();
-
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save your preferences"); }
-    finally { setSaving(false); }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save your preferences");
+    } finally {
+      setSaving(false);
+    }
   };
-  const next = () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); haptic(); if (step === total - 1) finish(); else setStep((s) => s + 1); };
-  const advance = () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); const from = step; advanceTimer.current = setTimeout(() => setStep((s) => s === from ? s + 1 : s), 380); };
+
+  const next = () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    haptic();
+    if (step === total - 1) void finish();
+    else setStep((s) => s + 1);
+  };
+
+  const advance = () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    const from = step;
+    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 380);
+  };
+
+  const chooseSampleReply = (replyIndex: number) => {
+    haptic();
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    const nextPicks = { ...picks, [sample]: replyIndex };
+    setPicks(nextPicks);
+    const count = Object.keys(nextPicks).length;
+    // After the 1st pick, smoothly move to the 2nd scenario so user completes 2/2 and unlocks Next.
+    if (count < CALIBRATION_TARGET) {
+      const nextScenario = (sample + 1) % SAMPLE.length;
+      advanceTimer.current = setTimeout(() => setSample(nextScenario), 320);
+    }
+  };
+
   const moods: Mood[] = ["curious", "happy", "wink", "thinking", "success"];
 
   return (
     <main className="select-none mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <div className="mb-3 flex h-10 items-center justify-between">
-        {step > 0 ? <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted"><ChevronLeft className="size-5" /></Button> : <span className="font-display text-2xl font-extrabold text-primary">riffli</span>}
+        {step > 0 ? (
+          <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted">
+            <ChevronLeft className="size-5" />
+          </Button>
+        ) : (
+          <span className="font-display text-2xl font-extrabold text-primary">riffli</span>
+        )}
         <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total + 1}</span>
       </div>
-      <div className="flex gap-1.5">{Array.from({ length: total }, (_, i) => <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-primary" : "bg-muted"}`} />)}</div>
+      <div className="flex gap-1.5">
+        {Array.from({ length: total }, (_, i) => (
+          <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-primary" : "bg-muted"}`} />
+        ))}
+      </div>
       <div key={step} className="anim-pop mt-5 flex-1">
         <div className="flex items-center gap-3">
           <div className="shrink-0"><Riff size={64} mood={moods[step] ?? "happy"} /></div>
-          <p className="rounded-2xl rounded-tl-md bg-butter px-4 py-3 text-sm font-extrabold leading-snug">{["I'll learn what you need—no generic replies.", "I'll turn that into your superpower.", "Your language. Your natural voice.", "Tiny details make replies feel human.", "Pick what sounds most like you."][step]}</p>
+          <p className="rounded-2xl rounded-tl-md bg-butter px-4 py-3 text-sm font-extrabold leading-snug">
+            {[
+              "I'll learn what you need—no generic replies.",
+              "I'll turn that into your superpower.",
+              "Your language. Your natural voice.",
+              "Tiny details make replies feel human.",
+              calibrationDone ? "Style calibrated! Ready to meet your Riff." : "Pick 2 replies that sound most like you.",
+            ][step]}
+          </p>
         </div>
-        {step === 0 && <><Heading title="What should Riff help with?" sub="Choose your main goal. You can use every mode later." /><div className="mt-4 space-y-2">{FOCUS.map((f, i) => <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 35} onClick={() => { setFocus(f.label); advance(); }} Icon={f.Icon} />)}</div></>}
-        {step === 1 && <><Heading title="What's your biggest challenge?" sub="Riff will prioritise this in every suggestion." /><div className="mt-4 space-y-2.5">{CHALLENGES.map((c, i) => <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />)}</div><div className="mt-4 rounded-2xl bg-accent/60 p-4 text-sm font-bold text-accent-foreground">Your answers stay private and can be changed anytime.</div></>}
-        {step === 2 && <><Heading title="Which language feels like you?" sub="Auto matches the latest message's language and script." /><div className="mt-5 flex flex-wrap gap-2">{LANGS.map((l) => <Pill key={l} active={lang === l} onClick={() => setLang(l)}>{l === "Auto" ? "Auto detect" : l}</Pill>)}</div><div className="mt-6"><p className="section-label">Your default style</p><div className="space-y-2">{STYLES.map((s) => <Option key={s} label={s} hint={s === "Auto" ? "Riff picks the best tone for each chat" : undefined} active={style === s} delay={0} onClick={() => setStyle(s)} />)}</div></div></>}
-        {step === 3 && <><Heading title="How should Riff write?" sub="These become your defaults—not restrictions." /><p className="section-label mt-6">Emoji style</p><div className="space-y-2">{EMOJIS.map((e) => <Option key={e} label={e} active={emoji === e} delay={0} onClick={() => setEmoji(e)} />)}</div><div className="mt-5 card-soft rounded-2xl p-4"><p className="text-sm font-extrabold">Auto-tone is always on</p><p className="mt-1 text-sm font-semibold text-muted-foreground">Riff detects client, friend, boss or partner—and adjusts the mood automatically.</p></div></>}
-        {step === 4 && <><Heading title="Which reply sounds like you?" sub="One last tap to calibrate your style." /><div className="mt-4 rounded-t-2xl rounded-bl-2xl bg-muted p-3 text-sm font-bold">{SAMPLE[sample]!.prompt}</div><div className="mt-3 space-y-3">{SAMPLE[sample]!.replies.map((reply, i) => <button key={reply} aria-pressed={chosenReply === i} onClick={() => setChosenReply(i)} className={`anim-pop w-full rounded-2xl border-2 p-4 text-left text-[15px] font-semibold leading-relaxed ${chosenReply === i ? "border-primary bg-primary/10" : "border-border bg-card"}`}><span className="mb-2 block text-xs font-extrabold text-primary">{i === 0 ? "CLEAR & CONFIDENT" : "WARM & NATURAL"}</span>{reply}</button>)}</div><button onClick={() => { setSample((sample + 1) % SAMPLE.length); setChosenReply(null); }} className="mt-3 w-full py-2 text-sm font-extrabold text-muted-foreground">Try another scenario</button></>}
+
+        {step === 0 && (
+          <>
+            <Heading title="What should Riff help with?" sub="Choose your main goal. You can use every mode later." />
+            <div className="mt-4 space-y-2">
+              {FOCUS.map((f, i) => (
+                <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 35} onClick={() => { setFocus(f.label); advance(); }} Icon={f.Icon} />
+              ))}
+            </div>
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <Heading title="What's your biggest challenge?" sub="Riff will prioritise this in every suggestion." />
+            <div className="mt-4 space-y-2.5">
+              {CHALLENGES.map((c, i) => (
+                <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />
+              ))}
+            </div>
+            <div className="mt-4 rounded-2xl bg-accent/60 p-4 text-sm font-bold text-accent-foreground">
+              Your answers stay private and can be changed anytime.
+            </div>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <Heading title="Which language feels like you?" sub="Auto matches the latest message's language and script." />
+            <div className="mt-5 flex flex-wrap gap-2">
+              {LANGS.map((l) => (
+                <Pill key={l} active={lang === l} onClick={() => setLang(l)}>{l === "Auto" ? "Auto detect" : l}</Pill>
+              ))}
+            </div>
+            <div className="mt-6">
+              <p className="section-label">Your default style</p>
+              <div className="space-y-2">
+                {STYLES.map((s) => (
+                  <Option
+                    key={s}
+                    label={s}
+                    hint={s === "Auto" ? "Riff picks the best tone for each chat" : undefined}
+                    active={style === s}
+                    delay={0}
+                    onClick={() => setStyle(s)}
+                  />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <Heading title="How should Riff write?" sub="These become your defaults—not restrictions." />
+            <p className="section-label mt-6">Emoji style</p>
+            <div className="space-y-2">
+              {EMOJIS.map((e) => (
+                <Option key={e} label={e} active={emoji === e} delay={0} onClick={() => setEmoji(e)} />
+              ))}
+            </div>
+            <div className="mt-5 card-soft rounded-2xl p-4">
+              <p className="text-sm font-extrabold">Auto-tone is always on</p>
+              <p className="mt-1 text-sm font-semibold text-muted-foreground">
+                Riff detects client, friend, boss or partner—and adjusts the mood automatically.
+              </p>
+            </div>
+          </>
+        )}
+
+        {step === 4 && (
+          <>
+            <div className="mt-5 flex items-start justify-between gap-2">
+              <div>
+                <h1 className="font-display text-[28px] font-extrabold leading-tight">Which reply sounds like you?</h1>
+                <p className="mt-1 text-sm font-semibold text-muted-foreground">
+                  {calibrationDone ? "2 of 2 calibrated — tap below to continue." : "Tap 2 quick picks to calibrate your style."}
+                </p>
+              </div>
+              <span className={`mt-1 shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${calibrationDone ? "bg-accent text-accent-foreground" : "bg-butter text-warm-foreground"}`}>
+                {Math.min(pickedCount, CALIBRATION_TARGET)}/{CALIBRATION_TARGET} {calibrationDone ? "✓" : ""}
+              </span>
+            </div>
+            <div key={sample} className="anim-pop">
+              <div className="mt-4 rounded-t-2xl rounded-bl-2xl bg-muted p-3.5 text-sm font-bold">
+                {SAMPLE[sample]!.prompt}
+              </div>
+              <div className="mt-3 space-y-3">
+                {SAMPLE[sample]!.replies.map((reply, i) => {
+                  const selected = currentChoice === i;
+                  return (
+                    <button
+                      key={reply}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => chooseSampleReply(i)}
+                      className={`press flex w-full items-start justify-between gap-3 rounded-2xl border-2 p-4 text-left text-[15px] font-semibold leading-relaxed transition-colors ${selected ? "border-primary bg-primary/10" : "border-border bg-card"}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="mb-1.5 block text-xs font-extrabold text-primary">
+                          {i === 0 ? "CLEAR & CONFIDENT" : "WARM & NATURAL"}
+                        </span>
+                        {reply}
+                      </span>
+                      <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+                        {selected && <Check className="size-3.5" strokeWidth={3.5} />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSample((sample + 1) % SAMPLE.length)}
+              className="mt-3 w-full py-2 text-sm font-extrabold text-muted-foreground"
+            >
+              Try another scenario
+            </button>
+          </>
+        )}
       </div>
-      <Button variant="ghost" disabled={saving || (step === 4 && chosenReply === null)} onClick={next} className="btn-3d mt-5 h-14 w-full shrink-0 rounded-2xl text-base font-extrabold">{saving ? "Saving your Riff…" : step === total - 1 ? "Meet my Riff" : "Continue"}</Button>
+
+      <Button
+        variant="ghost"
+        disabled={saving || (step === 4 && !calibrationDone)}
+        onClick={next}
+        className="btn-3d mt-5 h-14 w-full shrink-0 rounded-2xl text-base font-extrabold"
+      >
+        {saving
+          ? "Saving your Riff…"
+          : step === total - 1
+            ? calibrationDone
+              ? "Meet my Riff"
+              : `Pick ${CALIBRATION_TARGET - pickedCount} more to continue`
+            : "Continue"}
+      </Button>
     </main>
   );
 }
 
-function Heading({ title, sub }: { title: string; sub: string }) { return <div className="mt-5"><h1 className="font-display text-[28px] font-extrabold leading-tight">{title}</h1><p className="mt-1 text-sm font-semibold text-muted-foreground">{sub}</p></div>; }
-function Option({ label, hint, active, onClick, delay, Icon }: { label: string; hint?: string | undefined; active: boolean; onClick: () => void; delay: number; Icon?: typeof MessageCircle }) {
-  return <Button variant="ghost" onClick={() => { haptic(); onClick(); }} style={{ animationDelay: `${delay}ms` }} className={`anim-pop press flex h-auto min-h-14 w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left ${active ? "border-primary bg-primary/10" : "border-border bg-card"}`}><span className="flex items-center gap-3">{Icon && <Icon className="size-5 text-primary" />}<span><span className="block text-[15px] font-bold">{label}</span>{hint && <span className="block text-xs font-medium text-muted-foreground">{hint}</span>}</span></span><span className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{active && <Check className="size-3.5" strokeWidth={3.5} />}</span></Button>;
+function Heading({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div className="mt-5">
+      <h1 className="font-display text-[28px] font-extrabold leading-tight">{title}</h1>
+      <p className="mt-1 text-sm font-semibold text-muted-foreground">{sub}</p>
+    </div>
+  );
 }
-function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) { return <Button variant="ghost" onClick={onClick} className={`press rounded-full border-2 px-4 py-2.5 font-bold ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>{children}</Button>; }
+
+function Option({ label, hint, active, onClick, delay, Icon }: { label: string; hint?: string | undefined; active: boolean; onClick: () => void; delay: number; Icon?: typeof MessageCircle }) {
+  return (
+    <Button
+      variant="ghost"
+      onClick={() => { haptic(); onClick(); }}
+      style={{ animationDelay: `${delay}ms` }}
+      className={`anim-pop press flex h-auto min-h-14 w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left ${active ? "border-primary bg-primary/10" : "border-border bg-card"}`}
+    >
+      <span className="flex items-center gap-3">
+        {Icon && <Icon className="size-5 text-primary" />}
+        <span>
+          <span className="block text-[15px] font-bold">{label}</span>
+          {hint && <span className="block text-xs font-medium text-muted-foreground">{hint}</span>}
+        </span>
+      </span>
+      <span className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+        {active && <Check className="size-3.5" strokeWidth={3.5} />}
+      </span>
+    </Button>
+  );
+}
+
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button
+      variant="ghost"
+      onClick={onClick}
+      className={`press rounded-full border-2 px-4 py-2.5 font-bold ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}
+    >
+      {children}
+    </Button>
+  );
+}

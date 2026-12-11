@@ -122,9 +122,18 @@ public class RiffPlugin extends Plugin {
         RiffBubbleService.tone = call.getString("tone", "Auto");
         RiffBubbleService.language = call.getString("language", "Auto");
         String token = call.getString("accessToken", "");
+        String rToken = call.getString("refreshToken", "");
+        String sUrl = call.getString("supabaseUrl", "");
+        String sKey = call.getString("supabaseKey", "");
+        String cApiKey = call.getString("customApiKey", "");
         String userId = call.getString("userId", "");
         RiffBubbleService.accessToken = token;
+        if (!rToken.isEmpty()) RiffBubbleService.refreshToken = rToken;
+        if (!sUrl.isEmpty()) RiffBubbleService.supabaseUrl = sUrl;
+        if (!sKey.isEmpty()) RiffBubbleService.supabaseKey = sKey;
+        RiffBubbleService.customApiKey = cApiKey;
         RiffBubbleService.userId = userId;
+        RiffAccessibilityService.dismissedPackage = "";
         RiffAccessibilityService.enabledApps.clear();
         RiffAccessibilityService.enabledPackages.clear();
         RiffAccessibilityService.disabledPackages.clear();
@@ -151,13 +160,17 @@ public class RiffPlugin extends Plugin {
                 }
             }
         } catch (Exception ignored) {}
-        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
+        SharedPreferences.Editor ed = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
             .putString("accessToken", token)
+            .putString("customApiKey", cApiKey)
             .putString("userId", userId)
             .putBoolean("bubbleEnabled", true)
             .putStringSet("enabledPackages", enabledSet)
-            .putStringSet("disabledPackages", disabledSet)
-            .apply();
+            .putStringSet("disabledPackages", disabledSet);
+        if (!rToken.isEmpty()) ed.putString("refreshToken", rToken);
+        if (!sUrl.isEmpty()) ed.putString("supabaseUrl", sUrl);
+        if (!sKey.isEmpty()) ed.putString("supabaseKey", sKey);
+        ed.apply();
         if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         }

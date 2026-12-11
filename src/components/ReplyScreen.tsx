@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlatformPicker } from "./PlatformPicker";
 import { SheetPicker } from "./SheetPicker";
 import { FloatingCard } from "./FloatingCard";
-import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -61,7 +61,7 @@ export function ReplyScreen() {
       if (!account.session) throw new Error("Sign in again");
       const contactContext = contact ? `Contact: ${contact.name}; Role: ${contact.role}; Goal: ${contact.goal || "None"}; Memory: ${contact.notes || "None"}` : undefined;
       return fn({ data: {
-        text, image, platform: s.platform, goal, tone: profile?.tone ?? s.style,
+        text, image, customApiKey: getSavedGeminiKey() || undefined, platform: s.platform, goal, tone: profile?.tone ?? s.style,
         language: profile?.language ?? s.language, length: profile?.length ?? s.length, emoji: profile?.emoji ?? s.emoji,
         formality: s.formality, playfulness: s.playfulness, directness: s.directness, contactContext,
         custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n") || undefined,

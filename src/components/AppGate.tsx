@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
 import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
@@ -36,17 +36,22 @@ export function AppGate({ children }: { children: ReactNode }) {
     if (!ready || !isAndroidApp() || !session) return;
     RiffNative.status().then(async (st) => {
       if (st.running) {
+        const supa = getSupabasePublicConfig();
         await RiffNative.start({
           apiBase: location.origin,
           tone: local.style,
           language: local.language,
           accessToken: session.access_token,
+          refreshToken: session.refresh_token || "",
+          supabaseUrl: supa.supabaseUrl,
+          supabaseKey: supa.supabaseKey,
+          customApiKey: getSavedGeminiKey(),
           userId: session.user.id,
           apps: account.data?.apps ?? [],
         });
       }
     }).catch(() => {});
-  }, [ready, session?.access_token, local.style, local.language, account.data?.apps]);
+  }, [ready, session?.access_token, session?.refresh_token, local.style, local.language, account.data?.apps]);
 
   if (loading) return <Loading />;
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;

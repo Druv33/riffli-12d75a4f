@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Power } from "lucide-react";
-import { Riff as RiffNative, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { Riff } from "./Riff";
 import { useAccount } from "@/lib/account";
@@ -19,7 +19,19 @@ export function FloatingCard() {
     else {
       const token = account.session?.access_token; const userId = account.session?.user.id;
       if (!token || !userId) { toast.error("Sign in with Google again"); return; }
-      await RiffNative.start({ apiBase: location.origin, tone: s.style, language: s.language, accessToken: token, userId, apps: account.data?.apps ?? [] });
+      const supa = getSupabasePublicConfig();
+      await RiffNative.start({
+        apiBase: location.origin,
+        tone: s.style,
+        language: s.language,
+        accessToken: token,
+        refreshToken: account.session?.refresh_token || "",
+        supabaseUrl: supa.supabaseUrl,
+        supabaseKey: supa.supabaseKey,
+        customApiKey: getSavedGeminiKey(),
+        userId,
+        apps: account.data?.apps ?? [],
+      });
     }
     toast.success(st.running ? "Riff is resting" : "Riff is ready on your selected apps"); setTimeout(refresh, 500);
   };

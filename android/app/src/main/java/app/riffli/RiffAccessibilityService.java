@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 public class RiffAccessibilityService extends AccessibilityService {
     public static RiffAccessibilityService instance;
     public static String lastPackage = "";
+    public static volatile String dismissedPackage = "";
     public static final Set<String> enabledApps = new HashSet<>();
     public static final Set<String> enabledPackages = new HashSet<>();
     public static final Set<String> disabledPackages = new HashSet<>();
@@ -200,6 +201,12 @@ public class RiffAccessibilityService extends AccessibilityService {
         int eventType = e.getEventType();
 
         if (supported) {
+            if (!activePkg.equals(dismissedPackage)) {
+                dismissedPackage = "";
+            } else {
+                lastPackage = activePkg;
+                return;
+            }
             lastPackage = activePkg;
             boolean chatMode = CHAT_APPS.contains(activePkg) && appRoot != null && findEditable(appRoot) != null;
             if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
@@ -222,6 +229,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (RiffBubbleService.isPanelOpen()) return;
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
 
+        if (!activePkg.equals(dismissedPackage)) dismissedPackage = "";
         lastPackage = activePkg;
         RiffBubbleService.setChatVisible(this, false);
     }
@@ -590,9 +598,22 @@ public class RiffAccessibilityService extends AccessibilityService {
         return out.get();
     }
 
-    /** Captures visible text, interactive UI map, and visual screenshot(s); scrolls strictly UP & DOWN. */
+    /** Controlled 60% vertical swipe for overlapping multi-frame scans (never skips a gallery row!). */
+    private boolean performDeepScrollSwipe(boolean scrollDown) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float x = dm.widthPixels * 0.5f;
+        float startY = scrollDown ? dm.heightPixels * 0.78f : dm.heightPixels * 0.22f;
+        float endY = scrollDown ? dm.heightPixels * 0.18f : dm.heightPixels * 0.78f;
+        Path path = new Path();
+        path.moveTo(x, startY);
+        path.lineTo(x, endY);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 340);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    /** Captures visible text, interactive UI map, and up to 4 overlapping scrolled visual screenshots. */
     public ScreenScanResult deepScanScreen(boolean shouldScroll, int maxPages) {
-        int pages = shouldScroll ? Math.max(1, Math.min(3, maxPages)) : 1;
+        int pages = shouldScroll ? Math.max(1, Math.min(4, maxPages)) : 1;
         StringBuilder allText = new StringBuilder();
         Set<String> seen = new HashSet<>();
         List<String> images = new ArrayList<>();
@@ -609,19 +630,19 @@ public class RiffAccessibilityService extends AccessibilityService {
             }
             String shot = captureScreenshotDataUrl();
             if (shot != null) images.add(shot);
-            if (p == pages - 1 || allText.length() > 6500) break;
-            if (!performVerticalSwipe(true)) break;
+            if (p == pages - 1 || allText.length() > 8000) break;
+            if (!performDeepScrollSwipe(true)) break;
             scrolledSteps++;
-            try { Thread.sleep(520); } catch (InterruptedException ignored) { break; }
+            try { Thread.sleep(620); } catch (InterruptedException ignored) { break; }
         }
 
         // Smoothly swipe back up so the user returns right where they started.
         for (int s = 0; s < scrolledSteps; s++) {
-            if (!performVerticalSwipe(false)) break;
-            try { Thread.sleep(320); } catch (InterruptedException ignored) { break; }
+            if (!performDeepScrollSwipe(false)) break;
+            try { Thread.sleep(360); } catch (InterruptedException ignored) { break; }
         }
 
-        String text = allText.length() > 7500 ? allText.substring(0, 7500) : allText.toString();
+        String text = allText.length() > 8500 ? allText.substring(0, 8500) : allText.toString();
         return new ScreenScanResult(text, images, interactive);
     }
 

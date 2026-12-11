@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
-import { Riff as RiffNative, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/account";
 import { AppGate } from "@/components/AppGate";
@@ -125,11 +125,16 @@ function Setup() {
   const start = async () => {
     haptic(30);
     if (!account.session?.access_token) { toast.error("Sign in with Google again"); return; }
+    const supa = getSupabasePublicConfig();
     await RiffNative.start({
       apiBase: location.origin,
       tone: s.style,
       language: s.language,
       accessToken: account.session.access_token,
+      refreshToken: account.session.refresh_token || "",
+      supabaseUrl: supa.supabaseUrl,
+      supabaseKey: supa.supabaseKey,
+      customApiKey: getSavedGeminiKey(),
       userId: account.session.user.id,
       apps: account.data?.apps ?? [],
     });

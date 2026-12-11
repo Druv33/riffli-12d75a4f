@@ -21,7 +21,7 @@ public class RiffBubbleService extends Service {
     public static volatile boolean running = false;
     private static volatile RiffBubbleService activeInstance = null;
     private static final String DEFAULT_API_BASE = "https://riffli.lovable.app";
-    public static String apiBase = DEFAULT_API_BASE, tone = "Auto", language = "Auto", accessToken = "", userId = "";
+    public static String apiBase = DEFAULT_API_BASE, tone = "Auto", language = "Auto", accessToken = "", refreshToken = "", supabaseUrl = "", supabaseKey = "", customApiKey = "", userId = "";
 
     private WindowManager wm;
     private ImageView bubble;
@@ -186,6 +186,10 @@ public class RiffBubbleService extends Service {
             apiBase = pref.getString("apiBase", DEFAULT_API_BASE);
         }
         if (accessToken == null || accessToken.isEmpty()) accessToken = pref.getString("accessToken", "");
+        if (refreshToken == null || refreshToken.isEmpty()) refreshToken = pref.getString("refreshToken", "");
+        if (supabaseUrl == null || supabaseUrl.isEmpty()) supabaseUrl = pref.getString("supabaseUrl", "");
+        if (supabaseKey == null || supabaseKey.isEmpty()) supabaseKey = pref.getString("supabaseKey", "");
+        if (customApiKey == null || customApiKey.isEmpty()) customApiKey = pref.getString("customApiKey", "");
         if (userId == null || userId.isEmpty()) userId = pref.getString("userId", "");
         boolean startVisible = intent != null && intent.getBooleanExtra("visible", false);
         boolean assistantTheme = intent != null && intent.getBooleanExtra("assistantTheme", false);
@@ -534,9 +538,10 @@ public class RiffBubbleService extends Service {
                             vibrateShort(25);
                             stopAutoScroll(false);
                             closePanel();
-                            getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("bubbleEnabled", false).apply();
-                            Toast.makeText(RiffBubbleService.this, "Riff hidden · Open Riffli to turn back on", Toast.LENGTH_SHORT).show();
-                            stopSelf();
+                            RiffAccessibilityService.dismissedPackage = RiffAccessibilityService.lastPackage;
+                            visibility.hidden();
+                            applyBubbleVisibility(false);
+                            Toast.makeText(RiffBubbleService.this, "Riff hidden for this app · Ready in your next app", Toast.LENGTH_SHORT).show();
                         } else if (!moved) {
                             onBubbleTap();
                         } else {
@@ -839,10 +844,11 @@ public class RiffBubbleService extends Service {
     private boolean shouldDeepScroll(String prompt, String pkg) {
         String p = (prompt == null ? "" : prompt).toLowerCase(Locale.ROOT);
         String pk = (pkg == null ? "" : pkg).toLowerCase(Locale.ROOT);
-        return p.contains("delete") || p.contains("clean")
+        return p.contains("delete") || p.contains("clean") || p.contains("konsi") || p.contains("kaunsi")
+            || p.contains("hata") || p.contains("saaf") || p.contains("niche") || p.contains("pura") || p.contains("poora")
             || p.contains("duplicate") || p.contains("gallery") || p.contains("photo")
             || p.contains("image") || p.contains("profile") || p.contains("dating")
-            || p.contains("scan") || p.contains("review")
+            || p.contains("scan") || p.contains("review") || p.contains("audit")
             || pk.contains("gallery") || pk.contains("photos") || pk.contains("tinder")
             || pk.contains("bumble") || pk.contains("hinge");
     }
@@ -928,7 +934,7 @@ public class RiffBubbleService extends Service {
             try { Thread.sleep(140); } catch (InterruptedException ignored) {}
             RiffAccessibilityService reader = RiffAccessibilityService.instance;
             RiffAccessibilityService.ScreenScanResult scan = reader != null
-                ? reader.deepScanScreen(doScroll, doScroll ? 3 : 1)
+                ? reader.deepScanScreen(doScroll, doScroll ? 4 : 1)
                 : new RiffAccessibilityService.ScreenScanResult("", new ArrayList<>(), "");
             setOverlayVisibleSync(true);
             ui.post(() -> {
@@ -991,29 +997,29 @@ public class RiffBubbleService extends Service {
         }
         if (p.contains("youtube")) {
             return new String[][] {
-                {"🎵 Play song", "play song"},
-                {"❤️ Like", "like video"},
-                {"📝 Summarize", "Summarize what's on this screen in 3 crisp bullet points"}
+                {"📝 Short summary", "Summarize this YouTube video/screen in 3–4 crisp bullet points"},
+                {"💡 Comment idea", "Suggest 1 smart, natural comment for this video"},
+                {"🔍 Key takeaways", "List the main actionable takeaways from this screen"}
             };
         }
         if (p.contains("instagram") || p.contains("musically")) {
             return new String[][] {
-                {"❤️ Like reel", "like reel"},
-                {"♾️ Endless scroll", "scroll endless"},
-                {"💡 Captions", "Suggest a punchy caption or comment for this reel"}
+                {"📝 Summarize", "Briefly explain what this post/reel is about and the key takeaway"},
+                {"💡 Caption / Comment", "Suggest a sharp, natural comment or caption for this"},
+                {"🔥 Profile audit", "Analyze this profile/feed and suggest top improvements"}
             };
         }
         if (p.contains("gm") || p.contains("mail") || p.contains("outlook")) {
             return new String[][] {
-                {"✉️ Draft email", "Write a clear, polished, ready-to-send email reply for what's on screen"},
+                {"✉️ Write email", "Write a clear, polished, ready-to-send email reply for what's on screen"},
                 {"📝 Summarize", "Summarize this email thread and list action items"},
                 {"✨ Polish tone", "Rewrite this email so it sounds confident, polite, and concise"}
             };
         }
         return new String[][] {
-            {"🔍 Analyze screen", "Analyze this screen and tell me the most useful thing I should know or do next"},
-            {"♾️ Endless scroll", "scroll endless"},
-            {"✉️ Draft message", "Write a clean, ready-to-send message or email based on this screen"}
+            {"📝 Short summary", "Summarize what's on this screen clearly in short bullet points"},
+            {"🔍 Analyze screen", "Analyze this screen and tell me the smartest next step"},
+            {"✉️ Draft message", "Write a clean, ready-to-send email or message based on this screen"}
         };
     }
 
@@ -1313,7 +1319,50 @@ public class RiffBubbleService extends Service {
 
     // ==================== API CALL & AI ACTION EXECUTOR ====================
 
+    private boolean refreshAccessTokenSync() {
+        if (refreshToken == null || refreshToken.isEmpty() || supabaseUrl == null || supabaseUrl.isEmpty() || supabaseKey == null || supabaseKey.isEmpty()) {
+            return false;
+        }
+        HttpURLConnection rc = null;
+        try {
+            String url = supabaseUrl.replaceAll("/+$", "") + "/auth/v1/token?grant_type=refresh_token";
+            rc = (HttpURLConnection) new URL(url).openConnection();
+            rc.setConnectTimeout(10000);
+            rc.setReadTimeout(15000);
+            rc.setRequestMethod("POST");
+            rc.setDoOutput(true);
+            rc.setRequestProperty("Content-Type", "application/json");
+            rc.setRequestProperty("apikey", supabaseKey);
+            JSONObject payload = new JSONObject().put("refresh_token", refreshToken);
+            try (OutputStream out = rc.getOutputStream()) { out.write(payload.toString().getBytes("UTF-8")); }
+            if (rc.getResponseCode() < 200 || rc.getResponseCode() >= 300) return false;
+            String resp;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(rc.getInputStream(), "UTF-8"))) {
+                resp = br.lines().reduce("", (x, y) -> x + y);
+            }
+            JSONObject obj = new JSONObject(resp);
+            String newAccess = obj.optString("access_token", "");
+            String newRefresh = obj.optString("refresh_token", "");
+            if (newAccess.isEmpty()) return false;
+            accessToken = newAccess;
+            if (!newRefresh.isEmpty()) refreshToken = newRefresh;
+            getSharedPreferences("riff", MODE_PRIVATE).edit()
+                .putString("accessToken", accessToken)
+                .putString("refreshToken", refreshToken)
+                .apply();
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (rc != null) rc.disconnect();
+        }
+    }
+
     private void fetchFromApi(String mode, String text, List<String> images, String interactiveElements, String selectedTone, String selectedPackage, String selectedGoal, String custom, int seq) {
+        fetchFromApiInternal(mode, text, images, interactiveElements, selectedTone, selectedPackage, selectedGoal, custom, seq, false);
+    }
+
+    private void fetchFromApiInternal(String mode, String text, List<String> images, String interactiveElements, String selectedTone, String selectedPackage, String selectedGoal, String custom, int seq, boolean retriedAuth) {
         String base = (apiBase != null && apiBase.startsWith("https://")) ? apiBase : DEFAULT_API_BASE;
         HttpURLConnection c = null;
         try {
@@ -1328,6 +1377,9 @@ public class RiffBubbleService extends Service {
                 .put("reference", userId + ":" + java.util.UUID.randomUUID().toString());
             if (interactiveElements != null && !interactiveElements.isEmpty()) {
                 body.put("interactiveElements", interactiveElements);
+            }
+            if (customApiKey != null && !customApiKey.isEmpty()) {
+                body.put("customApiKey", customApiKey);
             }
             if (images != null && !images.isEmpty()) {
                 JSONArray imgArr = new JSONArray();
@@ -1355,6 +1407,11 @@ public class RiffBubbleService extends Service {
             JSONArray actions = j.optJSONArray("actions");
             boolean hasActions = actions != null && actions.length() > 0;
             boolean hasSuggestions = s != null && s.length() > 0;
+
+            if ((code == 401 || "AUTH".equals(j.optString("errorCode"))) && !retriedAuth && refreshAccessTokenSync()) {
+                fetchFromApiInternal(mode, text, images, interactiveElements, selectedTone, selectedPackage, selectedGoal, custom, seq, true);
+                return;
+            }
 
             if (!errMsg.isEmpty() || (!hasSuggestions && !hasActions)) {
                 final String finalErr = !errMsg.isEmpty() ? errMsg : "Couldn't generate a response—no credit used. Try again.";

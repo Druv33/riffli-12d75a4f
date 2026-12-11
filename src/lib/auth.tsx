@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }).catch(() => mounted && setLoading(false));
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
         setSession(next);
         setLoading(false);
       }

@@ -3,12 +3,13 @@ import { z } from "zod";
 import { generateReplies } from "@/lib/reply.server";
 import { refundCredit, requireRequestUser, reserveCredit } from "@/lib/auth-api";
 
-// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options) & Assistant (visual analysis + device actions).
+// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options) & Assistant (4-frame visual analysis + device actions).
 const body = z.object({
-  text: z.string().max(8000).default(""),
+  text: z.string().max(9000).default(""),
   mode: z.enum(["reply", "assistant"]).default("reply"),
-  images: z.array(z.string().max(450000)).max(3).optional(),
+  images: z.array(z.string().max(450000)).max(4).optional(),
   interactiveElements: z.string().max(6000).optional(),
+  customApiKey: z.string().max(200).optional(),
   tone: z.string().max(40).default("Auto"),
   language: z.string().max(40).default("Auto"),
   platform: z.string().max(80).default("Chat app"),

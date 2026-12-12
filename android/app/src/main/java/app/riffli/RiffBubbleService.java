@@ -1618,27 +1618,20 @@ public class RiffBubbleService extends Service {
               + "Return ONLY valid JSON: {"suggestions":[{"label":"Natural","text":"..."},{"label":"Smart","text":"..."},{"label":"Warm","text":"..."}],"actions":[]}.";
 
         StringBuilder brief = new StringBuilder();
-        brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('
-');
+        brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('\n');
         if (isAssistant) {
-            brief.append("User command: ").append(custom == null ? "" : custom).append('
-');
+            brief.append("User command: ").append(custom == null ? "" : custom).append('\n');
             if (interactiveElements != null && !interactiveElements.isEmpty()) {
                 String elem = interactiveElements.length() > 2600 ? interactiveElements.substring(0, 2600) : interactiveElements;
-                brief.append("Interactive UI elements:
-").append(elem).append('
-');
+                brief.append("Interactive UI elements:\n").append(elem).append('\n');
             }
         } else {
-            brief.append("Tone: ").append(selectedTone).append(" | Language: ").append(language).append('
-');
-            if (custom != null && !custom.isEmpty()) brief.append("Instruction: ").append(custom).append('
-');
+            brief.append("Tone: ").append(selectedTone).append(" | Language: ").append(language).append('\n');
+            if (custom != null && !custom.isEmpty()) brief.append("Instruction: ").append(custom).append('\n');
         }
         String screenTxt = text == null ? "" : text;
         if (screenTxt.length() > 3500) screenTxt = screenTxt.substring(0, 3500);
-        brief.append("Screen text:
-").append(screenTxt.isEmpty() ? "(use attached screenshot)" : screenTxt);
+        brief.append("Screen text:\n").append(screenTxt.isEmpty() ? "(use attached screenshot)" : screenTxt);
 
         String firstImg = (images != null && !images.isEmpty()) ? images.get(0) : null;
         // Attempt 1: Pollinations openai with vision (if screenshot available)

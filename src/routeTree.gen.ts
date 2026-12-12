@@ -19,8 +19,9 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiReplyRouteImport } from './routes/api/reply'
-import { Route as ApiDodoCheckoutRouteImport } from './routes/api/dodo-checkout'
-import { Route as ApiDodoWebhookRouteImport } from './routes/api/dodo-webhook'
+import { Route as ApiRazorpayOrderRouteImport } from './routes/api/razorpay-order'
+import { Route as ApiRazorpayVerifyRouteImport } from './routes/api/razorpay-verify'
+import { Route as ApiRazorpayWebhookRouteImport } from './routes/api/razorpay-webhook'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthNativeRouteImport } from './routes/auth/native'
 
@@ -74,14 +75,19 @@ const ApiReplyRoute = ApiReplyRouteImport.update({
   path: '/api/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDodoCheckoutRoute = ApiDodoCheckoutRouteImport.update({
-  id: '/api/dodo-checkout',
-  path: '/api/dodo-checkout',
+const ApiRazorpayOrderRoute = ApiRazorpayOrderRouteImport.update({
+  id: '/api/razorpay-order',
+  path: '/api/razorpay-order',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDodoWebhookRoute = ApiDodoWebhookRouteImport.update({
-  id: '/api/dodo-webhook',
-  path: '/api/dodo-webhook',
+const ApiRazorpayVerifyRoute = ApiRazorpayVerifyRouteImport.update({
+  id: '/api/razorpay-verify',
+  path: '/api/razorpay-verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRazorpayWebhookRoute = ApiRazorpayWebhookRouteImport.update({
+  id: '/api/razorpay-webhook',
+  path: '/api/razorpay-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -106,8 +112,9 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
-  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
-  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
+  '/api/razorpay-order': typeof ApiRazorpayOrderRoute
+  '/api/razorpay-verify': typeof ApiRazorpayVerifyRoute
+  '/api/razorpay-webhook': typeof ApiRazorpayWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -122,8 +129,9 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
-  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
-  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
+  '/api/razorpay-order': typeof ApiRazorpayOrderRoute
+  '/api/razorpay-verify': typeof ApiRazorpayVerifyRoute
+  '/api/razorpay-webhook': typeof ApiRazorpayWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -139,8 +147,9 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
-  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
-  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
+  '/api/razorpay-order': typeof ApiRazorpayOrderRoute
+  '/api/razorpay-verify': typeof ApiRazorpayVerifyRoute
+  '/api/razorpay-webhook': typeof ApiRazorpayWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -157,8 +166,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
-    | '/api/dodo-checkout'
-    | '/api/dodo-webhook'
+    | '/api/razorpay-order'
+    | '/api/razorpay-verify'
+    | '/api/razorpay-webhook'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesByTo: FileRoutesByTo
@@ -173,8 +183,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
-    | '/api/dodo-checkout'
-    | '/api/dodo-webhook'
+    | '/api/razorpay-order'
+    | '/api/razorpay-verify'
+    | '/api/razorpay-webhook'
     | '/auth/callback'
     | '/auth/native'
   id:
@@ -189,8 +200,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
-    | '/api/dodo-checkout'
-    | '/api/dodo-webhook'
+    | '/api/razorpay-order'
+    | '/api/razorpay-verify'
+    | '/api/razorpay-webhook'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesById: FileRoutesById
@@ -206,6 +218,9 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   YouRoute: typeof YouRoute
   ApiReplyRoute: typeof ApiReplyRoute
+  ApiRazorpayOrderRoute: typeof ApiRazorpayOrderRoute
+  ApiRazorpayVerifyRoute: typeof ApiRazorpayVerifyRoute
+  ApiRazorpayWebhookRoute: typeof ApiRazorpayWebhookRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthNativeRoute: typeof AuthNativeRoute
 }
@@ -282,18 +297,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/dodo-checkout': {
-      id: '/api/dodo-checkout'
-      path: '/api/dodo-checkout'
-      fullPath: '/api/dodo-checkout'
-      preLoaderRoute: typeof ApiDodoCheckoutRouteImport
+    '/api/razorpay-order': {
+      id: '/api/razorpay-order'
+      path: '/api/razorpay-order'
+      fullPath: '/api/razorpay-order'
+      preLoaderRoute: typeof ApiRazorpayOrderRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/dodo-webhook': {
-      id: '/api/dodo-webhook'
-      path: '/api/dodo-webhook'
-      fullPath: '/api/dodo-webhook'
-      preLoaderRoute: typeof ApiDodoWebhookRouteImport
+    '/api/razorpay-verify': {
+      id: '/api/razorpay-verify'
+      path: '/api/razorpay-verify'
+      fullPath: '/api/razorpay-verify'
+      preLoaderRoute: typeof ApiRazorpayVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/razorpay-webhook': {
+      id: '/api/razorpay-webhook'
+      path: '/api/razorpay-webhook'
+      fullPath: '/api/razorpay-webhook'
+      preLoaderRoute: typeof ApiRazorpayWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -324,8 +346,9 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   YouRoute: YouRoute,
   ApiReplyRoute: ApiReplyRoute,
-  ApiDodoCheckoutRoute: ApiDodoCheckoutRoute,
-  ApiDodoWebhookRoute: ApiDodoWebhookRoute,
+  ApiRazorpayOrderRoute: ApiRazorpayOrderRoute,
+  ApiRazorpayVerifyRoute: ApiRazorpayVerifyRoute,
+  ApiRazorpayWebhookRoute: ApiRazorpayWebhookRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthNativeRoute: AuthNativeRoute,
 }

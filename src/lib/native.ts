@@ -1,37 +1,8 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
-export type RiffStatus = {
-  overlay: boolean;
-  reader: boolean;
-  running: boolean;
-  background?: boolean;
-};
-export type NativeAppControl = {
-  app_name: string;
-  package_name: string | null;
-  enabled: boolean;
-  mode: string;
-};
-export type ModelStatus = {
-  ready: boolean;
-  supported: boolean;
-  preferred: boolean;
-  busy: boolean;
-  progress: number;
-};
+export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean };
+export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
 type RiffNative = {
-  modelStatus(): Promise<ModelStatus>;
-  changeModel(o: { action: "download" | "remove" | "auto" | "device" }): Promise<ModelStatus>;
-  generateText(o: {
-    mode: string;
-    text: string;
-    goal: string;
-    custom: string;
-    tone: string;
-    language: string;
-    quick: boolean;
-  }): Promise<{ instant?: boolean; suggestions: { label: string; text: string }[] }>;
-  clearSession(): Promise<void>;
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
@@ -49,8 +20,7 @@ type RiffNative = {
     refreshToken?: string;
     supabaseUrl?: string;
     supabaseKey?: string;
-    profiles?: Record<string, unknown>;
-    syncOnly?: boolean;
+    customApiKey?: string;
     userId: string;
     apps?: NativeAppControl[];
   }): Promise<void>;
@@ -61,9 +31,21 @@ type RiffNative = {
 };
 
 export const Riff = registerPlugin<RiffNative>("Riff");
-export const isAndroidApp = () =>
-  typeof window !== "undefined" && Capacitor.getPlatform() === "android";
+export const isAndroidApp = () => typeof window !== "undefined" && Capacitor.getPlatform() === "android";
 
+const GEMINI_KEY_STORAGE = "riffli-gemini-api-key";
+export function getSavedGeminiKey(): string {
+  if (typeof window === "undefined") return "";
+  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch { return ""; }
+}
+export function saveGeminiKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = key.trim();
+    if (clean) localStorage.setItem(GEMINI_KEY_STORAGE, clean);
+    else localStorage.removeItem(GEMINI_KEY_STORAGE);
+  } catch {}
+}
 export function getSupabasePublicConfig(): { supabaseUrl: string; supabaseKey: string } {
   return {
     supabaseUrl: String(import.meta.env["VITE_SUPABASE_URL"] || ""),

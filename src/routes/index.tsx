@@ -1,8 +1,7 @@
 import { pageMeta } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/Shell";
-import { lazy, Suspense } from "react";
-const ReplyScreen = lazy(() => import("@/components/ReplyScreen").then(m => ({ default: m.ReplyScreen })));
+import { ReplyScreen } from "@/components/ReplyScreen";
 import { AppGate } from "@/components/AppGate";
 
 export const Route = createFileRoute("/")({
@@ -10,4 +9,4 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-function Index() { return <AppGate><Shell><Suspense fallback={<div role="status" className="py-6 text-center font-bold">Opening Riff…</div>}><ReplyScreen /></Suspense></Shell></AppGate>; }
+function Index() { return <AppGate><Shell><ReplyScreen /></Shell></AppGate>; }

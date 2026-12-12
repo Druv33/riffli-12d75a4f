@@ -97,7 +97,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const advance = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     const from = step;
-    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 160);
+    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 380);
   };
 
   const chooseSampleReply = (replyIndex: number) => {
@@ -108,7 +108,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     const count = Object.keys(nextPicks).length;
     if (count < CALIBRATION_TARGET) {
       const nextScenario = (sample + 1) % SAMPLE.length;
-      advanceTimer.current = setTimeout(() => setSample(nextScenario), 150);
+      advanceTimer.current = setTimeout(() => setSample(nextScenario), 320);
     }
   };
 
@@ -118,13 +118,13 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     <main className="select-none mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <div className="mb-3 flex h-10 items-center justify-between">
         {step > 0 ? (
-          <Button variant="ghost" aria-label="Back" onClick={() => { if (advanceTimer.current) clearTimeout(advanceTimer.current); setStep((s) => s - 1); }} className="grid size-10 place-items-center rounded-full bg-muted">
+          <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted">
             <ChevronLeft className="size-5" />
           </Button>
         ) : (
           <span className="font-display text-2xl font-extrabold text-primary">riffli</span>
         )}
-        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total}</span>
+        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total + 1}</span>
       </div>
       <div className="flex gap-1.5">
         {Array.from({ length: total }, (_, i) => (
@@ -150,7 +150,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             <Heading title="What should Riff help with?" sub="Choose your main goal. You can use every mode later." />
             <div className="mt-4 space-y-2">
               {FOCUS.map((f, i) => (
-                <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 12} onClick={() => { setFocus(f.label); advance(); }} Icon={f.Icon} />
+                <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 35} onClick={() => { setFocus(f.label); advance(); }} Icon={f.Icon} />
               ))}
             </div>
           </>
@@ -161,7 +161,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             <Heading title="What's your biggest challenge?" sub="Riff will prioritize this in every suggestion." />
             <div className="mt-4 space-y-2.5">
               {CHALLENGES.map((c, i) => (
-                <Option key={c} label={c} active={challenge === c} delay={i * 12} onClick={() => { setChallenge(c); advance(); }} />
+                <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />
               ))}
             </div>
             <div className="mt-4 rounded-2xl bg-accent/60 p-4 text-sm font-bold text-accent-foreground">
@@ -299,7 +299,7 @@ function Option({ label, hint, active, onClick, delay, Icon }: { label: string; 
     <Button
       variant="ghost"
       onClick={() => { haptic(); onClick(); }}
-      style={{ animationDelay: `${delay}ms` }}
+      style={{ animationDelay: `${Math.min(delay, 60)}ms` }}
       className={`anim-pop press flex h-auto min-h-14 w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left ${active ? "border-primary bg-primary/10" : "border-border bg-card"}`}
     >
       <span className="flex items-center gap-3">

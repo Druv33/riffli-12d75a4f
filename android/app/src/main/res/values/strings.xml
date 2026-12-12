@@ -4,5 +4,5 @@
     <string name="title_activity_main">Riffli</string>
     <string name="package_name">app.riffli</string>
     <string name="custom_url_scheme">app.riffli</string>
-    <string name="riff_a11y_desc">Riff detects enabled apps. Tap the bubble to read visible text or request screenshots for AI. It can scroll, navigate, open apps or media, like posts and insert drafts on command. You review and send messages yourself.</string>
+    <string name="riff_a11y_desc">Riff reads the chat on your screen ONLY when you tap the Riff bubble, to suggest replies. It can type a reply you pick into the message box. It never sends messages, never runs in the background and never stores your chats.</string>
 </resources>

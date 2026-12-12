@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Power } from "lucide-react";
-import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { Riff } from "./Riff";
 import { useAccount } from "@/lib/account";
@@ -28,7 +28,7 @@ export function FloatingCard() {
         refreshToken: account.session?.refresh_token || "",
         supabaseUrl: supa.supabaseUrl,
         supabaseKey: supa.supabaseKey,
-        profiles: s.profiles,
+        customApiKey: getSavedGeminiKey(),
         userId,
         apps: account.data?.apps ?? [],
       });

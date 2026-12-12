@@ -23,7 +23,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    try { localStorage.removeItem("riffli-gemini-api-key"); } catch { /* Storage unavailable. */ }
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session);
@@ -35,12 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(next);
         setLoading(false);
       }
-      if (next) localStorage.setItem("riffli-known-account","1");
-      if (event === "SIGNED_OUT") {
-        queryClient.clear();
-        localStorage.removeItem("riffli-known-account");
-        if (isAndroidApp()) void Riff.clearSession().catch(() => Riff.stop().catch(() => {}));
-      }
+      if (event === "SIGNED_OUT") queryClient.clear();
     });
     return () => { mounted = false; data.subscription.unsubscribe(); };
   }, [queryClient]);
@@ -60,7 +54,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await queryClient.cancelQueries();
       queryClient.clear();
-      if (isAndroidApp()) await Riff.clearSession().catch(() => Riff.stop().catch(() => {}));
       await supabase.auth.signOut();
       localStorage.removeItem("riffli-state-v1");
       window.location.replace(window.location.origin);

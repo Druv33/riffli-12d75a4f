@@ -29,11 +29,12 @@ export function Riff({ mood = "happy", size = 120, className = "" }: { mood?: Mo
         height={size}
         draggable={false}
         loading="eager"
-        decoding="async"
+        decoding="sync"
         className="relative size-full select-none object-contain"
         style={{ animation: ANIM[mood], transformOrigin: "50% 90%" }}
       />
-
+      {/* preload the other poses */}
+      <link rel="preload" as="image" href={thinking.url} />
     </span>
   );
 }

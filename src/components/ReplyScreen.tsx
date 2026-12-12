@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlatformPicker } from "./PlatformPicker";
 import { SheetPicker } from "./SheetPicker";
 import { FloatingCard } from "./FloatingCard";
-import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { Riff as RiffNative, getSavedGeminiKey, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,8 +16,7 @@ import { getReplies } from "@/lib/reply.functions";
 import type { ReplyResult } from "@/lib/reply.server";
 import { TONES, LANGUAGES, GOALS, TWEAKS } from "@/lib/catalog";
 import { useStore, setState } from "@/lib/store";
-import { isAssistantGoal } from "@/lib/task-mode";
-import { deviceAnswer } from "@/lib/device-answer";
+import { offlineReplies } from "@/lib/offline";
 import { saveCloudReply, savePersonalisation, useAccount, useNativeCreditAlert, useRefreshAccount } from "@/lib/account";
 import { generationReference } from "@/lib/credits";
 
@@ -46,7 +45,7 @@ export function ReplyScreen() {
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
   const [goal, setGoal] = useState("Reply to a message");
-  const [result, setResult] = useState<ReplyResult & { device?: boolean }>();
+  const [result, setResult] = useState<ReplyResult & { offline?: boolean }>();
   const [editing, setEditing] = useState<number | null>(null);
   const [mood, setMood] = useState<Mood>("happy");
   const [insight, setInsight] = useState<"meaning" | "summary" | "next">("meaning");
@@ -57,43 +56,35 @@ export function ReplyScreen() {
   const contact = account.data?.contacts.find((c) => c.id === contactId);
   useEffect(() => { if (isAndroidApp()) RiffNative.takeSharedText().then((r) => r.text && setText(r.text)).catch(() => {}); }, []);
 
-  const generation = useRef(0);
   const m = useMutation({
-    mutationFn: async (tweak?: string) => {
+    mutationFn: (tweak?: string) => {
       if (!account.session) throw new Error("Sign in again");
       const contactContext = contact ? `Contact: ${contact.name}; Role: ${contact.role}; Goal: ${contact.goal || "None"}; Memory: ${contact.notes || "None"}` : undefined;
-      const settings = isAndroidApp() && !image && text.trim() ? await RiffNative.modelStatus().catch(() => undefined) : undefined;
-      const useDevice = () => deviceAnswer(account.session!,text,goal,profile?.language ?? s.language,profile?.tone ?? s.style,[s.custom,tweak,contactContext].filter(Boolean).join("\n"));
-      if (settings?.preferred) return useDevice();
-      const response = await fn({ data: {
-        text, image, platform: s.platform, goal, tone: profile?.tone ?? s.style,
+      return fn({ data: {
+        text, image, customApiKey: getSavedGeminiKey() || undefined, platform: s.platform, goal, tone: profile?.tone ?? s.style,
         language: profile?.language ?? s.language, length: profile?.length ?? s.length, emoji: profile?.emoji ?? s.emoji,
         formality: s.formality, playfulness: s.playfulness, directness: s.directness, contactContext,
-        custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n").slice(0,1000) || undefined,
+        custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n") || undefined,
         reference: generationReference(account.session.user.id, () => crypto.randomUUID()),
       } });
-      if (settings?.ready && response.errorCode === "GENERATION_FAILED" && response.error?.startsWith("Cloud AI")) return useDevice();
-      return response;
     },
-    onMutate: () => { setMood("thinking"); setEditing(null); return ++generation.current; },
-    onSuccess: (r,_,id) => {
-      if (generation.current !== id) { void refreshAccount(); return; }
+    onMutate: () => { setMood("thinking"); setEditing(null); },
+    onSuccess: (r) => {
       if (r.error) {
         setMood("curious"); toast.error(r.error); refreshAccount();
-        setResult(undefined);
+        if (r.errorCode === "NO_CREDITS") setResult(undefined);
+        else setResult({ ...offlineReplies(text, goal), offline: true });
         return;
       }
       setResult(r); setMood("success"); haptic(20); refreshAccount();
       if (r.creditsRemaining === 3) toast("3 credits left", { action: { label: "Top up", onClick: () => location.href = "/pro" } });
     },
-    onError: (e,_,id) => {
-      if (generation.current !== id) return;
-      setMood("curious"); toast.error(e instanceof Error ? e.message : "Request interrupted. Check your wallet before retrying.");
-      setResult(undefined);
+    onError: (e) => {
+      setMood("curious"); toast.error(e instanceof Error ? e.message : "Something went wrong—no credit used");
+      if (!navigator.onLine) setResult({ ...offlineReplies(text, goal), offline: true });
     },
   });
   const run = (tweak?: string) => {
-    if (m.isPending) return;
     if (!text.trim() && !image) { toast("Paste text or add a screenshot first"); return; }
     if (left <= 0) { toast("You're out of credits", { action: { label: "Top up", onClick: () => (location.href = "/pro") } }); return; }
     haptic(); m.mutate(tweak);
@@ -118,16 +109,16 @@ export function ReplyScreen() {
       {image && <div className="relative mb-2 inline-block"><img src={image} alt="Uploaded screen" className="h-24 rounded-2xl border border-border object-cover" /><Button variant="ghost" onClick={() => setImage(undefined)} aria-label="Remove screenshot" className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-foreground text-background"><X className="size-3.5" /></Button></div>}
       <div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={paste} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ClipboardPaste className="size-4" />Paste</Button><Button variant="ghost" onClick={() => fileRef.current?.click()} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ImagePlus className="size-4" />Screenshot</Button><input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setImage(await shrink(f)); e.target.value = ""; }} /><AdvancedSheet /></div>
     </div>
-    <div className="flex items-center justify-between gap-3"><span className="section-label mb-0">I want Riff to</span><SheetPicker title="Choose a smart action" description="No prompt writing needed" ariaLabel="Smart action" value={goal} options={GOALS} onChange={(v) => { ++generation.current; setMood("happy"); setGoal(v); setResult(undefined); setEditing(null); }} triggerClassName="max-w-[72%]" /></div>
+    <div className="flex items-center justify-between gap-3"><span className="section-label mb-0">I want Riff to</span><SheetPicker title="Choose a smart action" description="No prompt writing needed" ariaLabel="Smart action" value={goal} options={GOALS} onChange={setGoal} triggerClassName="max-w-[72%]" /></div>
     {account.data && account.data.contacts.length > 0 && <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-muted-foreground">MEMORY</span><SheetPicker title="Who is this about?" description="Use their role, goal and saved context" value={contactId} options={[{ value: "", label: "No contact memory" }, ...account.data.contacts.map((c) => ({ value: c.id, label: `${c.name} · ${c.role}` }))]} onChange={setContactId} triggerClassName="flex-1" /></div>}
     <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">{TONES.slice(0, 6).map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{t === "Auto" ? "✨ Auto-tone" : t}</Chip>)}</div>
     <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">{m.isPending ? <><span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-primary-foreground" style={{ animation: `dot 1s ${i * .15}s infinite` }} />)}</span><span>Finding your best answer…</span></> : <><WandSparkles className="size-5" />Ask Riff · 1 credit</>}</Button>
     {!result && <FloatingCard />}
     {result && result.suggestions.length > 0 && <section className="space-y-3 pt-1">
-      <div className="flex items-center justify-between"><h2 className="text-lg font-black">{goal === "Summarize this screen" ? "Your summary" : goal === "Guide me" ? "Your next moves" : "Riff's answer"}</h2>{result.device ? <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground"><WifiOff className="size-3.5" />On device</span> : <span className="text-xs font-bold text-muted-foreground">{result.language} · {result.script}</span>}</div>
-      {!result.device && !isAssistantGoal(goal) && <div className="flex items-center gap-2 rounded-2xl bg-accent/60 px-3 py-2 text-xs font-extrabold text-accent-foreground"><Brain className="size-4" />{result.detectedTone}<span>·</span>{result.detectedMood}</div>}
-      {result.suggestions.map((r, i) => <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[18px] p-4"><span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold ${["bg-butter", "bg-secondary", "bg-accent"][i % 3]}`}>{r.label}</span>{editing === i ? <textarea autoFocus value={r.text} onChange={(e) => updateSuggestion(i, e.target.value)} onBlur={() => setEditing(null)} rows={3} className="mt-2 w-full resize-none rounded-2xl bg-muted p-3 text-[17px] font-semibold outline-hidden" /> : <p className="mt-2 whitespace-pre-wrap text-[17px] font-semibold leading-relaxed">{r.text}</p>}<div className="mt-3 flex items-center gap-1.5"><Button variant="ghost" aria-label="Copy" onClick={() => copy(r.text)} className="press grid size-9 place-items-center rounded-full bg-foreground text-background"><Copy className="size-4" /></Button><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil className="size-4" /></IconBtn><IconBtn label="Save" onClick={() => save(r.text, r.label)}><Bookmark className="size-4" /></IconBtn>{"share" in navigator && <IconBtn label="Share" onClick={() => navigator.share({ text: r.text }).catch(() => {})}><Send className="size-4" /></IconBtn>}</div></article>)}
-      {!result.device && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />Regenerate · 1 credit</span></Chip>{TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div><div className="card-soft rounded-[18px] p-2"><div className="grid grid-cols-3 gap-1">{([{ id: "meaning", label: "Meaning", Icon: Lightbulb }, { id: "summary", label: "Summary", Icon: ListChecks }, { id: "next", label: "Next step", Icon: WandSparkles }] as const).map((x) => <button key={x.id} onClick={() => setInsight(x.id)} className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-extrabold ${insight === x.id ? "bg-muted" : "text-muted-foreground"}`}><x.Icon className="size-3.5" />{x.label}</button>)}</div><p className="anim-pop px-2 pb-2 pt-3 text-sm font-semibold leading-relaxed text-muted-foreground" key={insight}>{result[insight === "next" ? "nextStep" : insight]}</p></div></>}
+      <div className="flex items-center justify-between"><h2 className="text-lg font-black">{goal === "Summarize this screen" ? "Your summary" : goal === "Guide me" ? "Your next moves" : "Riff's answer"}</h2>{result.offline ? <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground"><WifiOff className="size-3.5" />Offline templates</span> : <span className="text-xs font-bold text-muted-foreground">{result.language} · {result.script}</span>}</div>
+      {!result.offline && <div className="flex items-center gap-2 rounded-2xl bg-accent/60 px-3 py-2 text-xs font-extrabold text-accent-foreground"><Brain className="size-4" />{result.detectedTone}<span>·</span>{result.detectedMood}</div>}
+      {result.suggestions.map((r, i) => <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[18px] p-4"><span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold ${["bg-butter", "bg-secondary", "bg-accent"][i % 3]}`}>{r.label}</span>{editing === i ? <textarea autoFocus value={r.text} onChange={(e) => updateSuggestion(i, e.target.value)} onBlur={() => setEditing(null)} rows={3} className="mt-2 w-full resize-none rounded-2xl bg-muted p-3 text-[17px] font-semibold outline-hidden" /> : <p className="mt-2 whitespace-pre-wrap text-[17px] font-semibold leading-relaxed">{r.text}</p>}<div className="mt-3 flex items-center gap-1.5"><Button variant="ghost" onClick={() => copy(r.text)} className="press flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-extrabold text-background"><Copy className="size-4" />Copy</Button><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil className="size-4" /></IconBtn><IconBtn label="Save" onClick={() => save(r.text, r.label)}><Bookmark className="size-4" /></IconBtn>{"share" in navigator && <IconBtn label="Share" onClick={() => navigator.share({ text: r.text }).catch(() => {})}><Send className="size-4" /></IconBtn>}</div></article>)}
+      {!result.offline && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />Regenerate · 1 credit</span></Chip>{TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div><div className="card-soft rounded-[18px] p-2"><div className="grid grid-cols-3 gap-1">{([{ id: "meaning", label: "Meaning", Icon: Lightbulb }, { id: "summary", label: "Summary", Icon: ListChecks }, { id: "next", label: "Next step", Icon: WandSparkles }] as const).map((x) => <button key={x.id} onClick={() => setInsight(x.id)} className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-extrabold ${insight === x.id ? "bg-muted" : "text-muted-foreground"}`}><x.Icon className="size-3.5" />{x.label}</button>)}</div><p className="anim-pop px-2 pb-2 pt-3 text-sm font-semibold leading-relaxed text-muted-foreground" key={insight}>{result[insight === "next" ? "nextStep" : insight]}</p></div></>}
     </section>}
   </div>;
 }

@@ -46,14 +46,7 @@ public final class ChatSnapshot {
             Message message = messages.get(i);
             result.append(message.speaker).append(": ").append(message.text.replace('\n', ' ')).append('\n');
         }
-        if (messages.get(messages.size() - 1).speaker.equals("ME")) result.append("\nLAST_TURN: ME");
         return result.append("\nLAST_INCOMING_MESSAGE: ").append(target.text.replace('\n', ' ')).toString();
-    }
-
-    public static boolean safeToInsert(String context) {
-        if (context == null || !context.startsWith("VISIBLE_CHAT_ONLY")) return false;
-        int newest = Math.max(context.lastIndexOf("\nTHEM:"), context.lastIndexOf("\nME:"));
-        return newest >= 0 && context.lastIndexOf("\nUNKNOWN:") < newest;
     }
 
     public static int initialX(int screenWidth, int bubbleSize) { return Math.max(0, (screenWidth - bubbleSize) / 2); }

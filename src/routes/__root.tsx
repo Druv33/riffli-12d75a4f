@@ -13,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { AuthProvider } from "@/lib/AuthProvider";
+import { AuthProvider } from "@/lib/auth";
 
 function NotFoundComponent() {
   return (
@@ -85,20 +85,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#FFFBF5" },
       { title: "Riffli — Your words, just better" },
-      {
-        name: "description",
-        content:
-          "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages.",
-      },
-
+      { name: "description", content: "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages." },
+      
       { property: "og:title", content: "Riffli — Your words, just better" },
-      {
-        property: "og:description",
-        content:
-          "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages.",
-      },
+      { property: "og:description", content: "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      
     ],
     links: [
       {
@@ -109,6 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Outfit:wght@400;500;600;700;800&display=swap" },
     ],
   }),
   shellComponent: RootShell,
@@ -132,16 +126,6 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  // Keep first paint independent of the external font server.
-  useEffect(() => {
-    if (document.getElementById("riff-fonts")) return;
-    const fonts = document.createElement("link");
-    fonts.id = "riff-fonts";
-    fonts.rel = "stylesheet";
-    fonts.href =
-      "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Outfit:wght@400;500;600;700;800&display=swap";
-    document.head.appendChild(fonts);
-  }, []);
   const { queryClient } = Route.useRouteContext();
 
   return (
@@ -149,10 +133,7 @@ function RootComponent() {
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <Toaster
-          position="top-center"
-          toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }}
-        />
+        <Toaster position="top-center" toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }} />
       </AuthProvider>
     </QueryClientProvider>
   );

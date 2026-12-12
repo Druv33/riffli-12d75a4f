@@ -159,12 +159,7 @@ public class RiffAccessibilityService extends AccessibilityService {
     public void loadSavedPackages() {
         SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
         Set<String> savedEnabled = pref.getStringSet("enabledPackages", null);
-        Set<String> savedAppNames = pref.getStringSet("enabledApps", null);
         Set<String> savedDisabled = pref.getStringSet("disabledPackages", null);
-        if (savedAppNames != null) {
-            enabledApps.clear();
-            enabledApps.addAll(savedAppNames);
-        }
         if (savedEnabled != null) {
             enabledPackages.clear();
             enabledPackages.addAll(savedEnabled);
@@ -175,71 +170,18 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static final Set<String> KNOWN_DATING_APPS = new HashSet<>(Arrays.asList(
-        "com.tinder", "com.bumble.app", "co.hinge.app", "com.okcupid.okcupid",
-        "com.badoo.mobile", "com.aisle.app", "com.ftw_and_co.happn",
-        "enterprises.dating.boo", "co.dilmil.app", "com.trulymadly.android.app",
-        "com.quackquack.dating", "com.coffeemeetsbagel", "com.grindrapp.android",
-        "co.feeld", "com.pof.android", "com.match.android.matchmobile",
-        "com.p1.mobile.putong", "com.muzmatch.muzmatchapp", "com.schmooze",
-        "com.chispa", "com.pure.android", "com.jaumo", "com.taggedapp", "com.skout.android",
-        "co.yellw.yellowapp", "com.yubo.app", "com.wizz.app", "com.wink.app",
-        "com.hoop.app", "com.hily.app", "com.litmatch.app", "com.lovoo.android",
-        "com.zoosk.zoosk", "com.meetme.android", "com.tango.me", "com.her.app",
-        "com.clover.days", "com.mamba.client", "com.innercircle", "com.eharmony"
-    ));
-
-    /** Auto-recognizes Yubo and ALL newly installed Play Store dating/social apps by package, label, or Android category. */
-    public boolean isDatingAppPackage(String pkg) {
-        if (pkg == null || pkg.isEmpty()) return false;
-        String lp = pkg.toLowerCase(Locale.ROOT);
-        if (KNOWN_DATING_APPS.contains(lp)) return true;
-        if (lp.contains("dating") || lp.contains("tinder") || lp.contains("bumble") || lp.contains("hinge")
-            || lp.contains("aisle") || lp.contains("happn") || lp.contains("quackquack")
-            || lp.contains("trulymadly") || lp.contains("dilmil") || lp.contains("okcupid")
-            || lp.contains("badoo") || lp.contains("flirt") || lp.contains("schmooze")
-            || lp.contains("yubo") || lp.contains("yellowapp") || lp.contains("wizz")
-            || lp.contains("hily") || lp.contains("litmatch") || lp.contains("lovoo")
-            || lp.contains("zoosk") || lp.contains("meetme") || lp.contains("crush")) {
-            return true;
-        }
-        try {
-            PackageManager pm = getPackageManager();
-            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-            CharSequence lbl = pm.getApplicationLabel(info);
-            if (lbl != null) {
-                String l = lbl.toString().toLowerCase(Locale.ROOT);
-                if (l.contains("dating") || l.contains("flirt") || l.contains("yubo")
-                    || l.contains("wizz") || l.contains("wink") || l.contains("hoop")
-                    || l.contains("hily") || l.contains("litmatch") || l.contains("crush")
-                    || l.contains("single") || l.contains("soulmate")
-                    || (l.contains("match") && !l.contains("cricket"))) {
-                    return true;
-                }
-            }
-            boolean otherDatingOn = enabledApps.contains("Other dating") || enabledApps.isEmpty();
-            if (otherDatingOn && Build.VERSION.SDK_INT >= 26
-                && info.category == android.content.pm.ApplicationInfo.CATEGORY_SOCIAL
-                && (info.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) {
-                return true;
-            }
-        } catch (Exception ignored) {}
-        return false;
-    }
-
     private boolean allowed(String pkg) {
         if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) return false;
         if (disabledPackages.contains(pkg)) return false;
-        return enabledPackages.contains(pkg) || CHAT_APPS.contains(pkg) || ASSISTANT_APPS.contains(pkg)
-            || isDatingAppPackage(pkg) || pkg.contains("gallery") || pkg.contains("photos");
+        return enabledPackages.contains(pkg) || CHAT_APPS.contains(pkg) || ASSISTANT_APPS.contains(pkg) || pkg.contains("gallery");
     }
 
-    /** True only when user is inside a real messaging/email/dating chat conversation with an editable reply box. */
+    /** True only when user is inside a real messaging/email chat conversation with an editable reply box. */
     public boolean isChatContext() {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null || root.getPackageName() == null) return false;
         String pkg = root.getPackageName().toString();
-        if (!CHAT_APPS.contains(pkg) && !isDatingAppPackage(pkg)) return false;
+        if (!CHAT_APPS.contains(pkg)) return false;
         return findEditable(root) != null;
     }
 
@@ -285,7 +227,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return;
             }
             lastPackage = activePkg;
-            boolean chatMode = (CHAT_APPS.contains(activePkg) || isDatingAppPackage(activePkg)) && appRoot != null && findEditable(appRoot) != null;
+            boolean chatMode = CHAT_APPS.contains(activePkg) && appRoot != null && findEditable(appRoot) != null;
             lastDetectedChatMode = chatMode;
             if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
                 try {
@@ -396,95 +338,6 @@ public class RiffAccessibilityService extends AccessibilityService {
         path.lineTo(endX, y);
         GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 260);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
-    }
-
-    /** Scrolls vertically multiple times cleanly (e.g., "scroll 5 times"). */
-    public boolean performMultiScroll(boolean scrollDown, int count) {
-        int n = Math.max(1, Math.min(10, count));
-        boolean any = false;
-        for (int i = 0; i < n; i++) {
-            if (performVerticalSwipe(scrollDown)) any = true;
-            if (i + 1 < n) {
-                try { Thread.sleep(520); } catch (InterruptedException ignored) {}
-            }
-        }
-        return any;
-    }
-
-    /** Swipes left or right multiple times (e.g., dating cards or photo carousels). */
-    public boolean performMultiSwipe(boolean swipeLeft, int count) {
-        int n = Math.max(1, Math.min(5, count));
-        boolean any = false;
-        for (int i = 0; i < n; i++) {
-            if (performHorizontalSwipe(swipeLeft)) any = true;
-            if (i + 1 < n) {
-                try { Thread.sleep(520); } catch (InterruptedException ignored) {}
-            }
-        }
-        return any;
-    }
-
-    /** Opens WhatsApp directly from ANY app (including Instagram!) with a pre-filled draft message. */
-    public boolean openWhatsAppDraft(String phoneOrNull, String message) {
-        String msg = message == null ? "" : message.trim();
-        String digits = phoneOrNull == null ? "" : phoneOrNull.replaceAll("[^0-9]", "");
-        try {
-            if (digits.length() >= 10) {
-                String url = "https://api.whatsapp.com/send?phone=" + digits + (msg.isEmpty() ? "" : "&text=" + Uri.encode(msg));
-                Intent wa = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                wa.setPackage("com.whatsapp");
-                wa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(wa);
-                return true;
-            }
-        } catch (Exception ignored) {}
-        try {
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType("text/plain");
-            send.setPackage("com.whatsapp");
-            send.putExtra(Intent.EXTRA_TEXT, msg.isEmpty() ? "Hi!" : msg);
-            send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(send);
-            return true;
-        } catch (Exception e) {
-            try {
-                Intent waUrl = new Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?text=" + Uri.encode(msg.isEmpty() ? "Hi!" : msg)));
-                waUrl.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(waUrl);
-                return true;
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-    }
-
-    /** Opens a pre-filled Gmail / Email draft from ANY app with Subject and Body ready to send. */
-    public boolean openEmailDraft(String to, String subject, String body) {
-        String cleanTo = to == null ? "" : to.trim();
-        String cleanSubj = subject == null ? "" : subject.trim();
-        String cleanBody = body == null ? "" : body.trim();
-        try {
-            Intent intent = new Intent(Intent.ACTION_SENDTO);
-            intent.setData(Uri.parse("mailto:" + Uri.encode(cleanTo)));
-            if (!cleanSubj.isEmpty()) intent.putExtra(Intent.EXTRA_SUBJECT, cleanSubj);
-            if (!cleanBody.isEmpty()) intent.putExtra(Intent.EXTRA_TEXT, cleanBody);
-            intent.setPackage("com.google.android.gm");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-            return true;
-        } catch (Exception e) {
-            try {
-                Intent fallback = new Intent(Intent.ACTION_SENDTO);
-                fallback.setData(Uri.parse("mailto:" + Uri.encode(cleanTo)));
-                if (!cleanSubj.isEmpty()) fallback.putExtra(Intent.EXTRA_SUBJECT, cleanSubj);
-                if (!cleanBody.isEmpty()) fallback.putExtra(Intent.EXTRA_TEXT, cleanBody);
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(fallback);
-                return true;
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
     }
 
     private boolean dispatchGestureSync(GestureDescription gesture) {
@@ -826,16 +679,6 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (clickNodeByQuery("...more") || clickNodeByQuery("more")) {
             try { Thread.sleep(600); } catch (InterruptedException ignored) {}
         }
-    }
-
-    /** Opens Instagram directly and taps the Reels tab! */
-    public boolean openInstagramReels() {
-        boolean opened = openAppByName("instagram");
-        if (!opened) return false;
-        try { Thread.sleep(1700); } catch (InterruptedException ignored) {}
-        if (clickNodeByQuery("reels")) return true;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        return tapAt(Math.round(dm.widthPixels * 0.30f), Math.round(dm.heightPixels * 0.955f));
     }
 
     private AccessibilityNodeInfo findFirstYouTubeVideo(AccessibilityNodeInfo n, int screenH) {

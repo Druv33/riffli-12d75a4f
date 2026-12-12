@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { BadgeCheck, Check, ChevronRight, Lock, Mic, X } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
@@ -12,7 +12,7 @@ import { useAccount } from "@/lib/account";
 import { AppGate } from "@/components/AppGate";
 
 export const Route = createFileRoute("/setup")({
-  head: () => pageMeta("Floating Riff setup · Riffli", "Review and enable Android overlay, background, accessibility and voice permissions for Floating Riff."),
+  head: () => pageMeta("Floating Riff setup · Riffli", "Review and enable Android overlay, background and accessibility permissions for Floating Riff."),
   component: SetupPage,
 });
 
@@ -30,7 +30,7 @@ function Setup() {
   const s = useStore();
   const account = useAccount();
   const nav = useNavigate();
-  const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false, background: false, mic: false, voiceEnabled: false });
+  const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false, background: false });
   const [busy, setBusy] = useState<Key | null>(null);
   const [guide, setGuide] = useState<Key | null>(null);
   const [disclosure, setDisclosure] = useState(false);
@@ -82,6 +82,7 @@ function Setup() {
     haptic();
     if (!native) { toast("Install the Riffli Android app to allow this"); return; }
     if (k === "overlay") {
+      // Show animated visual guide first since Android cannot draw a floating guide before Overlay permission is granted
       setGuide("overlay");
       return;
     }
@@ -101,24 +102,6 @@ function Setup() {
         setTimeout(refresh, 900);
         setTimeout(refresh, 1600);
       }).catch(() => setBusy(null));
-    }
-  };
-
-  const allowVoice = async () => {
-    haptic();
-    if (!native) { toast("Install the Riffli Android app to allow voice commands"); return; }
-    try {
-      if (!st.mic) {
-        await RiffNative.requestMicrophone();
-        setTimeout(refresh, 600);
-        setTimeout(refresh, 1500);
-      } else {
-        await RiffNative.setVoiceEnabled({ enabled: !st.voiceEnabled });
-        toast.success(!st.voiceEnabled ? 'Hey Riffli voice wake is ON — just say "Riffli"' : "Hey Riffli voice wake paused");
-        setTimeout(refresh, 300);
-      }
-    } catch {
-      toast.error("Could not update microphone permission");
     }
   };
 
@@ -156,7 +139,7 @@ function Setup() {
       apps: account.data?.apps ?? [],
     });
     localStorage.setItem(`riffli-setup:${account.session.user.id}`, "1");
-    toast.success("Riff is floating! Open WhatsApp, Instagram, Yubo or any app and tap Riff.");
+    toast.success("Riff is floating! Open WhatsApp, Instagram or any enabled app and tap Riff.");
     nav({ to: "/" });
   };
 
@@ -189,19 +172,6 @@ function Setup() {
               </div>
             );
           })}
-
-          <div className="anim-pop flex items-center gap-3 rounded-2xl bg-card/80 px-3.5 py-3 mt-2 border border-border/70">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
-              <Mic className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-extrabold">Voice Assistant ("Hey Riffli")</p>
-              <p className="text-xs font-semibold text-muted-foreground">Optional · Say "Riffli" from any screen</p>
-            </div>
-            <Button variant="ghost" onClick={allowVoice} className={`h-9 rounded-full px-4 text-xs font-black ${st.mic && st.voiceEnabled ? "bg-accent text-accent-foreground" : "bg-muted text-foreground"}`}>
-              {!st.mic ? "Allow" : st.voiceEnabled ? "ON ✓" : "Turn ON"}
-            </Button>
-          </div>
         </div>
         {!current && native && <Button variant="ghost" onClick={start} className="btn-3d mt-8 h-16 w-full rounded-2xl text-base font-bold">Start Floating Riff</Button>}
         {!native && <p className="mt-6 rounded-2xl bg-butter/60 p-4 text-center text-sm font-bold">This setup works in the Riffli Android app. On the web, copy a message and paste it on the Reply screen.</p>}
@@ -232,7 +202,7 @@ function Setup() {
       {disclosure && (
         <Sheet onClose={() => setDisclosure(false)}>
           <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can assist you</h2>
-          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble or say "Hey Riffli": it reads visible chats to suggest replies, inserts your chosen reply, or scans/scrolls the screen when you ask Assistant for help. Riff never sends messages on its own and never reads passwords.</p>
+          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads visible chats to suggest replies, inserts your chosen reply, or scans/scrolls the screen when you ask Assistant for help. Riff never sends messages on its own and never reads passwords.</p>
           <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Screen content is sent to AI only when you tap Riff.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
@@ -244,10 +214,9 @@ function Setup() {
         <Sheet onClose={() => setWhy(false)}>
           <h2 className="text-2xl font-extrabold">Why Riff needs these</h2>
           <ul className="mt-4 space-y-3 font-semibold text-muted-foreground">
-            <li><b className="text-foreground">Display over other apps</b> — shows the floating Riff bubble on WhatsApp, Instagram, Yubo, Gallery, and other apps you enable.</li>
+            <li><b className="text-foreground">Display over other apps</b> — shows the floating Riff bubble on WhatsApp, Instagram, Gallery, and other apps you enable.</li>
             <li><b className="text-foreground">Background</b> — keeps Riff from being closed by battery saver.</li>
             <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat, inserts your chosen reply, or analyzes/scrolls your screen on command. You always stay in control.</li>
-            <li><b className="text-foreground">Microphone (optional)</b> — lets you say "Hey Riffli" from any screen to run hands-free multilingual voice commands.</li>
           </ul>
           <Button variant="ghost" onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</Button>
         </Sheet>

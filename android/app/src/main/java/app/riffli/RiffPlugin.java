@@ -49,9 +49,6 @@ public class RiffPlugin extends Plugin {
         r.put("running", RiffBubbleService.running);
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         r.put("background", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
-        boolean hasMic = getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        r.put("mic", hasMic);
-        r.put("voiceEnabled", hasMic && getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).getBoolean("voiceWakeEnabled", false));
         call.resolve(r);
     }
 
@@ -107,23 +104,6 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
-    @PluginMethod public void requestMicrophone(PluginCall call) {
-        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            getActivity().requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
-        }
-        call.resolve();
-    }
-
-    @PluginMethod public void setVoiceEnabled(PluginCall call) {
-        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
-        if (enabled && getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            getActivity().requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
-        }
-        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putBoolean("voiceWakeEnabled", enabled).apply();
-        RiffBubbleService.setVoiceWakeActive(getContext(), enabled);
-        call.resolve();
-    }
-
     @PluginMethod public void notify(PluginCall call) {
         if (Build.VERSION.SDK_INT < 33 || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManager nm = getContext().getSystemService(NotificationManager.class);
@@ -158,7 +138,6 @@ public class RiffPlugin extends Plugin {
         RiffAccessibilityService.enabledPackages.clear();
         RiffAccessibilityService.disabledPackages.clear();
         Set<String> enabledSet = new HashSet<>();
-        Set<String> enabledAppNames = new HashSet<>();
         Set<String> disabledSet = new HashSet<>();
         try {
             JSArray apps = call.getArray("apps", new JSArray());
@@ -167,7 +146,7 @@ public class RiffPlugin extends Plugin {
                 if (app.optBoolean("enabled", true)) {
                     String name = app.optString("app_name");
                     String pkg = app.optString("package_name");
-                    if (!name.isEmpty()) { RiffAccessibilityService.enabledApps.add(name); enabledAppNames.add(name); }
+                    if (!name.isEmpty()) RiffAccessibilityService.enabledApps.add(name);
                     if (!pkg.isEmpty() && !"null".equals(pkg)) {
                         RiffAccessibilityService.enabledPackages.add(pkg);
                         enabledSet.add(pkg);
@@ -187,7 +166,6 @@ public class RiffPlugin extends Plugin {
             .putString("userId", userId)
             .putBoolean("bubbleEnabled", true)
             .putStringSet("enabledPackages", enabledSet)
-            .putStringSet("enabledApps", enabledAppNames)
             .putStringSet("disabledPackages", disabledSet);
         if (!rToken.isEmpty()) ed.putString("refreshToken", rToken);
         if (!sUrl.isEmpty()) ed.putString("supabaseUrl", sUrl);

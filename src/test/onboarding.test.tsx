@@ -9,7 +9,6 @@ describe("onboarding selections", () => {
   it("advances once after a choice, even on a double tap, and offers Auto style", () => {
     vi.useFakeTimers();
     render(<Onboarding onComplete={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
     fireEvent.click(screen.getByRole("button", { name: /Clients & business/ }));
     fireEvent.click(screen.getByRole("button", { name: /Clients & business/ }));
     act(() => vi.advanceTimersByTime(400));
@@ -19,18 +18,15 @@ describe("onboarding selections", () => {
     expect(screen.getByText("Which language feels like you?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Auto Riff picks the best tone/ })).toBeInTheDocument();
   });
-  it("completes 2 quick reply picks before enabling Continue and finishing on Works in every app", () => {
+  it("completes 2 quick reply picks before enabling Meet my Riff", () => {
     vi.useFakeTimers();
     render(<Onboarding onComplete={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("button", { name: /Pick 2 more to continue/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /WARM & NATURAL/ }));
     act(() => vi.advanceTimersByTime(350));
     expect(screen.getByText("Friend: Long time no see! What's been new with you?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /CLEAR & CONFIDENT/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("Works in every app")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Meet my Riff" })).toBeEnabled();
   });
 });

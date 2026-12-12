@@ -5,19 +5,7 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
-import android.Manifest;
-import android.content.pm.PackageManager;
 import android.provider.Settings;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
-import android.os.Bundle;
-import java.util.Locale;
-import java.util.ArrayList;
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
-import android.animation.ValueAnimator;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
@@ -64,18 +52,6 @@ public class RiffBubbleService extends Service {
     private WindowManager.LayoutParams bp;
     private WindowManager.LayoutParams panelLp;
     private int requestSeq = 0;
-    private final List<String> sessionHistory = new ArrayList<>();
-    private String sessionHistoryPkg = "";
-    private volatile int lastCooldownSeconds = 0;
-    private SpeechRecognizer speechRecognizer;
-    private TextToSpeech tts;
-    private boolean ttsReady = false;
-    private volatile boolean voiceWakeEnabled = false;
-    private volatile boolean activeCommandMode = false;
-    private volatile boolean lastRequestWasVoice = false;
-    private LinearLayout voiceOrbOverlay;
-    private TextView voiceOrbStatus;
-    private View voiceOrbRing;
     private String lastCapturedChat = "";
     private String capturedPackage = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -227,322 +203,7 @@ public class RiffBubbleService extends Service {
         else if (startVisible) applyBubbleVisibility(true);
         applyBubbleTheme(assistantTheme);
         running = true;
-        initTtsIfNeeded();
-        boolean wantVoice = pref.getBoolean("voiceWakeEnabled", false);
-        if (intent != null && "TOGGLE_VOICE".equals(intent.getAction())) {
-            wantVoice = intent.getBooleanExtra("enabled", wantVoice);
-        }
-        voiceWakeEnabled = wantVoice && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        if (voiceWakeEnabled) {
-            ui.postDelayed(() -> startVoiceListening(false), 600);
-        } else {
-            ui.post(this::stopVoiceListening);
-        }
         return START_STICKY;
-    }
-
-    // ==================== SIRI-STYLE MULTILINGUAL VOICE ASSISTANT (100% FREE NATIVE) ====================
-
-    public static void setVoiceWakeActive(Context ctx, boolean enabled) {
-        RiffBubbleService svc = activeInstance;
-        if (svc != null) {
-            svc.voiceWakeEnabled = enabled && svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            svc.ui.post(() -> {
-                if (svc.voiceWakeEnabled) svc.startVoiceListening(false);
-                else svc.stopVoiceListening();
-            });
-            return;
-        }
-        if (enabled && ctx != null) {
-            try {
-                Intent i = new Intent(ctx, RiffBubbleService.class);
-                i.setAction("TOGGLE_VOICE");
-                i.putExtra("enabled", true);
-                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
-                else ctx.startService(i);
-            } catch (Exception ignored) {}
-        }
-    }
-
-    private void initTtsIfNeeded() {
-        if (tts != null) return;
-        try {
-            tts = new TextToSpeech(this, status -> {
-                if (status == TextToSpeech.SUCCESS) {
-                    ttsReady = true;
-                    try { tts.setSpeechRate(1.04f); } catch (Exception ignored) {}
-                }
-            });
-        } catch (Exception ignored) {}
-    }
-
-    private void speakAnswer(String rawText) {
-        if (rawText == null || rawText.trim().isEmpty()) return;
-        initTtsIfNeeded();
-        if (!ttsReady || tts == null) return;
-        String clean = rawText.replaceAll("https?://\\S+", "").replaceAll("[#*`•]", " ").replaceAll("\\s+", " ").trim();
-        if (clean.length() > 380) clean = clean.substring(0, 380);
-        try {
-            Locale loc = Locale.US;
-            if (clean.matches(".*[\\u0900-\\u097F].*")) loc = new Locale("hi", "IN");
-            else if (clean.matches(".*[\\u0A80-\\u0AFF].*")) loc = new Locale("gu", "IN");
-            else if (clean.toLowerCase(Locale.ROOT).matches(".*\\b(hai|hain|karo|aapka|aaj|batao|nahi|kya|mein|aaya)\\b.*")) loc = new Locale("hi", "IN");
-            tts.setLanguage(loc);
-            tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "riffli_voice");
-        } catch (Exception ignored) {}
-    }
-
-    private void showVoiceOrb(String label) {
-        if (!Settings.canDrawOverlays(this)) return;
-        if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        if (voiceOrbOverlay != null) {
-            if (voiceOrbStatus != null) voiceOrbStatus.setText(label);
-            return;
-        }
-        voiceOrbOverlay = new LinearLayout(this);
-        voiceOrbOverlay.setOrientation(LinearLayout.HORIZONTAL);
-        voiceOrbOverlay.setGravity(Gravity.CENTER_VERTICAL);
-        voiceOrbOverlay.setPadding(dp(14), dp(10), dp(18), dp(10));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#EE16141F"));
-        bg.setCornerRadius(dp(999));
-        bg.setStroke(dp(2), Color.parseColor("#FF5744"));
-        voiceOrbOverlay.setBackground(bg);
-        voiceOrbOverlay.setElevation(dp(12));
-
-        voiceOrbRing = new View(this);
-        GradientDrawable orb = new GradientDrawable();
-        orb.setShape(GradientDrawable.OVAL);
-        orb.setColors(new int[]{Color.parseColor("#FF6B4A"), Color.parseColor("#E53935")});
-        voiceOrbRing.setBackground(orb);
-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(dp(22), dp(22));
-        olp.rightMargin = dp(10);
-        voiceOrbOverlay.addView(voiceOrbRing, olp);
-
-        voiceOrbStatus = new TextView(this);
-        voiceOrbStatus.setText(label);
-        voiceOrbStatus.setTextSize(13.5f);
-        voiceOrbStatus.setTextColor(Color.WHITE);
-        voiceOrbStatus.setTypeface(null, Typeface.BOLD);
-        voiceOrbStatus.setMaxWidth(dp(240));
-        voiceOrbStatus.setSingleLine(true);
-        voiceOrbStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        voiceOrbOverlay.addView(voiceOrbStatus);
-
-        voiceOrbOverlay.setOnClickListener(v -> {
-            activeCommandMode = false;
-            hideVoiceOrb();
-            if (tts != null) try { tts.stop(); } catch (Exception ignored) {}
-        });
-
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        );
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.y = dp(92);
-        try {
-            wm.addView(voiceOrbOverlay, lp);
-            voiceOrbRing.animate().scaleX(1.25f).scaleY(1.25f).setDuration(420).withEndAction(new Runnable() {
-                @Override public void run() {
-                    if (voiceOrbRing == null) return;
-                    voiceOrbRing.animate().scaleX(0.92f).scaleY(0.92f).setDuration(420).withEndAction(() -> {
-                        if (voiceOrbRing != null) voiceOrbRing.animate().scaleX(1.25f).scaleY(1.25f).setDuration(420).withEndAction(this).start();
-                    }).start();
-                }
-            }).start();
-        } catch (Exception ignored) {}
-    }
-
-    private void hideVoiceOrb() {
-        if (voiceOrbRing != null) {
-            voiceOrbRing.animate().cancel();
-            voiceOrbRing = null;
-        }
-        if (voiceOrbOverlay != null) {
-            try { wm.removeView(voiceOrbOverlay); } catch (Exception ignored) {}
-            voiceOrbOverlay = null;
-            voiceOrbStatus = null;
-        }
-    }
-
-    private void triggerManualVoiceCommand() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Allow Microphone in Riffli Setup for Voice Assistant", Toast.LENGTH_LONG).show();
-            return;
-        }
-        vibrateShort(25);
-        showVoiceOrb("Listening… speak your command");
-        startVoiceListening(true);
-    }
-
-    private void startVoiceListening(boolean directCommand) {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
-        activeCommandMode = directCommand;
-        try {
-            if (speechRecognizer == null) {
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle params) {}
-                    @Override public void onBeginningOfSpeech() {}
-                    @Override public void onRmsChanged(float rmsdB) {}
-                    @Override public void onBufferReceived(byte[] buffer) {}
-                    @Override public void onEndOfSpeech() {}
-                    @Override public void onError(int error) {
-                        if (activeCommandMode) {
-                            activeCommandMode = false;
-                            hideVoiceOrb();
-                        }
-                        if (voiceWakeEnabled) {
-                            ui.postDelayed(() -> startVoiceListening(false), 900);
-                        }
-                    }
-                    @Override public void onPartialResults(Bundle partialResults) {
-                        ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (list == null || list.isEmpty()) return;
-                        String heard = list.get(0).trim();
-                        if (activeCommandMode && !heard.isEmpty()) {
-                            showVoiceOrb("“" + heard + "”");
-                        } else if (!activeCommandMode && containsWakeWord(heard)) {
-                            vibrateShort(22);
-                            showVoiceOrb("Riffli listening…");
-                        }
-                    }
-                    @Override public void onResults(Bundle results) {
-                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String heard = (list != null && !list.isEmpty()) ? list.get(0).trim() : "";
-                        boolean wasActive = activeCommandMode;
-                        activeCommandMode = false;
-                        if (!heard.isEmpty()) {
-                            if (wasActive) {
-                                handleSpokenCommand(stripWakeWord(heard));
-                            } else if (containsWakeWord(heard)) {
-                                String after = stripWakeWord(heard);
-                                if (after.length() >= 3) {
-                                    handleSpokenCommand(after);
-                                } else {
-                                    vibrateShort(25);
-                                    showVoiceOrb("Yes? I'm listening…");
-                                    ui.postDelayed(() -> startVoiceListening(true), 180);
-                                    return;
-                                }
-                            } else {
-                                hideVoiceOrb();
-                            }
-                        } else {
-                            hideVoiceOrb();
-                        }
-                        if (voiceWakeEnabled) {
-                            ui.postDelayed(() -> startVoiceListening(false), 1100);
-                        }
-                    }
-                    @Override public void onEvent(int eventType, Bundle params) {}
-                });
-            }
-            Intent ri = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            ri.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            ri.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            ri.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            ri.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            speechRecognizer.startListening(ri);
-        } catch (Exception ignored) {
-            if (voiceWakeEnabled) ui.postDelayed(() -> startVoiceListening(false), 1800);
-        }
-    }
-
-    private void stopVoiceListening() {
-        activeCommandMode = false;
-        hideVoiceOrb();
-        if (speechRecognizer != null) {
-            try { speechRecognizer.cancel(); speechRecognizer.destroy(); } catch (Exception ignored) {}
-            speechRecognizer = null;
-        }
-    }
-
-    private boolean containsWakeWord(String s) {
-        if (s == null) return false;
-        String l = s.toLowerCase(Locale.ROOT);
-        return l.contains("riffli") || l.contains("riffly") || l.contains("rifli")
-            || l.contains("riffle") || l.contains("hey riff") || l.contains("ok riff")
-            || l.contains("रिफली") || l.contains("રિફ્લી");
-    }
-
-    private String stripWakeWord(String s) {
-        if (s == null) return "";
-        return s.replaceAll("(?i)\\b(?:hey|ok|okay|hi|hello)?\\s*(?:riffli|riffly|rifli|riffle|riff)\\b[,.:!?\\s]*", "").trim();
-    }
-
-    /** Executes single-step OR multi-step compound spoken commands (e.g. "open Gmail & check today's important emails" or "open Instagram reels"). */
-    private void handleSpokenCommand(String rawCommand) {
-        final String cmd = rawCommand == null ? "" : rawCommand.trim();
-        if (cmd.isEmpty()) { hideVoiceOrb(); return; }
-        final String p = cmd.toLowerCase(Locale.ROOT);
-        showVoiceOrb("⚡ " + cmd);
-        lastRequestWasVoice = true;
-        RiffAccessibilityService reader = RiffAccessibilityService.instance;
-
-        // 1. Compound shortcut: Open Instagram Reels directly!
-        if ((p.contains("instagram") || p.contains("insta")) && p.contains("reel")) {
-            if (reader != null) {
-                new Thread(() -> {
-                    boolean ok = reader.openInstagramReels();
-                    ui.post(() -> {
-                        hideVoiceOrb();
-                        speakAnswer(ok ? "Opening Instagram Reels." : "Could not open Instagram.");
-                    });
-                }).start();
-                return;
-            }
-        }
-
-        // 2. Compound multi-step: "open <app> and <analyze/check/summarize/find>" (e.g. Gmail important emails!)
-        String targetApp = null;
-        if (p.contains("gmail") || p.contains("email") || p.contains("mail")) targetApp = "gmail";
-        else if (p.contains("whatsapp")) targetApp = "whatsapp";
-        else if (p.contains("gallery") || p.contains("photos")) targetApp = "gallery";
-        else if (p.contains("youtube") || p.contains("yt")) targetApp = "youtube";
-        else if (p.contains("instagram") || p.contains("insta")) targetApp = "instagram";
-        boolean hasFollowUpTask = p.contains("important") || p.contains("check") || p.contains("batao")
-            || p.contains("bata") || p.contains("summar") || p.contains("analy") || p.contains("aaj")
-            || p.contains("today") || p.contains("delete") || p.contains("duplicate") || p.contains("read")
-            || p.contains("kya") || p.contains("kaun") || p.contains("konsi");
-
-        if (targetApp != null && hasFollowUpTask && reader != null) {
-            final String appToOpen = targetApp;
-            showVoiceOrb("Opening " + appToOpen + " & checking…");
-            new Thread(() -> {
-                reader.openAppByName(appToOpen);
-                try { Thread.sleep(2300); } catch (InterruptedException ignored) {}
-                ui.post(() -> {
-                    hideVoiceOrb();
-                    activeMode = "assistant";
-                    applyBubbleTheme(true);
-                    if (panel == null) openPanel();
-                    triggerAssistantCommand(cmd);
-                });
-            }).start();
-            return;
-        }
-
-        // 3. Try instant 0-credit local command first
-        if (tryExecuteLocalCommand(cmd)) {
-            ui.postDelayed(this::hideVoiceOrb, 1200);
-            speakAnswer("Done.");
-            return;
-        }
-
-        // 4. Otherwise open Assistant panel and run full AI autonomous command + speak answer aloud!
-        ui.post(() -> {
-            hideVoiceOrb();
-            activeMode = "assistant";
-            applyBubbleTheme(true);
-            if (panel == null) openPanel();
-            triggerAssistantCommand(cmd);
-        });
     }
 
     // ==================== FLOATING SETUP GUIDE ====================
@@ -1203,50 +864,22 @@ public class RiffBubbleService extends Service {
             return true;
         }
 
-        // 10b. Direct WhatsApp Draft Handoff from ANY app (including Instagram!)
-        if ((p.contains("whatsapp") || p.contains("wp ")) && (p.contains("send") || p.contains("bhej") || p.contains("message") || p.contains("msg") || p.contains("draft"))) {
-            String waMsg = cmd
-                .replaceAll("(?i)\\b(whatsapp|wp|pe|par|me|mai|mein|on|in|send|bhej|bhejo|message|msg|draft|kar|karo|kardo|please|plz|esko|isko|ko|to|this|ye|yeh)\\b", " ")
-                .replaceAll("\\s+", " ").trim();
-            Matcher numM = Pattern.compile("(?:\\+?\\d[\\d\\s\\-()]{7,16}\\d)").matcher(cmd);
-            final String waPhone = numM.find() ? numM.group() : "";
-            if (!waPhone.isEmpty()) waMsg = waMsg.replace(waPhone, "").trim();
-            if (!waMsg.isEmpty() && waMsg.length() >= 2 && !p.contains("likh") && !p.contains("write") && !p.contains("generate")) {
-                final String finalWaMsg = waMsg;
-                hideKeyboardAndUnfocus();
-                closePanel();
-                Toast.makeText(this, "Opening WhatsApp draft…", Toast.LENGTH_SHORT).show();
-                new Thread(() -> {
-                    try { Thread.sleep(150); } catch (InterruptedException ignored) {}
-                    boolean ok = reader.openWhatsAppDraft(waPhone, finalWaMsg);
-                    ui.post(() -> Toast.makeText(this, ok ? "WhatsApp draft ready ✓" : "WhatsApp not found", Toast.LENGTH_SHORT).show());
-                }).start();
-                return true;
-            }
-        }
-
-        // 11. Smart Multi-Scroll & Left/Right Swipes ("scroll 5 times", "swipe right 3 times", "swipe left")
+        // 11. Pure Scroll / Swipe
         boolean asksScroll = p.contains("scroll") || p.contains("swipe") || p.contains("next reel") || p.contains("previous reel") || p.contains("prev reel");
-        boolean asksAnalysis = p.contains("analy") || p.contains("summar") || p.contains("delete") || p.contains("clean") || p.contains("review") || p.contains("explain") || p.contains("tell") || p.contains("bata") || p.contains("konsi") || p.contains("which") || p.contains("best") || p.contains("caption") || p.contains("interest") || p.contains("match");
+        boolean asksAnalysis = p.contains("analy") || p.contains("summar") || p.contains("delete") || p.contains("clean") || p.contains("review") || p.contains("explain") || p.contains("tell") || p.contains("bata") || p.contains("konsi") || p.contains("which") || p.contains("best") || p.contains("caption");
         if (asksScroll && !asksAnalysis) {
             hideKeyboardAndUnfocus();
-            boolean swipeLeft = p.contains("swipe left") || p.contains("scroll left") || p.contains("left swipe");
-            boolean swipeRight = p.contains("swipe right") || p.contains("scroll right") || p.contains("right swipe");
+            boolean swipeLeft = p.contains("swipe left") || p.contains("scroll left");
+            boolean swipeRight = p.contains("swipe right") || p.contains("scroll right");
             boolean scrollUp = p.contains("scroll up") || p.contains("upar") || p.contains("previous") || p.contains("prev ") || p.contains("back up");
-            int count = 1;
-            Matcher cntM = Pattern.compile("\\b(\\d+)\\s*(?:times?|baar|bar|x)?\\b").matcher(p);
-            if (cntM.find()) {
-                try { count = Math.max(1, Math.min(10, Integer.parseInt(cntM.group(1)))); } catch (Exception ignored) {}
-            }
-            final int finalCount = count;
-            setStatus(finalCount > 1 ? ("Scrolling " + finalCount + "x…") : "Scrolling…");
+            setStatus("Scrolling…");
             new Thread(() -> {
                 setOverlayVisibleSync(false);
                 try { Thread.sleep(130); } catch (InterruptedException ignored) {}
-                boolean ok = swipeLeft ? reader.performMultiSwipe(true, finalCount)
-                    : swipeRight ? reader.performMultiSwipe(false, finalCount)
-                    : reader.performMultiScroll(!scrollUp, finalCount);
-                try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+                boolean ok = swipeLeft ? reader.performHorizontalSwipe(true)
+                    : swipeRight ? reader.performHorizontalSwipe(false)
+                    : reader.performVerticalSwipe(!scrollUp);
+                try { Thread.sleep(220); } catch (InterruptedException ignored) {}
                 setOverlayVisibleSync(true);
                 ui.post(() -> {
                     if (panel != null) setStatus(ok ? "Done ✓" : "Could not scroll this screen.");
@@ -1378,23 +1011,12 @@ public class RiffBubbleService extends Service {
         setStatus("\"" + (cmd.length() > 38 ? cmd.substring(0, 38) + "…" : cmd) + "\"");
         showLoading(true, doScroll ? "Scanning & scrolling screen…" : "Reading screen & planning…");
 
-        if (!selectedPackage.equals(sessionHistoryPkg)) {
-            sessionHistory.clear();
-            sessionHistoryPkg = selectedPackage;
-        }
         final String lowerCmd = cmd.toLowerCase(Locale.ROOT);
-        final String lowerPkg = selectedPackage.toLowerCase(Locale.ROOT);
         final boolean asksOwnProfile = (lowerCmd.contains("meri profile") || lowerCmd.contains("my profile") || lowerCmd.contains("apni profile") || lowerCmd.contains("profile analy") || lowerCmd.contains("profile review"));
-        final boolean asksYtSummary = (lowerCmd.contains("summary") || lowerCmd.contains("summar") || lowerCmd.contains("samjha")) && (lowerCmd.contains("yt") || lowerCmd.contains("youtube") || lowerCmd.contains("video") || lowerPkg.contains("youtube"));
+        final boolean asksYtSummary = (lowerCmd.contains("summary") || lowerCmd.contains("summar") || lowerCmd.contains("samjha")) && (lowerCmd.contains("yt") || lowerCmd.contains("youtube") || lowerCmd.contains("video") || selectedPackage.toLowerCase(Locale.ROOT).contains("youtube"));
         final boolean asksBestComment = lowerCmd.contains("comment") && (lowerCmd.contains("best") || lowerCmd.contains("good") || lowerCmd.contains("accha") || lowerCmd.contains("acha") || lowerCmd.contains("karo") || lowerCmd.contains("kar"));
-        final boolean asksWhatsAppHandoff = (lowerCmd.contains("whatsapp") || lowerCmd.contains("wp ")) && (lowerCmd.contains("send") || lowerCmd.contains("bhej") || lowerCmd.contains("draft") || lowerCmd.contains("message") || lowerCmd.contains("msg"));
-        final boolean asksDmSend = !asksWhatsAppHandoff && (lowerCmd.contains("dm") || lowerCmd.contains("message")) && (lowerCmd.contains("send") || lowerCmd.contains("kar") || lowerCmd.contains("bhej"));
-        final boolean asksGalleryIntel = (lowerCmd.contains("delete") || lowerCmd.contains("select") || lowerCmd.contains("duplicate") || lowerCmd.contains("similar") || lowerCmd.contains("best photo") || lowerCmd.contains("best image"))
-            && (lowerCmd.contains("gallery") || lowerCmd.contains("album") || lowerCmd.contains("photo") || lowerCmd.contains("image") || lowerPkg.contains("gallery") || lowerPkg.contains("photos"));
-        final boolean asksImageToPrompt = lowerCmd.contains("prompt") && (lowerCmd.contains("image") || lowerCmd.contains("photo") || lowerCmd.contains("pin") || lowerCmd.contains("post") || lowerCmd.contains("pic") || lowerCmd.contains("bana") || lowerCmd.contains("generate") || lowerCmd.contains("create"));
-        final boolean asksEmailWriter = lowerCmd.contains("email") || lowerCmd.contains("gmail") || lowerCmd.contains("follow-up") || lowerCmd.contains("follow up") || lowerCmd.contains("mail likh") || lowerCmd.contains("mail draft");
-        final boolean asksWebResearch = lowerCmd.startsWith("research ") || lowerCmd.contains("web research") || lowerCmd.contains("web search") || lowerCmd.contains("search web") || lowerCmd.contains("latest news") || lowerCmd.contains("find source") || lowerCmd.contains("verify ");
-        final boolean asksDatingSwipe = (lowerCmd.contains("swipe") || lowerCmd.contains("interest") || lowerCmd.contains("match")) && (lowerCmd.contains("dating") || lowerCmd.contains("profile") || lowerCmd.contains("left") || lowerCmd.contains("right") || (RiffAccessibilityService.instance != null && RiffAccessibilityService.instance.isDatingAppPackage(selectedPackage)));
+        final boolean asksDmSend = (lowerCmd.contains("dm") || lowerCmd.contains("message")) && (lowerCmd.contains("send") || lowerCmd.contains("kar") || lowerCmd.contains("bhej"));
+        final boolean asksGallerySelect = (lowerCmd.contains("delete") || lowerCmd.contains("select")) && (lowerCmd.contains("gallery") || lowerCmd.contains("photo") || lowerCmd.contains("image") || selectedPackage.toLowerCase(Locale.ROOT).contains("gallery") || selectedPackage.toLowerCase(Locale.ROOT).contains("photos"));
 
         new Thread(() -> {
             setOverlayVisibleSync(false);
@@ -1407,132 +1029,25 @@ public class RiffBubbleService extends Service {
                     reader.expandYouTubeDescriptionIfVisible();
                 }
             }
-            int pages = asksGalleryIntel ? 6 : (doScroll ? 4 : 1);
             RiffAccessibilityService.ScreenScanResult scan = reader != null
-                ? reader.deepScanScreen(doScroll || asksGalleryIntel, pages)
+                ? reader.deepScanScreen(doScroll, doScroll ? 4 : 1)
                 : new RiffAccessibilityService.ScreenScanResult("", new ArrayList<>(), "");
             setOverlayVisibleSync(true);
             ui.post(() -> {
                 if (seq == requestSeq && panel != null) {
-                    showLoading(true, asksWebResearch ? "Researching web…" : "Thinking…");
+                    showLoading(true, "Thinking…");
                 }
             });
-            String webContext = asksWebResearch ? fetchLiveWebResearch(cmd) : "";
-            StringBuilder historyCtx = new StringBuilder();
-            synchronized (sessionHistory) {
-                if (!sessionHistory.isEmpty()) {
-                    historyCtx.append("\n<recent_conversation>\n");
-                    for (String h : sessionHistory) historyCtx.append(h).append("\n");
-                    historyCtx.append("</recent_conversation>\n");
-                }
-            }
-            String combinedText = (scan.text == null ? "" : scan.text)
-                + (webContext.isEmpty() ? "" : "\n\n<live_web_research>\n" + webContext + "\n</live_web_research>")
-                + historyCtx.toString();
-
             String enrichedCmd = cmd;
-            if (asksImageToPrompt) {
-                enrichedCmd = cmd + " [AGENT_HINT: Analyze the visible image/pin/post in rich visual detail and output ONE ready-to-paste AI image generation prompt covering: Subject, Pose/Action, Environment, Composition/Framing, Camera & Lens, Lighting, Textures/Materials, Color Palette, Style, Mood, and Aspect Ratio. Return actions:[].]";
-            } else if (asksWhatsAppHandoff) {
-                enrichedCmd = cmd + " [AGENT_HINT: Draft the exact WhatsApp message requested AND include action {type:'whatsapp_draft', text:'<exact message>'} so Riff opens WhatsApp with the draft immediately from ANY app including Instagram.]";
-            } else if (asksEmailWriter) {
-                enrichedCmd = cmd + " [AGENT_HINT: Write a crisp, ready-to-send professional email with clear Subject line and Body. If user asked to open/create a Gmail draft, also include action {type:'email_draft', subject:'<subject>', text:'<body>'}.]";
-            } else if (asksWebResearch) {
-                enrichedCmd = cmd + " [AGENT_HINT: Synthesize the live web research results into a clear, factual answer and ALWAYS include the verified source URLs from <live_web_research> at the end.]";
-            } else if (asksBestComment) {
+            if (asksBestComment) {
                 enrichedCmd = cmd + " [AGENT_HINT: Write the single best natural engaging comment for this reel/video matching its language AND include action {type:'comment', text:'<your exact comment>'} so Riff posts it automatically.]";
             } else if (asksDmSend) {
                 enrichedCmd = cmd + " [AGENT_HINT: Write a natural short DM message for this person/screen AND include action {type:'send_dm', text:'<your exact dm>'} so Riff sends it automatically.]";
-            } else if (asksGalleryIntel) {
-                enrichedCmd = cmd + " [AGENT_HINT: Inspect all scanned gallery frames top-to-bottom and interactive [photo] @(x,y) coordinates. Clearly categorize: 1) Best photos to keep, 2) Exact duplicates, 3) Similar/blurry photos to delete. If user asked to select them, include actions: first {type:'long_press', x:..., y:...} then {type:'tap', x:..., y:...} on the recommended photo coordinates (do NOT click Delete!).]";
-            } else if (asksDatingSwipe) {
-                enrichedCmd = cmd + " [AGENT_HINT: Evaluate this dating profile against the user's interests/preferences. Give a short verdict + opening line if it's a match, AND include action {type:'scroll', direction:'right'} to Like or {type:'scroll', direction:'left'} to Pass.]";
+            } else if (asksGallerySelect) {
+                enrichedCmd = cmd + " [AGENT_HINT: Inspect all frames and interactive [photo] @(x,y) coordinates. Explain clearly which blurry/duplicate/clutter photos to delete AND include actions: first {type:'long_press', x:..., y:...} then {type:'tap', x:..., y:...} on the recommended photo coordinates to select them (do NOT click Delete!).]";
             }
-            recordUserTurn(cmd);
-            fetchFromApi("assistant", combinedText, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, enrichedCmd, seq);
+            fetchFromApi("assistant", scan.text, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, enrichedCmd, seq);
         }).start();
-    }
-
-    private void recordUserTurn(String userText) {
-        if (userText == null || userText.trim().isEmpty()) return;
-        String clean = userText.trim();
-        if (clean.length() > 160) clean = clean.substring(0, 160) + "…";
-        synchronized (sessionHistory) {
-            sessionHistory.add("User: " + clean);
-            while (sessionHistory.size() > 12) sessionHistory.remove(0);
-        }
-    }
-
-    private void recordAssistantTurn(String replyText) {
-        if (replyText == null || replyText.trim().isEmpty()) return;
-        String clean = replyText.trim();
-        if (clean.length() > 260) clean = clean.substring(0, 260) + "…";
-        synchronized (sessionHistory) {
-            sessionHistory.add("Riff: " + clean);
-            while (sessionHistory.size() > 12) sessionHistory.remove(0);
-        }
-    }
-
-    /** Live free zero-key Web Research via DuckDuckGo Instant Answer + Wikipedia Opensearch with verified URLs. */
-    private String fetchLiveWebResearch(String rawQuery) {
-        String q = rawQuery.replaceAll("(?i)^(?:please\\s+)?(?:research|web research|web search|search web|google|verify|find latest|latest news)\\s*(?:about|on|for)?\\s*", "").trim();
-        if (q.isEmpty()) q = rawQuery.trim();
-        StringBuilder out = new StringBuilder();
-        try {
-            URL ddg = new URL("https://api.duckduckgo.com/?q=" + URLEncoder.encode(q, "UTF-8") + "&format=json&no_html=1&skip_disambig=1");
-            HttpURLConnection c = (HttpURLConnection) ddg.openConnection();
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(8000);
-            c.setRequestProperty("User-Agent", "Riffli/1.0");
-            if (c.getResponseCode() >= 200 && c.getResponseCode() < 300) {
-                String res;
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
-                    res = br.lines().reduce("", (a, b) -> a + b);
-                }
-                JSONObject j = new JSONObject(res);
-                String abs = j.optString("AbstractText", "").trim();
-                String absUrl = j.optString("AbstractURL", "").trim();
-                if (!abs.isEmpty()) {
-                    out.append("Summary: ").append(abs).append("\n");
-                    if (!absUrl.isEmpty()) out.append("Source: ").append(absUrl).append("\n");
-                }
-                JSONArray rel = j.optJSONArray("RelatedTopics");
-                if (rel != null) {
-                    int added = 0;
-                    for (int i = 0; i < rel.length() && added < 3; i++) {
-                        JSONObject item = rel.optJSONObject(i);
-                        if (item != null && item.has("Text")) {
-                            out.append("- ").append(item.optString("Text", "")).append(" (").append(item.optString("FirstURL", "")).append(")\n");
-                            added++;
-                        }
-                    }
-                }
-            }
-            c.disconnect();
-        } catch (Exception ignored) {}
-        try {
-            URL wiki = new URL("https://en.wikipedia.org/w/api.php?action=opensearch&search=" + URLEncoder.encode(q, "UTF-8") + "&limit=3&format=json");
-            HttpURLConnection c = (HttpURLConnection) wiki.openConnection();
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(8000);
-            c.setRequestProperty("User-Agent", "Riffli/1.0");
-            if (c.getResponseCode() >= 200 && c.getResponseCode() < 300) {
-                String res;
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
-                    res = br.lines().reduce("", (a, b) -> a + b);
-                }
-                JSONArray arr = new JSONArray(res);
-                if (arr.length() >= 4) {
-                    JSONArray titles = arr.getJSONArray(1);
-                    JSONArray urls = arr.getJSONArray(3);
-                    for (int i = 0; i < titles.length(); i++) {
-                        out.append("Wiki: ").append(titles.optString(i)).append(" - ").append(urls.optString(i)).append("\n");
-                    }
-                }
-            }
-            c.disconnect();
-        } catch (Exception ignored) {}
-        return out.toString().trim();
     }
 
     private void setOverlayVisibleSync(boolean show) {
@@ -1808,18 +1323,6 @@ public class RiffBubbleService extends Service {
         inputRow.addView(customInput, ilp);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(40), dp(38));
         slp.leftMargin = dp(6);
-        TextView micBtn = new TextView(this);
-        micBtn.setText("🎤");
-        micBtn.setGravity(Gravity.CENTER);
-        micBtn.setTextSize(15);
-        GradientDrawable micBg = new GradientDrawable();
-        micBg.setShape(GradientDrawable.OVAL);
-        micBg.setColor(Color.parseColor("#F3EFE9"));
-        micBtn.setBackground(micBg);
-        micBtn.setOnClickListener(v -> triggerManualVoiceCommand());
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        mlp.leftMargin = dp(6);
-        inputRow.addView(micBtn, mlp);
         inputRow.addView(sendBtn, slp);
 
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
@@ -2051,9 +1554,7 @@ public class RiffBubbleService extends Service {
                 return;
             }
 
-            final String finalErr = lastCooldownSeconds > 0
-                ? ("Free AI ready in " + lastCooldownSeconds + "s — tap again!")
-                : (!errMsg.isEmpty() ? errMsg : "Couldn't reach AI right now—try again in a moment.");
+            final String finalErr = !errMsg.isEmpty() ? errMsg : "Couldn't reach AI right now—try again in a moment.";
             ui.post(() -> {
                 if (seq == requestSeq && panel != null) {
                     taskInProgress = false;
@@ -2105,57 +1606,49 @@ public class RiffBubbleService extends Service {
         String sysPrompt = isAssistant
             ? "You are Riff, an ultra-capable autonomous Android AI Agent. Analyze the user's screen, interactive elements @(x,y), and command. "
               + "Match the user's language (English, Hindi, Hinglish, Gujarati, or any world language). "
-              + "Return ONLY valid JSON: {\"suggestions\":[{\"label\":\"Short Title\",\"text\":\"Clear, helpful, adaptive answer\"}],\"actions\":[]}. "
+              + "Return ONLY valid JSON: {"suggestions":[{"label":"Short Title","text":"Clear, helpful, adaptive answer"}],"actions":[]}. "
               + "Supported action objects inside actions array (up to 6): "
               + "{type:'tap',x:int,y:int}, {type:'long_press',x:int,y:int}, {type:'double_tap',x:int,y:int}, "
               + "{type:'click_text',text:'button'}, {type:'type',text:'msg',submit:true/false}, {type:'comment',text:'comment text'}, "
-              + "{type:'send_dm',text:'dm text'}, {type:'whatsapp_draft',text:'msg',phone:'optional'}, {type:'email_draft',to:'optional',subject:'subj',text:'body'}, {type:'add_to_cart'}, {type:'like'}, {type:'scroll',direction:'down'|'up'|'left'|'right'}, "
+              + "{type:'send_dm',text:'dm text'}, {type:'add_to_cart'}, {type:'like'}, {type:'scroll',direction:'down'|'up'|'left'|'right'}, "
               + "{type:'auto_scroll',intervalSec:6}, {type:'open_app',text:'AppName'}, {type:'open_dialer',text:'phone number'}, "
               + "{type:'youtube_search',text:'query'}, {type:'play_youtube',text:'query'}, {type:'back'}, {type:'home'}, {type:'wait',intervalSec:1}. "
               + "For pure analysis/summary/Q&A return actions:[]. For commands that act on the phone (comment, dm, select gallery photos, add to cart, open app, search yt, call), include exact actions!"
             : "You are Riff, a natural chat reply assistant. Write 3 distinct, natural, ready-to-send replies to the latest incoming message matching the exact language & script of the chat (English, Hinglish, Hindi, Gujarati, etc.). "
-              + "Return ONLY valid JSON: {\"suggestions\":[{\"label\":\"Natural\",\"text\":\"...\"},{\"label\":\"Smart\",\"text\":\"...\"},{\"label\":\"Warm\",\"text\":\"...\"}],\"actions\":[]}.";
+              + "Return ONLY valid JSON: {"suggestions":[{"label":"Natural","text":"..."},{"label":"Smart","text":"..."},{"label":"Warm","text":"..."}],"actions":[]}.";
 
         StringBuilder brief = new StringBuilder();
-        brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('\n');
+        brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('
+');
         if (isAssistant) {
-            brief.append("User command: ").append(custom == null ? "" : custom).append('\n');
+            brief.append("User command: ").append(custom == null ? "" : custom).append('
+');
             if (interactiveElements != null && !interactiveElements.isEmpty()) {
                 String elem = interactiveElements.length() > 2600 ? interactiveElements.substring(0, 2600) : interactiveElements;
-                brief.append("Interactive UI elements:\n").append(elem).append('\n');
+                brief.append("Interactive UI elements:
+").append(elem).append('
+');
             }
         } else {
-            brief.append("Tone: ").append(selectedTone).append(" | Language: ").append(language).append('\n');
-            if (custom != null && !custom.isEmpty()) brief.append("Instruction: ").append(custom).append('\n');
+            brief.append("Tone: ").append(selectedTone).append(" | Language: ").append(language).append('
+');
+            if (custom != null && !custom.isEmpty()) brief.append("Instruction: ").append(custom).append('
+');
         }
         String screenTxt = text == null ? "" : text;
         if (screenTxt.length() > 3500) screenTxt = screenTxt.substring(0, 3500);
-        brief.append("Screen text:\n").append(screenTxt.isEmpty() ? "(use attached screenshot)" : screenTxt);
+        brief.append("Screen text:
+").append(screenTxt.isEmpty() ? "(use attached screenshot)" : screenTxt);
 
-        lastCooldownSeconds = 0;
         String firstImg = (images != null && !images.isEmpty()) ? images.get(0) : null;
         // Attempt 1: Pollinations openai with vision (if screenshot available)
         if (firstImg != null && firstImg.startsWith("data:image/")) {
             JSONObject r = callPollinationsOnce("openai", sysPrompt, brief.toString(), firstImg, true, isAssistant);
             if (r != null) return r;
-            if (lastCooldownSeconds > 10) return null;
-            if (lastCooldownSeconds > 0) {
-                try { Thread.sleep((lastCooldownSeconds + 1) * 1000L); } catch (InterruptedException ignored) {}
-                lastCooldownSeconds = 0;
-                JSONObject rRetry = callPollinationsOnce("openai", sysPrompt, brief.toString(), firstImg, true, isAssistant);
-                if (rRetry != null) return rRetry;
-            }
         }
         // Attempt 2: Pollinations openai text-only JSON
         JSONObject r2 = callPollinationsOnce("openai", sysPrompt, brief.toString(), null, true, isAssistant);
         if (r2 != null) return r2;
-        if (lastCooldownSeconds > 10) return null;
-        if (lastCooldownSeconds > 0) {
-            try { Thread.sleep((lastCooldownSeconds + 1) * 1000L); } catch (InterruptedException ignored) {}
-            lastCooldownSeconds = 0;
-            JSONObject r2Retry = callPollinationsOnce("openai", sysPrompt, brief.toString(), null, true, isAssistant);
-            if (r2Retry != null) return r2Retry;
-        }
         // Attempt 3: Pollinations mistral text-only
         return callPollinationsOnce("mistral", sysPrompt, brief.toString(), null, false, isAssistant);
     }
@@ -2188,20 +1681,6 @@ public class RiffBubbleService extends Service {
             c.setRequestProperty("Content-Type", "application/json");
             try (OutputStream out = c.getOutputStream()) { out.write(payload.toString().getBytes("UTF-8")); }
             int code = c.getResponseCode();
-            if (code == 402 || code == 429) {
-                try {
-                    InputStream es = c.getErrorStream();
-                    if (es != null) {
-                        String errBody;
-                        try (BufferedReader ebr = new BufferedReader(new InputStreamReader(es, "UTF-8"))) {
-                            errBody = ebr.lines().reduce("", (a, b) -> a + b);
-                        }
-                        Matcher rm = Pattern.compile("Retry after\\s+(\\d+)s", Pattern.CASE_INSENSITIVE).matcher(errBody);
-                        if (rm.find()) lastCooldownSeconds = Integer.parseInt(rm.group(1));
-                    }
-                } catch (Exception ignored) {}
-                return null;
-            }
             if (code < 200 || code >= 300) return null;
             String res;
             try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
@@ -2312,12 +1791,6 @@ public class RiffBubbleService extends Service {
                     break;
                 case "send_dm":
                     reader.sendDmOnScreen(text);
-                    break;
-                case "whatsapp_draft":
-                    reader.openWhatsAppDraft(act.optString("phone", ""), text);
-                    break;
-                case "email_draft":
-                    reader.openEmailDraft(act.optString("to", ""), act.optString("subject", ""), text);
                     break;
                 case "add_to_cart":
                     reader.addToCartOnScreen();
@@ -2496,11 +1969,6 @@ public class RiffBubbleService extends Service {
 
         final String label = o.optString("label", "Riff Answer");
         final String answerText = o.optString("text", "");
-        recordAssistantTurn(answerText);
-        if (lastRequestWasVoice) {
-            lastRequestWasVoice = false;
-            speakAnswer(answerText);
-        }
         status.setText(creditsLeft >= 0 ? label + " · " + creditsLeft + " credits left" : label);
 
         LinearLayout card = new LinearLayout(this);
@@ -2643,12 +2111,6 @@ public class RiffBubbleService extends Service {
     }
 
     @Override public void onDestroy() {
-        stopVoiceListening();
-        if (tts != null) {
-            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
-            tts = null;
-            ttsReady = false;
-        }
         running = false;
         activeInstance = null;
         ui.removeCallbacks(pendingHide);

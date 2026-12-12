@@ -8,8 +8,8 @@ import { Riff } from "@/components/Riff";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useEffect } from "react";
-import { useStore } from "@/lib/store";
-import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
+import { useHydrated, useStore } from "@/lib/store";
+import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
 import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
@@ -17,6 +17,7 @@ export function AppGate({ children }: { children: ReactNode }) {
   const account = useAccount();
   const refresh = useRefreshAccount();
   const local = useStore();
+  const hydrated = useHydrated();
   const ready = !!session && !!account.data?.consent && !!account.data?.onboarded;
 
   useEffect(() => {
@@ -45,14 +46,29 @@ export function AppGate({ children }: { children: ReactNode }) {
           refreshToken: session.refresh_token || "",
           supabaseUrl: supa.supabaseUrl,
           supabaseKey: supa.supabaseKey,
-          customApiKey: getSavedGeminiKey(),
+          profiles: local.profiles, syncOnly: true,
           userId: session.user.id,
           apps: account.data?.apps ?? [],
         });
       }
     }).catch(() => {});
-  }, [ready, session?.access_token, session?.refresh_token, local.style, local.language, account.data?.apps]);
+  }, [ready, session?.access_token, session?.refresh_token, local.style, local.language, local.profiles, account.data?.apps]);
 
+  useEffect(() => {
+    if (!session || !isAndroidApp()) return;
+    let timeout = 0;
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => { void refresh(); }, 180);
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => { document.removeEventListener("visibilitychange",resume); window.clearTimeout(timeout); };
+  }, [session?.user.id]);
+
+  if (loading && hydrated && !local.onboarded && !localStorage.getItem("riffli-known-account") && location.pathname === "/") {
+    return <Onboarding onComplete={() => {}} />;
+  }
   if (loading) return <Loading />;
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;

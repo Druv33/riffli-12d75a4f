@@ -55,6 +55,8 @@ export function useAccount() {
   const query = useQuery({
     queryKey: ["riffli-account", userId],
     enabled: !!userId,
+    staleTime: 15000,
+    retry: 1,
     queryFn: async (): Promise<AccountData> => {
       const [profile, consent, wallet, saved, contacts, apps, transactions] = await Promise.all([
         supabase.from("profiles").select("onboarded, display_name, avatar_url, preferences").eq("id", userId!).maybeSingle(),

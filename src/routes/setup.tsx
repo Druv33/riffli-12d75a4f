@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
-import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/account";
 import { AppGate } from "@/components/AppGate";
@@ -134,7 +134,7 @@ function Setup() {
       refreshToken: account.session.refresh_token || "",
       supabaseUrl: supa.supabaseUrl,
       supabaseKey: supa.supabaseKey,
-      customApiKey: getSavedGeminiKey(),
+      profiles: s.profiles,
       userId: account.session.user.id,
       apps: account.data?.apps ?? [],
     });
@@ -202,7 +202,7 @@ function Setup() {
       {disclosure && (
         <Sheet onClose={() => setDisclosure(false)}>
           <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can assist you</h2>
-          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads visible chats to suggest replies, inserts your chosen reply, or scans/scrolls the screen when you ask Assistant for help. Riff never sends messages on its own and never reads passwords.</p>
+          <p className="mt-3 font-semibold text-muted-foreground">Accessibility detects enabled apps. Tapping Riff or requesting help can send visible text and up to four screenshots for cloud AI. Commands can scroll, open apps or media, like posts and insert drafts. Riff never sends messages on its own and never reads passwords.</p>
           <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Screen content is sent to AI only when you tap Riff.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>

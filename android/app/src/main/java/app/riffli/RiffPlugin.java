@@ -20,12 +20,13 @@ import java.util.Set;
 @CapacitorPlugin(name = "Riff")
 public class RiffPlugin extends Plugin {
     public static String sharedText = null;
-    private static RiffPlugin activePlugin = null;
+    private static volatile RiffPlugin activePlugin = null;
 
     @Override
     public void load() {
         super.load();
         activePlugin = this;
+        getContext().getSharedPreferences("riff",0).edit().remove("customApiKey").apply();
     }
 
     @Override
@@ -118,22 +119,24 @@ public class RiffPlugin extends Plugin {
     }
 
     @PluginMethod public void start(PluginCall call) {
-        RiffBubbleService.apiBase = call.getString("apiBase", "");
-        RiffBubbleService.tone = call.getString("tone", "Auto");
-        RiffBubbleService.language = call.getString("language", "Auto");
+        String base = call.getString("apiBase", "");
         String token = call.getString("accessToken", "");
         String rToken = call.getString("refreshToken", "");
         String sUrl = call.getString("supabaseUrl", "");
         String sKey = call.getString("supabaseKey", "");
-        String cApiKey = call.getString("customApiKey", "");
         String userId = call.getString("userId", "");
-        RiffBubbleService.accessToken = token;
-        if (!rToken.isEmpty()) RiffBubbleService.refreshToken = rToken;
-        if (!sUrl.isEmpty()) RiffBubbleService.supabaseUrl = sUrl;
-        if (!sKey.isEmpty()) RiffBubbleService.supabaseKey = sKey;
-        RiffBubbleService.customApiKey = cApiKey;
-        RiffBubbleService.userId = userId;
-        RiffAccessibilityService.dismissedPackage = "";
+        if (!base.startsWith("https://") || userId.isEmpty() || token.isEmpty()) { call.reject("Sign in first"); return; }
+        SharedPreferences pref = getContext().getSharedPreferences("riff",0);
+        if (Boolean.TRUE.equals(call.getBoolean("syncOnly",false)) && !pref.getBoolean("bubbleEnabled",false)) { call.resolve(); return; }
+        if (!userId.equals(pref.getString("userId",""))) {
+            RiffBubbleService.hideNow(getContext());
+            RiffAccessibilityService.dismissedPackage = "";
+        }
+        if (!pref.getBoolean("bubbleEnabled",false)) RiffAccessibilityService.dismissedPackage = "";
+        String defaultTone = call.getString("tone","Auto");
+        String defaultLanguage = call.getString("language","Auto");
+        JSONObject overrides = new JSONObject();
+        JSONObject profiles = call.getObject("profiles", new JSObject());
         RiffAccessibilityService.enabledApps.clear();
         RiffAccessibilityService.enabledPackages.clear();
         RiffAccessibilityService.disabledPackages.clear();
@@ -146,6 +149,8 @@ public class RiffPlugin extends Plugin {
                 if (app.optBoolean("enabled", true)) {
                     String name = app.optString("app_name");
                     String pkg = app.optString("package_name");
+                    if (profiles.has(name) && !pkg.isEmpty()) overrides.put(pkg,profiles.getJSONObject(name));
+                    if (!"reply".equals(app.optString("mode","reply")) && !pkg.isEmpty()) overrides.put("assistant:"+pkg,true);
                     if (!name.isEmpty()) RiffAccessibilityService.enabledApps.add(name);
                     if (!pkg.isEmpty() && !"null".equals(pkg)) {
                         RiffAccessibilityService.enabledPackages.add(pkg);
@@ -160,17 +165,19 @@ public class RiffPlugin extends Plugin {
                 }
             }
         } catch (Exception ignored) {}
-        SharedPreferences.Editor ed = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
-            .putString("accessToken", token)
-            .putString("customApiKey", cApiKey)
-            .putString("userId", userId)
-            .putBoolean("bubbleEnabled", true)
-            .putStringSet("enabledPackages", enabledSet)
-            .putStringSet("disabledPackages", disabledSet);
-        if (!rToken.isEmpty()) ed.putString("refreshToken", rToken);
-        if (!sUrl.isEmpty()) ed.putString("supabaseUrl", sUrl);
-        if (!sKey.isEmpty()) ed.putString("supabaseKey", sKey);
-        ed.apply();
+        synchronized (RiffApi.SESSION) {
+            SharedPreferences.Editor ed = pref.edit().putString("apiBase",base)
+                .putString("tone",defaultTone).putString("language",defaultLanguage)
+                .putString("profiles",overrides.toString()).remove("customApiKey")
+                .putString("userId",userId).putBoolean("bubbleEnabled",true)
+                .putStringSet("enabledPackages",enabledSet).putStringSet("disabledPackages",disabledSet);
+            if (!userId.equals(pref.getString("userId","")) || RiffApi.expiry(token) >= RiffApi.expiry(pref.getString("accessToken",""))) {
+                ed.putString("accessToken",token).putString("refreshToken",rToken)
+                    .putString("supabaseKey",sKey).putString("supabaseUrl",sUrl);
+            }
+            ed.apply();
+        }
+        if (RiffBubbleService.running) { call.resolve(); return; }
         if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         }
@@ -184,6 +191,40 @@ public class RiffPlugin extends Plugin {
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putBoolean("bubbleEnabled", false).apply();
         getContext().stopService(new Intent(getContext(), RiffBubbleService.class));
         call.resolve();
+    }
+
+    @PluginMethod public void clearSession(PluginCall call) {
+        synchronized (RiffApi.SESSION) {
+            getContext().getSharedPreferences("riff",0).edit().putBoolean("bubbleEnabled",false)
+                .remove("accessToken").remove("refreshToken").remove("userId").remove("profiles")
+                .remove("customApiKey").remove("supabaseUrl").remove("supabaseKey").apply();
+        }
+        getContext().stopService(new Intent(getContext(), RiffBubbleService.class));
+        call.resolve();
+    }
+
+    @PluginMethod public void modelStatus(PluginCall call) { call.resolve(ModelPack.status(getContext())); }
+
+    @PluginMethod public void changeModel(PluginCall call) {
+        final Context c = getContext().getApplicationContext();
+        new Thread(() -> {
+            try { ModelPack.change(c,call.getString("action","")); call.resolve(ModelPack.status(c)); }
+            catch (Exception | LinkageError e) { call.reject("Could not update the model. Check Wi-Fi and free space."); }
+        }, "RiffModelDownload").start();
+    }
+
+    @PluginMethod public void generateText(PluginCall call) {
+        final Context c = getContext().getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (!ModelPack.ready(c) || !ModelPack.memoryAvailable(c)) { call.reject("Device model unavailable. Check free memory."); return; }
+                JSONObject data = DeviceText.generate(ModelPack.file(c), c.getCacheDir(), call.getData(), () -> activePlugin == this);
+                JSObject result = new JSObject();
+                result.put("suggestions",data.getJSONArray("suggestions"));
+                result.put("instant",data.optBoolean("instant",false));
+                call.resolve(result);
+            } catch (Exception | LinkageError e) { call.reject("Could not finish on device. Try a shorter prompt."); }
+        },"RiffText").start();
     }
 
     @PluginMethod public void takeSharedText(PluginCall call) {

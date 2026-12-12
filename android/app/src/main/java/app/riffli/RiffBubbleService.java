@@ -548,12 +548,6 @@ public class RiffBubbleService extends Service {
     // ==================== FLOATING SETUP GUIDE ====================
 
     private void showSetupGuide(String title, String body) {
-        stopVoiceListening();
-        if (tts != null) {
-            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
-            tts = null;
-            ttsReady = false;
-        }
         removeSetupGuide();
         if (!Settings.canDrawOverlays(this)) return;
         if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -2649,6 +2643,12 @@ public class RiffBubbleService extends Service {
     }
 
     @Override public void onDestroy() {
+        stopVoiceListening();
+        if (tts != null) {
+            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+            ttsReady = false;
+        }
         running = false;
         activeInstance = null;
         ui.removeCallbacks(pendingHide);

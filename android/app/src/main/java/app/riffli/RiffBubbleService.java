@@ -686,7 +686,7 @@ public class RiffBubbleService extends Service {
         if (reader == null) return false;
 
         // 1. Stop auto-scroll
-        if (p.equals("stop") || p.contains("stop scroll") || p.contains("stop auto") || p.contains("ruk ja")) {
+        if (p.equals("stop") || p.contains("stop scroll") || p.contains("stop auto") || p.contains("ruk ja") || p.contains("band kar")) {
             stopAutoScroll(true);
             closePanel();
             return true;
@@ -706,53 +706,60 @@ public class RiffBubbleService extends Service {
             return true;
         }
 
-        // 3. Like Reel / Video / Post
-        if (p.equals("like") || p.startsWith("like ") || p.contains("like reel") || p.contains("like video")
-            || p.contains("like post") || p.contains("like this") || p.contains("like karo") || p.contains("heart this")) {
+        // 3. Open Phone Dialer / Call Number ("es number ko open kar call app mai", "call 9876543210", "dial this number")
+        if (p.contains("call app") || p.contains("dialer") || p.contains("dial ") || p.startsWith("call ")
+            || ((p.contains("number") || p.contains("no.")) && (p.contains("call") || p.contains("dial") || p.contains("open")))) {
+            Matcher numM = Pattern.compile("(?:\\+?\\d[\\d\\s\\-()]{7,16}\\d)").matcher(cmd);
+            final String extractedNum = numM.find() ? numM.group() : "";
             hideKeyboardAndUnfocus();
             closePanel();
             new Thread(() -> {
-                try { Thread.sleep(160); } catch (InterruptedException ignored) {}
-                boolean ok = reader.likeCurrentMedia();
-                ui.post(() -> Toast.makeText(this, ok ? "Liked ✓" : "Couldn't find Like button", Toast.LENGTH_SHORT).show());
+                try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+                boolean ok = reader.openDialer(extractedNum);
+                ui.post(() -> Toast.makeText(this, ok ? "Opened Dialer ✓" : "Couldn't open Dialer", Toast.LENGTH_SHORT).show());
             }).start();
             return true;
         }
 
-        // 4. Type / Write / Send text directly into active chat/input box
-        Matcher typeMatcher = Pattern.compile("^(?:please\\s+)?(type|write|send)\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(cmd);
-        if (typeMatcher.matches()) {
-            String verb = typeMatcher.group(1).toLowerCase(Locale.ROOT);
-            String payload = typeMatcher.group(2).trim();
-            // Strip trailing context phrases like "on this whatsapp chat", "in chat", "here", "on whatsapp"
-            payload = payload.replaceAll("(?i)\\s+(?:on|in)\\s+(?:this\\s+)?(?:whatsapp|instagram|insta|telegram|chat|message|box|screen|dm).*$", "").trim();
-            payload = payload.replaceAll("(?i)\\s+here$", "").trim();
-            if ((payload.startsWith("\"") && payload.endsWith("\"")) || (payload.startsWith("'") && payload.endsWith("'"))) {
-                payload = payload.substring(1, payload.length() - 1).trim();
-            }
-            // Don't hijack "write an email about..." or "write a caption..." — let AI handle creative writing!
-            boolean isCreativeWrite = verb.equals("write") && (payload.toLowerCase(Locale.ROOT).startsWith("a ") || payload.toLowerCase(Locale.ROOT).startsWith("an ") || payload.toLowerCase(Locale.ROOT).contains("email") || payload.toLowerCase(Locale.ROOT).contains("caption") || payload.toLowerCase(Locale.ROOT).contains("bio") || payload.toLowerCase(Locale.ROOT).contains("essay"));
-            if (!isCreativeWrite && !payload.isEmpty()) {
-                final String finalMsg = payload;
-                final boolean doSend = verb.equals("send");
+        // 4. Add to Cart / Bag ("e item ko add to card add kar", "add to cart", "bag me add karo")
+        if (p.contains("add to cart") || p.contains("add to card") || p.contains("add to bag")
+            || p.contains("cart me add") || p.contains("cart mai add") || p.contains("bag me add") || p.contains("bag mai add")) {
+            hideKeyboardAndUnfocus();
+            closePanel();
+            Toast.makeText(this, "Adding to cart…", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                boolean ok = reader.addToCartOnScreen();
+                ui.post(() -> Toast.makeText(this, ok ? "Added to cart ✓" : "Add to Cart button not found", Toast.LENGTH_SHORT).show());
+            }).start();
+            return true;
+        }
+
+        // 5. YouTube Search ("yt pe Arijit Singh search kar", "search X on youtube")
+        if ((p.contains("yt") || p.contains("youtube")) && (p.contains("search") || p.contains("dhund") || p.contains("dhoond"))) {
+            String query = cmd
+                .replaceAll("(?i)\\b(yt|youtube|pe|par|me|mai|mein|on|in|search|kar|karo|kardo|please|plz|dhund|dhoond|video|videos|song|songs)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+            if (!query.isEmpty()) {
+                final String finalQ = query;
                 hideKeyboardAndUnfocus();
                 closePanel();
+                Toast.makeText(this, "Searching YouTube: " + finalQ, Toast.LENGTH_SHORT).show();
                 new Thread(() -> {
-                    try { Thread.sleep(180); } catch (InterruptedException ignored) {}
-                    boolean ok = reader.typeText(finalMsg, doSend);
-                    ui.post(() -> Toast.makeText(this, ok ? (doSend ? "Sent: " + finalMsg : "Typed: " + finalMsg) : "Open a chat box first", Toast.LENGTH_SHORT).show());
+                    try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+                    reader.searchYouTube(finalQ, false);
                 }).start();
                 return true;
             }
         }
 
-        // 5. Play Song / Video on YouTube
-        if (p.startsWith("play ") || p.equals("play song") || p.contains("play song") || p.contains("gaana chalao") || p.contains("song chalao")) {
+        // 6. Play Song / Video on YouTube
+        if (p.startsWith("play ") || p.equals("play song") || p.contains("play song")
+            || p.contains("gaana chalao") || p.contains("song chalao") || ((p.contains("yt") || p.contains("youtube")) && p.contains("chalao"))) {
             String query = cmd.replaceAll("(?i)^(?:please\\s+)?play\\s*", "")
-                .replaceAll("(?i)\\s+(?:on|in)\\s+(?:youtube|yt).*$", "")
-                .replaceAll("(?i)(?:gaana|song)\\s*chalao", "")
-                .trim();
-            if (query.isEmpty() || query.equalsIgnoreCase("song") || query.equalsIgnoreCase("a song") || query.equalsIgnoreCase("music") || query.equalsIgnoreCase("video")) {
+                .replaceAll("(?i)\\b(on|in|pe|par|youtube|yt|gaana|song|chalao|chala|do|karo|kar)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+            if (query.isEmpty() || query.equalsIgnoreCase("a") || query.equalsIgnoreCase("music") || query.equalsIgnoreCase("video")) {
                 query = "trending hit songs";
             }
             final String finalQuery = query;
@@ -766,30 +773,98 @@ public class RiffBubbleService extends Service {
             return true;
         }
 
-        // 6. Open App ("open youtube", "open whatsapp", "open instagram", etc.)
-        Matcher openMatcher = Pattern.compile("^(?:please\\s+)?open\\s+([a-zA-Z0-9 .]+)$", Pattern.CASE_INSENSITIVE).matcher(cmd);
-        if (openMatcher.matches()) {
-            String target = openMatcher.group(1).trim().toLowerCase(Locale.ROOT);
-            if (target.contains("comment")) {
+        // 7. Explicit Comment on Reel/Video (when user provides exact text, NOT "best comment karo" which uses AI!)
+        boolean wantsAiBestComment = p.contains("best comment") || p.contains("good comment") || p.contains("accha comment") || p.contains("acha comment") || p.contains("suggest comment") || p.contains("caption");
+        if (p.contains("comment") && !wantsAiBestComment && !p.equals("comments") && !p.contains("open comment")) {
+            String commentText = cmd
+                .replaceAll("(?i)\\b(es|is|iss|this|ye|yeh|reel|video|post|short|shorts|pe|par|per|me|mai|mein|on|in|yai|ye|yeh|comment|kar|karo|kardo|likh|likho|post|do|please|plz)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+            if ((commentText.startsWith("\"") && commentText.endsWith("\"")) || (commentText.startsWith("'") && commentText.endsWith("'"))) {
+                commentText = commentText.substring(1, commentText.length() - 1).trim();
+            }
+            if (!commentText.isEmpty() && commentText.length() >= 2) {
+                final String finalComment = commentText;
                 hideKeyboardAndUnfocus();
                 closePanel();
+                Toast.makeText(this, "Posting comment: " + finalComment, Toast.LENGTH_SHORT).show();
                 new Thread(() -> {
-                    try { Thread.sleep(150); } catch (InterruptedException ignored) {}
-                    boolean ok = reader.clickNodeByQuery("comment");
-                    ui.post(() -> Toast.makeText(this, ok ? "Opened comments ✓" : "Comments button not found", Toast.LENGTH_SHORT).show());
+                    try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                    boolean ok = reader.commentOnCurrentMedia(finalComment);
+                    ui.post(() -> Toast.makeText(this, ok ? "Commented ✓" : "Couldn't find comment box", Toast.LENGTH_SHORT).show());
                 }).start();
                 return true;
             }
+        }
+
+        // 8. Like Reel / Video / Post
+        if (p.equals("like") || p.startsWith("like ") || p.contains("like reel") || p.contains("like video")
+            || p.contains("like post") || p.contains("like this") || p.contains("like karo") || p.contains("like kar") || p.contains("heart this")) {
             hideKeyboardAndUnfocus();
             closePanel();
             new Thread(() -> {
-                boolean ok = reader.openAppByName(target);
-                ui.post(() -> Toast.makeText(this, ok ? "Opening " + target + "…" : "App not found: " + target, Toast.LENGTH_SHORT).show());
+                try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                boolean ok = reader.likeCurrentMedia();
+                ui.post(() -> Toast.makeText(this, ok ? "Liked ✓" : "Couldn't find Like button", Toast.LENGTH_SHORT).show());
             }).start();
             return true;
         }
 
-        // 7. Pure Scroll / Swipe
+        // 9. Explicit DM / Type / Send text directly into active chat or DM
+        Matcher typeMatcher = Pattern.compile("^(?:please\\s+)?(type|write|send|dm)\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(cmd);
+        if (typeMatcher.matches()) {
+            String verb = typeMatcher.group(1).toLowerCase(Locale.ROOT);
+            String payload = typeMatcher.group(2).trim();
+            payload = payload.replaceAll("(?i)\\s+(?:on|in|pe|par)\\s+(?:this\\s+)?(?:whatsapp|instagram|insta|telegram|chat|message|box|screen|dm).*$", "").trim();
+            payload = payload.replaceAll("(?i)\\s+(?:here|kar|karo|kardo|send)$", "").trim();
+            if ((payload.startsWith("\"") && payload.endsWith("\"")) || (payload.startsWith("'") && payload.endsWith("'"))) {
+                payload = payload.substring(1, payload.length() - 1).trim();
+            }
+            boolean isCreativeWrite = verb.equals("write") && (payload.toLowerCase(Locale.ROOT).startsWith("a ") || payload.toLowerCase(Locale.ROOT).startsWith("an ") || payload.toLowerCase(Locale.ROOT).contains("email") || payload.toLowerCase(Locale.ROOT).contains("caption") || payload.toLowerCase(Locale.ROOT).contains("bio") || payload.toLowerCase(Locale.ROOT).contains("essay") || payload.toLowerCase(Locale.ROOT).contains("comment"));
+            if (!isCreativeWrite && !payload.isEmpty() && !payload.equalsIgnoreCase("kar") && !payload.equalsIgnoreCase("karo")) {
+                final String finalMsg = payload;
+                final boolean doSend = verb.equals("send") || verb.equals("dm");
+                hideKeyboardAndUnfocus();
+                closePanel();
+                new Thread(() -> {
+                    try { Thread.sleep(180); } catch (InterruptedException ignored) {}
+                    boolean ok = verb.equals("dm") ? reader.sendDmOnScreen(finalMsg) : reader.typeText(finalMsg, doSend);
+                    ui.post(() -> Toast.makeText(this, ok ? (doSend ? "Sent: " + finalMsg : "Typed: " + finalMsg) : "Open a chat box first", Toast.LENGTH_SHORT).show());
+                }).start();
+                return true;
+            }
+        }
+
+        // 10. Open App (English + Hinglish: "open whatsapp", "spotify ko mare phone mai open kar", "camera khol")
+        boolean asksOpenApp = p.startsWith("open ") || p.endsWith(" open kar") || p.endsWith(" open karo")
+            || p.endsWith(" khol") || p.endsWith(" kholo") || p.endsWith(" chalu kar")
+            || (p.contains("open") && (p.contains("app") || p.contains("phone")));
+        boolean notGenericOpen = !p.contains("comment") && !p.contains("profile") && !p.contains("number") && !p.contains("summary") && !p.contains("analy");
+        if (asksOpenApp && notGenericOpen) {
+            final String target = cmd
+                .replaceAll("(?i)\\b(mere|mare|mera|my|phone|mobile|device|mai|mein|me|se|pe|ko|app|application|open|khol|kholo|kar|karo|kardo|chalu|launch|start|please|plz|es|esa|ye|yeh|the|in|on)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+            if (!target.isEmpty()) {
+                hideKeyboardAndUnfocus();
+                closePanel();
+                new Thread(() -> {
+                    boolean ok = reader.openAppByName(target);
+                    ui.post(() -> Toast.makeText(this, ok ? "Opening " + target + "…" : "App not found: " + target, Toast.LENGTH_SHORT).show());
+                }).start();
+                return true;
+            }
+        }
+        if (p.contains("open comment") || p.equals("comments")) {
+            hideKeyboardAndUnfocus();
+            closePanel();
+            new Thread(() -> {
+                try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+                boolean ok = reader.clickNodeByQuery("comment");
+                ui.post(() -> Toast.makeText(this, ok ? "Opened comments ✓" : "Comments button not found", Toast.LENGTH_SHORT).show());
+            }).start();
+            return true;
+        }
+
+        // 11. Pure Scroll / Swipe
         boolean asksScroll = p.contains("scroll") || p.contains("swipe") || p.contains("next reel") || p.contains("previous reel") || p.contains("prev reel");
         boolean asksAnalysis = p.contains("analy") || p.contains("summar") || p.contains("delete") || p.contains("clean") || p.contains("review") || p.contains("explain") || p.contains("tell") || p.contains("bata") || p.contains("konsi") || p.contains("which") || p.contains("best") || p.contains("caption");
         if (asksScroll && !asksAnalysis) {
@@ -813,8 +888,8 @@ public class RiffBubbleService extends Service {
             return true;
         }
 
-        // 8. Quick Navigation & UI Buttons (back, home, follow, subscribe, share)
-        if (p.equals("back") || p.equals("go back")) {
+        // 12. Quick Navigation & UI Buttons (back, home, follow, subscribe, share)
+        if (p.equals("back") || p.equals("go back") || p.equals("piche ja")) {
             closePanel();
             reader.performBack();
             return true;
@@ -824,7 +899,7 @@ public class RiffBubbleService extends Service {
             reader.performHome();
             return true;
         }
-        if (p.equals("follow") || p.equals("subscribe") || p.equals("share") || p.equals("comments")) {
+        if (p.equals("follow") || p.equals("subscribe") || p.equals("share")) {
             final String q = p;
             closePanel();
             new Thread(() -> {
@@ -936,10 +1011,24 @@ public class RiffBubbleService extends Service {
         setStatus("\"" + (cmd.length() > 38 ? cmd.substring(0, 38) + "…" : cmd) + "\"");
         showLoading(true, doScroll ? "Scanning & scrolling screen…" : "Reading screen & planning…");
 
+        final String lowerCmd = cmd.toLowerCase(Locale.ROOT);
+        final boolean asksOwnProfile = (lowerCmd.contains("meri profile") || lowerCmd.contains("my profile") || lowerCmd.contains("apni profile") || lowerCmd.contains("profile analy") || lowerCmd.contains("profile review"));
+        final boolean asksYtSummary = (lowerCmd.contains("summary") || lowerCmd.contains("summar") || lowerCmd.contains("samjha")) && (lowerCmd.contains("yt") || lowerCmd.contains("youtube") || lowerCmd.contains("video") || selectedPackage.toLowerCase(Locale.ROOT).contains("youtube"));
+        final boolean asksBestComment = lowerCmd.contains("comment") && (lowerCmd.contains("best") || lowerCmd.contains("good") || lowerCmd.contains("accha") || lowerCmd.contains("acha") || lowerCmd.contains("karo") || lowerCmd.contains("kar"));
+        final boolean asksDmSend = (lowerCmd.contains("dm") || lowerCmd.contains("message")) && (lowerCmd.contains("send") || lowerCmd.contains("kar") || lowerCmd.contains("bhej"));
+        final boolean asksGallerySelect = (lowerCmd.contains("delete") || lowerCmd.contains("select")) && (lowerCmd.contains("gallery") || lowerCmd.contains("photo") || lowerCmd.contains("image") || selectedPackage.toLowerCase(Locale.ROOT).contains("gallery") || selectedPackage.toLowerCase(Locale.ROOT).contains("photos"));
+
         new Thread(() -> {
             setOverlayVisibleSync(false);
             try { Thread.sleep(140); } catch (InterruptedException ignored) {}
             RiffAccessibilityService reader = RiffAccessibilityService.instance;
+            if (reader != null) {
+                if (asksOwnProfile) {
+                    reader.navigateToOwnProfileIfNeeded();
+                } else if (asksYtSummary) {
+                    reader.expandYouTubeDescriptionIfVisible();
+                }
+            }
             RiffAccessibilityService.ScreenScanResult scan = reader != null
                 ? reader.deepScanScreen(doScroll, doScroll ? 4 : 1)
                 : new RiffAccessibilityService.ScreenScanResult("", new ArrayList<>(), "");
@@ -949,7 +1038,15 @@ public class RiffBubbleService extends Service {
                     showLoading(true, "Thinking…");
                 }
             });
-            fetchFromApi("assistant", scan.text, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, cmd, seq);
+            String enrichedCmd = cmd;
+            if (asksBestComment) {
+                enrichedCmd = cmd + " [AGENT_HINT: Write the single best natural engaging comment for this reel/video matching its language AND include action {type:'comment', text:'<your exact comment>'} so Riff posts it automatically.]";
+            } else if (asksDmSend) {
+                enrichedCmd = cmd + " [AGENT_HINT: Write a natural short DM message for this person/screen AND include action {type:'send_dm', text:'<your exact dm>'} so Riff sends it automatically.]";
+            } else if (asksGallerySelect) {
+                enrichedCmd = cmd + " [AGENT_HINT: Inspect all frames and interactive [photo] @(x,y) coordinates. Explain clearly which blurry/duplicate/clutter photos to delete AND include actions: first {type:'long_press', x:..., y:...} then {type:'tap', x:..., y:...} on the recommended photo coordinates to select them (do NOT click Delete!).]";
+            }
+            fetchFromApi("assistant", scan.text, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, enrichedCmd, seq);
         }).start();
     }
 
@@ -1393,8 +1490,8 @@ public class RiffBubbleService extends Service {
                 body.put("images", imgArr);
             }
             c = (HttpURLConnection) new URL(base + "/api/reply").openConnection();
-            c.setConnectTimeout(12000);
-            c.setReadTimeout(60000);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(35000);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
@@ -1402,54 +1499,81 @@ public class RiffBubbleService extends Service {
             try (OutputStream output = c.getOutputStream()) { output.write(body.toString().getBytes("UTF-8")); }
             int code = c.getResponseCode();
             InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
-            if (in == null) throw new IOException("Empty reply response");
-            String res;
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
-                res = reader.lines().reduce("", (a, b) -> a + b);
+            String res = "";
+            if (in != null) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+                    res = reader.lines().reduce("", (a, b) -> a + b);
+                }
             }
-            JSONObject j = new JSONObject(res);
+            JSONObject j = res.trim().startsWith("{") ? new JSONObject(res) : new JSONObject();
+            String errCode = j.optString("errorCode", "");
             String errMsg = j.isNull("error") ? "" : j.optString("error", "").trim();
             JSONArray s = j.optJSONArray("suggestions");
             JSONArray actions = j.optJSONArray("actions");
             boolean hasActions = actions != null && actions.length() > 0;
             boolean hasSuggestions = s != null && s.length() > 0;
 
-            if ((code == 401 || "AUTH".equals(j.optString("errorCode"))) && !retriedAuth && refreshAccessTokenSync()) {
+            if ((code == 401 || "AUTH".equals(errCode)) && !retriedAuth && refreshAccessTokenSync()) {
                 fetchFromApiInternal(mode, text, images, interactiveElements, selectedTone, selectedPackage, selectedGoal, custom, seq, true);
                 return;
             }
-
-            if (!errMsg.isEmpty() || (!hasSuggestions && !hasActions)) {
-                final String finalErr = !errMsg.isEmpty() ? errMsg : "Couldn't generate a response—no credit used. Try again.";
-                final boolean noCredits = "NO_CREDITS".equals(j.optString("errorCode"));
+            if ("NO_CREDITS".equals(errCode)) {
+                final String finalErr = !errMsg.isEmpty() ? errMsg : "You're out of credits. Upgrade in Riffli.";
                 ui.post(() -> {
                     if (seq == requestSeq && panel != null) {
                         taskInProgress = false;
                         showLoading(false, null);
                         setStatus(finalErr);
-                        if (noCredits) notifyCreditEmpty();
+                        notifyCreditEmpty();
+                    }
+                });
+                return;
+            }
+            if ("AUTH".equals(errCode) || code == 401) {
+                final String finalErr = !errMsg.isEmpty() ? errMsg : "Open Riffli and sign in with Google.";
+                ui.post(() -> {
+                    if (seq == requestSeq && panel != null) {
+                        taskInProgress = false;
+                        showLoading(false, null);
+                        setStatus(finalErr);
                     }
                 });
                 return;
             }
 
-            int creditsLeft = j.optInt("creditsRemaining", -1);
-            if ("assistant".equals(mode) && hasActions) {
-                String summary = hasSuggestions && s.optJSONObject(0) != null ? s.optJSONObject(0).optString("text", "Done!") : "Done!";
-                executeAiActions(actions, summary, seq);
+            // If server succeeded, deliver result directly!
+            if (errMsg.isEmpty() && (hasSuggestions || hasActions)) {
+                deliverApiResult(mode, s, actions, j.optInt("creditsRemaining", -1), seq);
                 return;
             }
-            if ("assistant".equals(mode)) {
-                ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
-            } else {
-                ui.post(() -> showReplySuggestions(s, creditsLeft, seq));
+
+            // Server AI gateway unavailable or rate-limited -> seamlessly fall back to Direct Phone-IP Zero-Key AI!
+            JSONObject directRes = callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
+            if (directRes != null) {
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq);
+                return;
             }
-        } catch (Exception e) {
+
+            final String finalErr = !errMsg.isEmpty() ? errMsg : "Couldn't reach AI right now—try again in a moment.";
             ui.post(() -> {
                 if (seq == requestSeq && panel != null) {
                     taskInProgress = false;
                     showLoading(false, null);
-                    setStatus("Network issue—no credit used. Try again.");
+                    setStatus(finalErr);
+                }
+            });
+        } catch (Exception e) {
+            // Network/timeout to primary server -> try Direct Phone-IP Zero-Key AI before giving up!
+            JSONObject directRes = callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
+            if (directRes != null) {
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq);
+                return;
+            }
+            ui.post(() -> {
+                if (seq == requestSeq && panel != null) {
+                    taskInProgress = false;
+                    showLoading(false, null);
+                    setStatus("Couldn't connect right now—check internet & try again.");
                 }
             });
         } finally {
@@ -1457,12 +1581,178 @@ public class RiffBubbleService extends Service {
         }
     }
 
+    private void deliverApiResult(String mode, JSONArray s, JSONArray actions, int creditsLeft, int seq) {
+        boolean hasActions = actions != null && actions.length() > 0;
+        boolean hasSuggestions = s != null && s.length() > 0;
+        if ("assistant".equals(mode) && hasActions) {
+            String summary = hasSuggestions && s.optJSONObject(0) != null ? s.optJSONObject(0).optString("text", "Done!") : "Done!";
+            executeAiActions(actions, summary, hasSuggestions ? s : null, creditsLeft, seq);
+            return;
+        }
+        if ("assistant".equals(mode)) {
+            ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
+        } else {
+            ui.post(() -> showReplySuggestions(s, creditsLeft, seq));
+        }
+    }
+
+    /**
+     * Direct Phone-IP Zero-Key AI Fallback!
+     * Uses the user's own mobile IP (never blocked by shared server IP limits) with automatic
+     * vision -> text-only -> mistral model fallback so Riffli ALWAYS delivers smart answers & actions.
+     */
+    private JSONObject callDirectFreeAiFallback(String mode, String text, List<String> images, String interactiveElements, String selectedTone, String selectedPackage, String custom) {
+        boolean isAssistant = "assistant".equals(mode);
+        String sysPrompt = isAssistant
+            ? "You are Riff, an ultra-capable autonomous Android AI Agent. Analyze the user's screen, interactive elements @(x,y), and command. "
+              + "Match the user's language (English, Hindi, Hinglish, Gujarati, or any world language). "
+              + "Return ONLY valid JSON: {"suggestions":[{"label":"Short Title","text":"Clear, helpful, adaptive answer"}],"actions":[]}. "
+              + "Supported action objects inside actions array (up to 6): "
+              + "{type:'tap',x:int,y:int}, {type:'long_press',x:int,y:int}, {type:'double_tap',x:int,y:int}, "
+              + "{type:'click_text',text:'button'}, {type:'type',text:'msg',submit:true/false}, {type:'comment',text:'comment text'}, "
+              + "{type:'send_dm',text:'dm text'}, {type:'add_to_cart'}, {type:'like'}, {type:'scroll',direction:'down'|'up'|'left'|'right'}, "
+              + "{type:'auto_scroll',intervalSec:6}, {type:'open_app',text:'AppName'}, {type:'open_dialer',text:'phone number'}, "
+              + "{type:'youtube_search',text:'query'}, {type:'play_youtube',text:'query'}, {type:'back'}, {type:'home'}, {type:'wait',intervalSec:1}. "
+              + "For pure analysis/summary/Q&A return actions:[]. For commands that act on the phone (comment, dm, select gallery photos, add to cart, open app, search yt, call), include exact actions!"
+            : "You are Riff, a natural chat reply assistant. Write 3 distinct, natural, ready-to-send replies to the latest incoming message matching the exact language & script of the chat (English, Hinglish, Hindi, Gujarati, etc.). "
+              + "Return ONLY valid JSON: {"suggestions":[{"label":"Natural","text":"..."},{"label":"Smart","text":"..."},{"label":"Warm","text":"..."}],"actions":[]}.";
+
+        StringBuilder brief = new StringBuilder();
+        brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('
+');
+        if (isAssistant) {
+            brief.append("User command: ").append(custom == null ? "" : custom).append('
+');
+            if (interactiveElements != null && !interactiveElements.isEmpty()) {
+                String elem = interactiveElements.length() > 2600 ? interactiveElements.substring(0, 2600) : interactiveElements;
+                brief.append("Interactive UI elements:
+").append(elem).append('
+');
+            }
+        } else {
+            brief.append("Tone: ").append(selectedTone).append(" | Language: ").append(language).append('
+');
+            if (custom != null && !custom.isEmpty()) brief.append("Instruction: ").append(custom).append('
+');
+        }
+        String screenTxt = text == null ? "" : text;
+        if (screenTxt.length() > 3500) screenTxt = screenTxt.substring(0, 3500);
+        brief.append("Screen text:
+").append(screenTxt.isEmpty() ? "(use attached screenshot)" : screenTxt);
+
+        String firstImg = (images != null && !images.isEmpty()) ? images.get(0) : null;
+        // Attempt 1: Pollinations openai with vision (if screenshot available)
+        if (firstImg != null && firstImg.startsWith("data:image/")) {
+            JSONObject r = callPollinationsOnce("openai", sysPrompt, brief.toString(), firstImg, true, isAssistant);
+            if (r != null) return r;
+        }
+        // Attempt 2: Pollinations openai text-only JSON
+        JSONObject r2 = callPollinationsOnce("openai", sysPrompt, brief.toString(), null, true, isAssistant);
+        if (r2 != null) return r2;
+        // Attempt 3: Pollinations mistral text-only
+        return callPollinationsOnce("mistral", sysPrompt, brief.toString(), null, false, isAssistant);
+    }
+
+    private JSONObject callPollinationsOnce(String model, String sysPrompt, String brief, String imageDataUrl, boolean jsonMode, boolean isAssistant) {
+        HttpURLConnection c = null;
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("model", model);
+            if (jsonMode) {
+                payload.put("response_format", new JSONObject().put("type", "json_object"));
+            }
+            JSONArray msgs = new JSONArray();
+            msgs.put(new JSONObject().put("role", "system").put("content", sysPrompt));
+            if (imageDataUrl != null) {
+                JSONArray parts = new JSONArray();
+                parts.put(new JSONObject().put("type", "text").put("text", brief));
+                parts.put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", imageDataUrl)));
+                msgs.put(new JSONObject().put("role", "user").put("content", parts));
+            } else {
+                msgs.put(new JSONObject().put("role", "user").put("content", brief));
+            }
+            payload.put("messages", msgs);
+
+            c = (HttpURLConnection) new URL("https://text.pollinations.ai/openai").openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream out = c.getOutputStream()) { out.write(payload.toString().getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            String res;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                res = br.lines().reduce("", (a, b) -> a + b);
+            }
+            JSONObject outer = new JSONObject(res);
+            JSONArray choices = outer.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) return null;
+            String content = choices.getJSONObject(0).getJSONObject("message").optString("content", "").trim();
+            if (content.isEmpty()) return null;
+
+            // Parse JSON cleanly even if wrapped in markdown fences
+            String cleaned = content.replaceAll("(?s)^```(?:json)?\\s*", "").replaceAll("(?s)```\\s*$", "").trim();
+            int firstBrace = cleaned.indexOf('{');
+            int lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace) {
+                try {
+                    JSONObject parsed = new JSONObject(cleaned.substring(firstBrace, lastBrace + 1));
+                    JSONArray sugs = parsed.optJSONArray("suggestions");
+                    JSONArray acts = parsed.optJSONArray("actions");
+                    if ((sugs != null && sugs.length() > 0) || (acts != null && acts.length() > 0)) {
+                        return parsed;
+                    }
+                } catch (Exception ignored) {}
+            }
+            // Plain-text fallback wrapper so we NEVER drop a good answer!
+            JSONObject wrapped = new JSONObject();
+            JSONArray sugs = new JSONArray();
+            if (isAssistant) {
+                sugs.put(new JSONObject().put("label", "Riff Answer").put("text", cleaned));
+            } else {
+                String[] lines = cleaned.split("\n+");
+                int count = 0;
+                for (String ln : lines) {
+                    String t = ln.replaceAll("^[-*•0-9.)\\s]+", "").trim();
+                    if (!t.isEmpty() && count < 3) {
+                        sugs.put(new JSONObject().put("label", count == 0 ? "Natural" : count == 1 ? "Smart" : "Warm").put("text", t));
+                        count++;
+                    }
+                }
+                if (sugs.length() == 0) sugs.put(new JSONObject().put("label", "Natural").put("text", cleaned));
+            }
+            wrapped.put("suggestions", sugs);
+            wrapped.put("actions", new JSONArray());
+            return wrapped;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** Executes a sequence of AI-planned Android Accessibility actions on the live screen! */
-    private void executeAiActions(JSONArray actions, String summary, int seq) {
-        ui.post(() -> {
-            if (seq == requestSeq) closePanel();
-        });
-        try { Thread.sleep(180); } catch (InterruptedException ignored) {}
+    private void executeAiActions(JSONArray actions, String summary, JSONArray suggestionsToKeep, int creditsLeft, int seq) {
+        boolean hasSelectionOrAnalysis = false;
+        for (int i = 0; i < actions.length(); i++) {
+            JSONObject act = actions.optJSONObject(i);
+            if (act != null && "long_press".equals(act.optString("type"))) {
+                hasSelectionOrAnalysis = true;
+                break;
+            }
+        }
+        final boolean reopenWithSummary = hasSelectionOrAnalysis && suggestionsToKeep != null && suggestionsToKeep.length() > 0;
+
+        if (reopenWithSummary) {
+            setOverlayVisibleSync(false);
+        } else {
+            ui.post(() -> {
+                if (seq == requestSeq) closePanel();
+            });
+        }
+        try { Thread.sleep(200); } catch (InterruptedException ignored) {}
         RiffAccessibilityService reader = RiffAccessibilityService.instance;
         if (reader == null) {
             ui.post(() -> Toast.makeText(this, "Enable Accessibility to run actions", Toast.LENGTH_SHORT).show());
@@ -1483,6 +1773,10 @@ public class RiffBubbleService extends Service {
                 case "tap":
                     reader.tapAt(x, y);
                     break;
+                case "long_press":
+                    reader.longPressAt(x, y);
+                    try { Thread.sleep(350); } catch (InterruptedException ignored) {}
+                    break;
                 case "double_tap":
                     reader.doubleTapAt(x, y);
                     break;
@@ -1491,6 +1785,18 @@ public class RiffBubbleService extends Service {
                     break;
                 case "type":
                     reader.typeText(text, submit);
+                    break;
+                case "comment":
+                    reader.commentOnCurrentMedia(text);
+                    break;
+                case "send_dm":
+                    reader.sendDmOnScreen(text);
+                    break;
+                case "add_to_cart":
+                    reader.addToCartOnScreen();
+                    break;
+                case "like":
+                    reader.likeCurrentMedia();
                     break;
                 case "scroll":
                     if ("left".equalsIgnoreCase(dir)) reader.performHorizontalSwipe(true);
@@ -1505,6 +1811,12 @@ public class RiffBubbleService extends Service {
                     reader.openAppByName(text);
                     try { Thread.sleep(900); } catch (InterruptedException ignored) {}
                     break;
+                case "open_dialer":
+                    reader.openDialer(text);
+                    break;
+                case "youtube_search":
+                    reader.searchYouTube(text, false);
+                    break;
                 case "play_youtube":
                     reader.playOnYouTube(text);
                     break;
@@ -1515,12 +1827,18 @@ public class RiffBubbleService extends Service {
                     reader.performHome();
                     break;
                 case "wait":
-                    try { Thread.sleep(Math.max(500, Math.min(3000, intervalSec * 1000L))); } catch (InterruptedException ignored) {}
+                    try { Thread.sleep(Math.max(400, Math.min(3000, intervalSec * 1000L))); } catch (InterruptedException ignored) {}
                     break;
             }
             try { Thread.sleep(320); } catch (InterruptedException ignored) {}
         }
-        ui.post(() -> Toast.makeText(this, summary, Toast.LENGTH_SHORT).show());
+        if (reopenWithSummary) {
+            setOverlayVisibleSync(true);
+            ui.post(() -> showAssistantAnswer(suggestionsToKeep, creditsLeft, seq));
+        } else {
+            taskInProgress = false;
+            ui.post(() -> Toast.makeText(this, summary, Toast.LENGTH_LONG).show());
+        }
     }
 
     private void notifyCreditEmpty() {

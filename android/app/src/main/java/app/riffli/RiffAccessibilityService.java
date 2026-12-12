@@ -35,6 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Reads visible content on explicit bubble tap/command, captures visual frames, maps interactive UI, and executes user-requested device actions. */
@@ -112,6 +113,23 @@ public class RiffAccessibilityService extends AccessibilityService {
         APP_ALIASES.put("settings", "com.android.settings");
         APP_ALIASES.put("messages", "com.google.android.apps.messaging");
         APP_ALIASES.put("files", "com.google.android.apps.nbu.files");
+        APP_ALIASES.put("wp", "com.whatsapp");
+        APP_ALIASES.put("watsapp", "com.whatsapp");
+        APP_ALIASES.put("myntra", "com.myntra.android");
+        APP_ALIASES.put("meesho", "com.meesho.supply");
+        APP_ALIASES.put("swiggy", "in.swiggy.android");
+        APP_ALIASES.put("zomato", "com.application.zomato");
+        APP_ALIASES.put("blinkit", "com.grofers.customerapp");
+        APP_ALIASES.put("zepto", "com.zeptoconsumerapp");
+        APP_ALIASES.put("paytm", "net.one97.paytm");
+        APP_ALIASES.put("gpay", "com.google.android.apps.nbu.paisa.user");
+        APP_ALIASES.put("phonepe", "com.phonepe.app");
+        APP_ALIASES.put("notes", "com.google.android.keep");
+        APP_ALIASES.put("keep", "com.google.android.keep");
+        APP_ALIASES.put("calendar", "com.google.android.calendar");
+        APP_ALIASES.put("clock", "com.google.android.deskclock");
+        APP_ALIASES.put("calculator", "com.google.android.calculator");
+        APP_ALIASES.put("calc", "com.google.android.calculator");
     }
 
     public static final class ScreenScanResult {
@@ -284,6 +302,19 @@ public class RiffAccessibilityService extends AccessibilityService {
         return first || second;
     }
 
+    /** Long-presses at (x, y) for 650ms (e.g., to enter multi-select mode in Gallery). */
+    public boolean longPressAt(int x, int y) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float cx = Math.max(2f, Math.min(dm.widthPixels - 2f, x));
+        float cy = Math.max(2f, Math.min(dm.heightPixels - 2f, y));
+        Path p = new Path();
+        p.moveTo(cx, cy);
+        GestureDescription g = new GestureDescription.Builder()
+            .addStroke(new GestureDescription.StrokeDescription(p, 0, 650))
+            .build();
+        return dispatchGestureSync(g);
+    }
+
     /** Strictly vertical center-screen swipe (never sideways!). */
     public boolean performVerticalSwipe(boolean scrollDown) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -431,10 +462,35 @@ public class RiffAccessibilityService extends AccessibilityService {
         return ok;
     }
 
-    /** Launches any installed app by alias or display name. */
+    /** Launches any installed app by alias, display name, or Hinglish phrase. */
     public boolean openAppByName(String rawName) {
         if (rawName == null || rawName.trim().isEmpty()) return false;
-        String q = rawName.trim().toLowerCase(Locale.ROOT);
+        String q = rawName.trim().toLowerCase(Locale.ROOT)
+            .replaceAll("\\b(mere|mare|mera|my|phone|mobile|device|mai|mein|me|se|pe|ko|app|application|open|khol|kholo|kar|karo|chalu|launch|start|please|plz|es|esa|ye|yeh|the|in|on)\\b", " ")
+            .replaceAll("\\s+", " ").trim();
+        if (q.isEmpty()) q = rawName.trim().toLowerCase(Locale.ROOT);
+
+        // Special system intents for Phone / Dialer / Camera / Settings
+        if (q.equals("call") || q.equals("phone") || q.equals("dialer") || q.equals("dial")) {
+            return openDialer("");
+        }
+        if (q.equals("camera") || q.equals("cam")) {
+            try {
+                Intent cam = new Intent("android.media.action.STILL_IMAGE_CAMERA");
+                cam.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(cam);
+                return true;
+            } catch (Exception ignored) {}
+        }
+        if (q.equals("settings") || q.equals("setting")) {
+            try {
+                Intent st = new Intent(Settings.ACTION_SETTINGS);
+                st.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(st);
+                return true;
+            } catch (Exception ignored) {}
+        }
+
         PackageManager pm = getPackageManager();
         String mappedPkg = APP_ALIASES.get(q);
         if (mappedPkg != null) {
@@ -445,13 +501,15 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return true;
             }
         }
-        // Scan all installed launchable apps
+        // Scan all installed launchable apps (exact match first, then contains)
         Intent main = new Intent(Intent.ACTION_MAIN);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+        ResolveInfo fallbackMatch = null;
         for (ResolveInfo ri : apps) {
             String label = ri.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
-            if (label.equals(q) || label.contains(q) || q.contains(label)) {
+            String pkgLower = ri.activityInfo.packageName.toLowerCase(Locale.ROOT);
+            if (label.equals(q)) {
                 Intent launch = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -459,12 +517,55 @@ public class RiffAccessibilityService extends AccessibilityService {
                     return true;
                 }
             }
+            if (fallbackMatch == null && (label.contains(q) || q.contains(label) || (q.length() >= 3 && pkgLower.contains(q)))) {
+                fallbackMatch = ri;
+            }
+        }
+        if (fallbackMatch != null) {
+            Intent launch = pm.getLaunchIntentForPackage(fallbackMatch.activityInfo.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
+            }
         }
         return false;
     }
 
-    /** Searches YouTube directly for a song/video query and taps the first playable video result! */
-    public boolean playOnYouTube(String query) {
+    /** Extracts a phone number from visible screen text if none was given, and opens the Phone Dialer. */
+    public boolean openDialer(String rawNumber) {
+        String num = rawNumber == null ? "" : rawNumber.replaceAll("[^+0-9]", "");
+        if (num.length() < 6) {
+            String found = extractFirstPhoneNumberFromScreen();
+            if (found != null) num = found;
+        }
+        try {
+            Uri uri = num.isEmpty() ? Uri.parse("tel:") : Uri.parse("tel:" + num);
+            Intent dial = new Intent(Intent.ACTION_DIAL, uri);
+            dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(dial);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public String extractFirstPhoneNumberFromScreen() {
+        String text = readVisibleChat();
+        if (text == null || text.isEmpty()) return null;
+        Matcher m = Pattern.compile("(?:\\+?\\d[\\d\\s\\-()]{8,16}\\d)").matcher(text);
+        while (m.find()) {
+            String digits = m.group().replaceAll("[^+0-9]", "");
+            String pureDigits = digits.replace("+", "");
+            if (pureDigits.length() >= 10 && pureDigits.length() <= 14) {
+                return digits;
+            }
+        }
+        return null;
+    }
+
+    /** Searches YouTube directly (autoPlay=true plays the first video; autoPlay=false stays on search results). */
+    public boolean searchYouTube(String query, boolean autoPlay) {
         String cleanQuery = (query == null || query.trim().isEmpty()) ? "trending hit songs" : query.trim();
         try {
             Intent ytSearch = new Intent(Intent.ACTION_SEARCH);
@@ -481,7 +582,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return false;
             }
         }
-        // Wait for YouTube search results to load, then tap the first playable video!
+        if (!autoPlay) return true;
         try { Thread.sleep(2100); } catch (InterruptedException ignored) {}
         DisplayMetrics dm = getResources().getDisplayMetrics();
         AccessibilityNodeInfo root = getActiveAppRoot();
@@ -491,8 +592,93 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return true;
             }
         }
-        // Reliable coordinate fallback: first video card thumbnail below YouTube search bar
         return tapAt(Math.round(dm.widthPixels * 0.5f), Math.round(dm.heightPixels * 0.32f));
+    }
+
+    /** Searches YouTube directly for a song/video query and taps the first playable video result! */
+    public boolean playOnYouTube(String query) {
+        return searchYouTube(query, true);
+    }
+
+    /** Opens Comments on a Reel/Short/Video/Post, types the comment, and taps Post/Send. */
+    public boolean commentOnCurrentMedia(String commentText) {
+        if (commentText == null || commentText.trim().isEmpty()) return false;
+        String text = commentText.trim();
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        AccessibilityNodeInfo existingEdit = root != null ? findEditable(root) : null;
+        if (existingEdit == null) {
+            boolean opened = clickNodeByQuery("comment") || clickNodeByQuery("comments") || clickNodeByQuery("add a comment");
+            if (!opened) return false;
+            try { Thread.sleep(850); } catch (InterruptedException ignored) {}
+            clickNodeByQuery("add a comment");
+            try { Thread.sleep(450); } catch (InterruptedException ignored) {}
+        }
+        return typeText(text, true);
+    }
+
+    /** Finds and taps Add to Cart / Add to Bag / Add button, scrolling down up to 3 times if needed. */
+    public boolean addToCartOnScreen() {
+        String[] queries = new String[]{"add to cart", "add to bag", "add to basket", "add item", "buy now"};
+        for (int attempt = 0; attempt < 4; attempt++) {
+            for (String q : queries) {
+                if (clickNodeByQuery(q)) return true;
+            }
+            if (attempt < 3) {
+                performVerticalSwipe(true);
+                try { Thread.sleep(650); } catch (InterruptedException ignored) {}
+            }
+        }
+        return clickNodeByQuery("add");
+    }
+
+    /** Types and sends a DM in current chat, or taps Message/Share button on a profile/reel first. */
+    public boolean sendDmOnScreen(String message) {
+        if (message == null || message.trim().isEmpty()) return false;
+        String msg = message.trim();
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        AccessibilityNodeInfo box = root != null ? findEditable(root) : null;
+        if (box == null) {
+            if (clickNodeByQuery("message") || clickNodeByQuery("send message") || clickNodeByQuery("chat")) {
+                try { Thread.sleep(950); } catch (InterruptedException ignored) {}
+            }
+        }
+        return typeText(msg, true);
+    }
+
+    /**
+     * If the user asks to analyze THEIR OWN profile while sitting on Reels/Feed (Instagram, YouTube, X, LinkedIn),
+     * automatically taps the Profile tab first and waits for the actual profile page to load!
+     */
+    public boolean navigateToOwnProfileIfNeeded() {
+        String pkg = lastPackage == null ? "" : lastPackage.toLowerCase(Locale.ROOT);
+        String visible = readVisibleChat();
+        String lower = visible == null ? "" : visible.toLowerCase(Locale.ROOT);
+        boolean alreadyOnProfile = lower.contains("edit profile") || lower.contains("share profile")
+            || (lower.contains("followers") && lower.contains("following"))
+            || lower.contains("manage videos") || lower.contains("view channel");
+        if (alreadyOnProfile) return false;
+
+        boolean tapped = false;
+        if (pkg.contains("instagram") || pkg.contains("twitter") || pkg.contains("linkedin") || pkg.contains("youtube") || pkg.contains("musically") || pkg.contains("tiktok")) {
+            tapped = clickNodeByQuery("profile") || clickNodeByQuery("you");
+            if (!tapped && pkg.contains("instagram")) {
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                tapped = tapAt(Math.round(dm.widthPixels * 0.90f), Math.round(dm.heightPixels * 0.955f));
+            }
+        }
+        if (tapped) {
+            try { Thread.sleep(1350); } catch (InterruptedException ignored) {}
+        }
+        return tapped;
+    }
+
+    /** Expands YouTube video description ("...more") briefly if visible so AI gets richer context for video summaries. */
+    public void expandYouTubeDescriptionIfVisible() {
+        String pkg = lastPackage == null ? "" : lastPackage.toLowerCase(Locale.ROOT);
+        if (!pkg.contains("youtube")) return;
+        if (clickNodeByQuery("...more") || clickNodeByQuery("more")) {
+            try { Thread.sleep(600); } catch (InterruptedException ignored) {}
+        }
     }
 
     private AccessibilityNodeInfo findFirstYouTubeVideo(AccessibilityNodeInfo n, int screenH) {
@@ -522,7 +708,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         sb.append("Screen: ").append(dm.widthPixels).append("x").append(dm.heightPixels)
           .append(" | App: ").append(pkg).append('\n');
         List<String> lines = new ArrayList<>();
-        collectInteractive(root, lines, 45);
+        collectInteractive(root, lines, 60);
         for (String l : lines) sb.append(l).append('\n');
         return sb.toString();
     }
@@ -533,14 +719,19 @@ public class RiffAccessibilityService extends AccessibilityService {
         String txt = n.getText() == null ? "" : n.getText().toString().trim();
         String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim();
         String label = !txt.isEmpty() ? txt : desc;
-        if (interactive && !label.isEmpty()) {
+        if (interactive) {
             Rect r = new Rect();
             n.getBoundsInScreen(r);
             if (!r.isEmpty() && r.width() > 8 && r.height() > 8) {
-                if (label.length() > 42) label = label.substring(0, 42) + "…";
-                label = label.replace('\n', ' ');
-                String kind = n.isEditable() ? "input" : "btn";
-                out.add("- [" + kind + "] \"" + label + "\" @(" + r.centerX() + "," + r.centerY() + ")");
+                String cls = n.getClassName() == null ? "" : n.getClassName().toString();
+                if (!label.isEmpty()) {
+                    if (label.length() > 42) label = label.substring(0, 42) + "…";
+                    label = label.replace('\n', ' ');
+                    String kind = n.isEditable() ? "input" : "btn";
+                    out.add("- [" + kind + "] \"" + label + "\" @(" + r.centerX() + "," + r.centerY() + ")");
+                } else if (cls.contains("Image") && r.width() >= 90 && r.height() >= 90) {
+                    out.add("- [photo] \"Tile\" @(" + r.centerX() + "," + r.centerY() + ")");
+                }
             }
         }
         for (int i = 0; i < n.getChildCount() && out.size() < limit; i++) {

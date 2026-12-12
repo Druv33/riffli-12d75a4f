@@ -103,7 +103,7 @@ const actionSchema = {
   properties: {
     type: {
       type: "string",
-      enum: ["tap", "double_tap", "click_text", "type", "scroll", "auto_scroll", "open_app", "play_youtube", "back", "home", "wait"],
+      enum: ["tap", "long_press", "double_tap", "click_text", "type", "comment", "send_dm", "add_to_cart", "like", "scroll", "auto_scroll", "open_app", "open_dialer", "youtube_search", "play_youtube", "back", "home", "wait"],
     },
     x: { type: "number" },
     y: { type: "number" },
@@ -346,7 +346,16 @@ ${i.text || "(see attached chat screenshot)"}
       console.error("Lovable gateway failed, falling back to free open-source endpoint:", gwErr2, gwErr1);
       // 3. Zero-key free open-source AI fallback (so users NEVER hit a dead 402 error!)
       try {
-        const raw = await callOpenAiCompatible("https://text.pollinations.ai/openai", null, "openai", systemPrompt, brief, allImages.slice(0, 2));
+        let raw: string;
+        try {
+          raw = await callOpenAiCompatible("https://text.pollinations.ai/openai", null, "openai", systemPrompt, brief, allImages.slice(0, 1));
+        } catch {
+          try {
+            raw = await callOpenAiCompatible("https://text.pollinations.ai/openai", null, "openai", systemPrompt, brief, []);
+          } catch {
+            raw = await callOpenAiCompatible("https://text.pollinations.ai/openai", null, "mistral", systemPrompt, brief, []);
+          }
+        }
         return normalizeParsedResult(raw, isAssistant);
       } catch (freeErr) {
         console.error("All AI providers failed:", freeErr);

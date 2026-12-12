@@ -1606,7 +1606,7 @@ public class RiffBubbleService extends Service {
         String sysPrompt = isAssistant
             ? "You are Riff, an ultra-capable autonomous Android AI Agent. Analyze the user's screen, interactive elements @(x,y), and command. "
               + "Match the user's language (English, Hindi, Hinglish, Gujarati, or any world language). "
-              + "Return ONLY valid JSON: {"suggestions":[{"label":"Short Title","text":"Clear, helpful, adaptive answer"}],"actions":[]}. "
+              + "Return ONLY valid JSON: {\"suggestions\":[{\"label\":\"Short Title\",\"text\":\"Clear, helpful, adaptive answer\"}],\"actions\":[]}. "
               + "Supported action objects inside actions array (up to 6): "
               + "{type:'tap',x:int,y:int}, {type:'long_press',x:int,y:int}, {type:'double_tap',x:int,y:int}, "
               + "{type:'click_text',text:'button'}, {type:'type',text:'msg',submit:true/false}, {type:'comment',text:'comment text'}, "
@@ -1615,7 +1615,7 @@ public class RiffBubbleService extends Service {
               + "{type:'youtube_search',text:'query'}, {type:'play_youtube',text:'query'}, {type:'back'}, {type:'home'}, {type:'wait',intervalSec:1}. "
               + "For pure analysis/summary/Q&A return actions:[]. For commands that act on the phone (comment, dm, select gallery photos, add to cart, open app, search yt, call), include exact actions!"
             : "You are Riff, a natural chat reply assistant. Write 3 distinct, natural, ready-to-send replies to the latest incoming message matching the exact language & script of the chat (English, Hinglish, Hindi, Gujarati, etc.). "
-              + "Return ONLY valid JSON: {"suggestions":[{"label":"Natural","text":"..."},{"label":"Smart","text":"..."},{"label":"Warm","text":"..."}],"actions":[]}.";
+              + "Return ONLY valid JSON: {\"suggestions\":[{\"label\":\"Natural\",\"text\":\"...\"},{\"label\":\"Smart\",\"text\":\"...\"},{\"label\":\"Warm\",\"text\":\"...\"}],\"actions\":[]}.";
 
         StringBuilder brief = new StringBuilder();
         brief.append("App: ").append(selectedPackage == null ? "" : selectedPackage).append('\n');

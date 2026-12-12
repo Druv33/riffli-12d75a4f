@@ -159,7 +159,12 @@ public class RiffAccessibilityService extends AccessibilityService {
     public void loadSavedPackages() {
         SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
         Set<String> savedEnabled = pref.getStringSet("enabledPackages", null);
+        Set<String> savedAppNames = pref.getStringSet("enabledApps", null);
         Set<String> savedDisabled = pref.getStringSet("disabledPackages", null);
+        if (savedAppNames != null) {
+            enabledApps.clear();
+            enabledApps.addAll(savedAppNames);
+        }
         if (savedEnabled != null) {
             enabledPackages.clear();
             enabledPackages.addAll(savedEnabled);
@@ -177,10 +182,14 @@ public class RiffAccessibilityService extends AccessibilityService {
         "com.quackquack.dating", "com.coffeemeetsbagel", "com.grindrapp.android",
         "co.feeld", "com.pof.android", "com.match.android.matchmobile",
         "com.p1.mobile.putong", "com.muzmatch.muzmatchapp", "com.schmooze",
-        "com.chispa", "com.pure.android", "com.jaumo", "com.taggedapp", "com.skout.android"
+        "com.chispa", "com.pure.android", "com.jaumo", "com.taggedapp", "com.skout.android",
+        "co.yellw.yellowapp", "com.yubo.app", "com.wizz.app", "com.wink.app",
+        "com.hoop.app", "com.hily.app", "com.litmatch.app", "com.lovoo.android",
+        "com.zoosk.zoosk", "com.meetme.android", "com.tango.me", "com.her.app",
+        "com.clover.days", "com.mamba.client", "com.innercircle", "com.eharmony"
     ));
 
-    /** Auto-recognizes popular and newly installed Play Store dating apps by package or app label. */
+    /** Auto-recognizes Yubo and ALL newly installed Play Store dating/social apps by package, label, or Android category. */
     public boolean isDatingAppPackage(String pkg) {
         if (pkg == null || pkg.isEmpty()) return false;
         String lp = pkg.toLowerCase(Locale.ROOT);
@@ -188,17 +197,31 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (lp.contains("dating") || lp.contains("tinder") || lp.contains("bumble") || lp.contains("hinge")
             || lp.contains("aisle") || lp.contains("happn") || lp.contains("quackquack")
             || lp.contains("trulymadly") || lp.contains("dilmil") || lp.contains("okcupid")
-            || lp.contains("badoo") || lp.contains("flirt") || lp.contains("schmooze")) {
+            || lp.contains("badoo") || lp.contains("flirt") || lp.contains("schmooze")
+            || lp.contains("yubo") || lp.contains("yellowapp") || lp.contains("wizz")
+            || lp.contains("hily") || lp.contains("litmatch") || lp.contains("lovoo")
+            || lp.contains("zoosk") || lp.contains("meetme") || lp.contains("crush")) {
             return true;
         }
         try {
             PackageManager pm = getPackageManager();
-            CharSequence lbl = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            CharSequence lbl = pm.getApplicationLabel(info);
             if (lbl != null) {
                 String l = lbl.toString().toLowerCase(Locale.ROOT);
-                if (l.contains("dating") || l.contains("flirt") || (l.contains("match") && !l.contains("cricket"))) {
+                if (l.contains("dating") || l.contains("flirt") || l.contains("yubo")
+                    || l.contains("wizz") || l.contains("wink") || l.contains("hoop")
+                    || l.contains("hily") || l.contains("litmatch") || l.contains("crush")
+                    || l.contains("single") || l.contains("soulmate")
+                    || (l.contains("match") && !l.contains("cricket"))) {
                     return true;
                 }
+            }
+            boolean otherDatingOn = enabledApps.contains("Other dating") || enabledApps.isEmpty();
+            if (otherDatingOn && Build.VERSION.SDK_INT >= 26
+                && info.category == android.content.pm.ApplicationInfo.CATEGORY_SOCIAL
+                && (info.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) {
+                return true;
             }
         } catch (Exception ignored) {}
         return false;
@@ -803,6 +826,16 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (clickNodeByQuery("...more") || clickNodeByQuery("more")) {
             try { Thread.sleep(600); } catch (InterruptedException ignored) {}
         }
+    }
+
+    /** Opens Instagram directly and taps the Reels tab! */
+    public boolean openInstagramReels() {
+        boolean opened = openAppByName("instagram");
+        if (!opened) return false;
+        try { Thread.sleep(1700); } catch (InterruptedException ignored) {}
+        if (clickNodeByQuery("reels")) return true;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return tapAt(Math.round(dm.widthPixels * 0.30f), Math.round(dm.heightPixels * 0.955f));
     }
 
     private AccessibilityNodeInfo findFirstYouTubeVideo(AccessibilityNodeInfo n, int screenH) {

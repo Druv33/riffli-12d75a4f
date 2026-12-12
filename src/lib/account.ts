@@ -7,9 +7,8 @@ import { setState, useStore, type AppProfile, type Saved, type State } from "@/l
 export const TERMS_VERSION = "2026-12-07";
 export const STARTER_CREDITS = 20;
 export const CREDIT_PACKS = [
-  { id: "starter", name: "Pocket", price: 29, credits: 100, note: "A quick top-up" },
-  { id: "boost", name: "Smart", price: 59, credits: 400, note: "Best for regular chats" },
-  { id: "power", name: "Power", price: 99, credits: 1000, note: "Maximum value" },
+  { id: "starter", name: "Starter Pack", price: 149, usd: "1.99", credits: 150, note: "Everyday replies & assistant" },
+  { id: "pro", name: "Pro Pack", price: 399, usd: "4.99", credits: 500, note: "Best value · Reply, Assistant & Voice" },
 ] as const;
 export type CreditPack = (typeof CREDIT_PACKS)[number]["id"];
 

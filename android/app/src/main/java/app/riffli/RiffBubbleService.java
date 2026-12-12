@@ -5,7 +5,19 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.os.Bundle;
+import java.util.Locale;
+import java.util.ArrayList;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
@@ -55,6 +67,15 @@ public class RiffBubbleService extends Service {
     private final List<String> sessionHistory = new ArrayList<>();
     private String sessionHistoryPkg = "";
     private volatile int lastCooldownSeconds = 0;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private volatile boolean voiceWakeEnabled = false;
+    private volatile boolean activeCommandMode = false;
+    private volatile boolean lastRequestWasVoice = false;
+    private LinearLayout voiceOrbOverlay;
+    private TextView voiceOrbStatus;
+    private View voiceOrbRing;
     private String lastCapturedChat = "";
     private String capturedPackage = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -206,7 +227,322 @@ public class RiffBubbleService extends Service {
         else if (startVisible) applyBubbleVisibility(true);
         applyBubbleTheme(assistantTheme);
         running = true;
+        initTtsIfNeeded();
+        boolean wantVoice = pref.getBoolean("voiceWakeEnabled", false);
+        if (intent != null && "TOGGLE_VOICE".equals(intent.getAction())) {
+            wantVoice = intent.getBooleanExtra("enabled", wantVoice);
+        }
+        voiceWakeEnabled = wantVoice && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (voiceWakeEnabled) {
+            ui.postDelayed(() -> startVoiceListening(false), 600);
+        } else {
+            ui.post(this::stopVoiceListening);
+        }
         return START_STICKY;
+    }
+
+    // ==================== SIRI-STYLE MULTILINGUAL VOICE ASSISTANT (100% FREE NATIVE) ====================
+
+    public static void setVoiceWakeActive(Context ctx, boolean enabled) {
+        RiffBubbleService svc = activeInstance;
+        if (svc != null) {
+            svc.voiceWakeEnabled = enabled && svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            svc.ui.post(() -> {
+                if (svc.voiceWakeEnabled) svc.startVoiceListening(false);
+                else svc.stopVoiceListening();
+            });
+            return;
+        }
+        if (enabled && ctx != null) {
+            try {
+                Intent i = new Intent(ctx, RiffBubbleService.class);
+                i.setAction("TOGGLE_VOICE");
+                i.putExtra("enabled", true);
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
+                else ctx.startService(i);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void initTtsIfNeeded() {
+        if (tts != null) return;
+        try {
+            tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true;
+                    try { tts.setSpeechRate(1.04f); } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private void speakAnswer(String rawText) {
+        if (rawText == null || rawText.trim().isEmpty()) return;
+        initTtsIfNeeded();
+        if (!ttsReady || tts == null) return;
+        String clean = rawText.replaceAll("https?://\\S+", "").replaceAll("[#*`•]", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 380) clean = clean.substring(0, 380);
+        try {
+            Locale loc = Locale.US;
+            if (clean.matches(".*[\\u0900-\\u097F].*")) loc = new Locale("hi", "IN");
+            else if (clean.matches(".*[\\u0A80-\\u0AFF].*")) loc = new Locale("gu", "IN");
+            else if (clean.toLowerCase(Locale.ROOT).matches(".*\\b(hai|hain|karo|aapka|aaj|batao|nahi|kya|mein|aaya)\\b.*")) loc = new Locale("hi", "IN");
+            tts.setLanguage(loc);
+            tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "riffli_voice");
+        } catch (Exception ignored) {}
+    }
+
+    private void showVoiceOrb(String label) {
+        if (!Settings.canDrawOverlays(this)) return;
+        if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (voiceOrbOverlay != null) {
+            if (voiceOrbStatus != null) voiceOrbStatus.setText(label);
+            return;
+        }
+        voiceOrbOverlay = new LinearLayout(this);
+        voiceOrbOverlay.setOrientation(LinearLayout.HORIZONTAL);
+        voiceOrbOverlay.setGravity(Gravity.CENTER_VERTICAL);
+        voiceOrbOverlay.setPadding(dp(14), dp(10), dp(18), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#EE16141F"));
+        bg.setCornerRadius(dp(999));
+        bg.setStroke(dp(2), Color.parseColor("#FF5744"));
+        voiceOrbOverlay.setBackground(bg);
+        voiceOrbOverlay.setElevation(dp(12));
+
+        voiceOrbRing = new View(this);
+        GradientDrawable orb = new GradientDrawable();
+        orb.setShape(GradientDrawable.OVAL);
+        orb.setColors(new int[]{Color.parseColor("#FF6B4A"), Color.parseColor("#E53935")});
+        voiceOrbRing.setBackground(orb);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        olp.rightMargin = dp(10);
+        voiceOrbOverlay.addView(voiceOrbRing, olp);
+
+        voiceOrbStatus = new TextView(this);
+        voiceOrbStatus.setText(label);
+        voiceOrbStatus.setTextSize(13.5f);
+        voiceOrbStatus.setTextColor(Color.WHITE);
+        voiceOrbStatus.setTypeface(null, Typeface.BOLD);
+        voiceOrbStatus.setMaxWidth(dp(240));
+        voiceOrbStatus.setSingleLine(true);
+        voiceOrbStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        voiceOrbOverlay.addView(voiceOrbStatus);
+
+        voiceOrbOverlay.setOnClickListener(v -> {
+            activeCommandMode = false;
+            hideVoiceOrb();
+            if (tts != null) try { tts.stop(); } catch (Exception ignored) {}
+        });
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        );
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.y = dp(92);
+        try {
+            wm.addView(voiceOrbOverlay, lp);
+            voiceOrbRing.animate().scaleX(1.25f).scaleY(1.25f).setDuration(420).withEndAction(new Runnable() {
+                @Override public void run() {
+                    if (voiceOrbRing == null) return;
+                    voiceOrbRing.animate().scaleX(0.92f).scaleY(0.92f).setDuration(420).withEndAction(() -> {
+                        if (voiceOrbRing != null) voiceOrbRing.animate().scaleX(1.25f).scaleY(1.25f).setDuration(420).withEndAction(this).start();
+                    }).start();
+                }
+            }).start();
+        } catch (Exception ignored) {}
+    }
+
+    private void hideVoiceOrb() {
+        if (voiceOrbRing != null) {
+            voiceOrbRing.animate().cancel();
+            voiceOrbRing = null;
+        }
+        if (voiceOrbOverlay != null) {
+            try { wm.removeView(voiceOrbOverlay); } catch (Exception ignored) {}
+            voiceOrbOverlay = null;
+            voiceOrbStatus = null;
+        }
+    }
+
+    private void triggerManualVoiceCommand() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Allow Microphone in Riffli Setup for Voice Assistant", Toast.LENGTH_LONG).show();
+            return;
+        }
+        vibrateShort(25);
+        showVoiceOrb("Listening… speak your command");
+        startVoiceListening(true);
+    }
+
+    private void startVoiceListening(boolean directCommand) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        activeCommandMode = directCommand;
+        try {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {}
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() {}
+                    @Override public void onError(int error) {
+                        if (activeCommandMode) {
+                            activeCommandMode = false;
+                            hideVoiceOrb();
+                        }
+                        if (voiceWakeEnabled) {
+                            ui.postDelayed(() -> startVoiceListening(false), 900);
+                        }
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) {
+                        ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (list == null || list.isEmpty()) return;
+                        String heard = list.get(0).trim();
+                        if (activeCommandMode && !heard.isEmpty()) {
+                            showVoiceOrb("“" + heard + "”");
+                        } else if (!activeCommandMode && containsWakeWord(heard)) {
+                            vibrateShort(22);
+                            showVoiceOrb("Riffli listening…");
+                        }
+                    }
+                    @Override public void onResults(Bundle results) {
+                        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String heard = (list != null && !list.isEmpty()) ? list.get(0).trim() : "";
+                        boolean wasActive = activeCommandMode;
+                        activeCommandMode = false;
+                        if (!heard.isEmpty()) {
+                            if (wasActive) {
+                                handleSpokenCommand(stripWakeWord(heard));
+                            } else if (containsWakeWord(heard)) {
+                                String after = stripWakeWord(heard);
+                                if (after.length() >= 3) {
+                                    handleSpokenCommand(after);
+                                } else {
+                                    vibrateShort(25);
+                                    showVoiceOrb("Yes? I'm listening…");
+                                    ui.postDelayed(() -> startVoiceListening(true), 180);
+                                    return;
+                                }
+                            } else {
+                                hideVoiceOrb();
+                            }
+                        } else {
+                            hideVoiceOrb();
+                        }
+                        if (voiceWakeEnabled) {
+                            ui.postDelayed(() -> startVoiceListening(false), 1100);
+                        }
+                    }
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+            }
+            Intent ri = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            ri.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            ri.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            ri.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            ri.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            speechRecognizer.startListening(ri);
+        } catch (Exception ignored) {
+            if (voiceWakeEnabled) ui.postDelayed(() -> startVoiceListening(false), 1800);
+        }
+    }
+
+    private void stopVoiceListening() {
+        activeCommandMode = false;
+        hideVoiceOrb();
+        if (speechRecognizer != null) {
+            try { speechRecognizer.cancel(); speechRecognizer.destroy(); } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
+    private boolean containsWakeWord(String s) {
+        if (s == null) return false;
+        String l = s.toLowerCase(Locale.ROOT);
+        return l.contains("riffli") || l.contains("riffly") || l.contains("rifli")
+            || l.contains("riffle") || l.contains("hey riff") || l.contains("ok riff")
+            || l.contains("रिफली") || l.contains("રિફ્લી");
+    }
+
+    private String stripWakeWord(String s) {
+        if (s == null) return "";
+        return s.replaceAll("(?i)\\b(?:hey|ok|okay|hi|hello)?\\s*(?:riffli|riffly|rifli|riffle|riff)\\b[,.:!?\\s]*", "").trim();
+    }
+
+    /** Executes single-step OR multi-step compound spoken commands (e.g. "open Gmail & check today's important emails" or "open Instagram reels"). */
+    private void handleSpokenCommand(String rawCommand) {
+        final String cmd = rawCommand == null ? "" : rawCommand.trim();
+        if (cmd.isEmpty()) { hideVoiceOrb(); return; }
+        final String p = cmd.toLowerCase(Locale.ROOT);
+        showVoiceOrb("⚡ " + cmd);
+        lastRequestWasVoice = true;
+        RiffAccessibilityService reader = RiffAccessibilityService.instance;
+
+        // 1. Compound shortcut: Open Instagram Reels directly!
+        if ((p.contains("instagram") || p.contains("insta")) && p.contains("reel")) {
+            if (reader != null) {
+                new Thread(() -> {
+                    boolean ok = reader.openInstagramReels();
+                    ui.post(() -> {
+                        hideVoiceOrb();
+                        speakAnswer(ok ? "Opening Instagram Reels." : "Could not open Instagram.");
+                    });
+                }).start();
+                return;
+            }
+        }
+
+        // 2. Compound multi-step: "open <app> and <analyze/check/summarize/find>" (e.g. Gmail important emails!)
+        String targetApp = null;
+        if (p.contains("gmail") || p.contains("email") || p.contains("mail")) targetApp = "gmail";
+        else if (p.contains("whatsapp")) targetApp = "whatsapp";
+        else if (p.contains("gallery") || p.contains("photos")) targetApp = "gallery";
+        else if (p.contains("youtube") || p.contains("yt")) targetApp = "youtube";
+        else if (p.contains("instagram") || p.contains("insta")) targetApp = "instagram";
+        boolean hasFollowUpTask = p.contains("important") || p.contains("check") || p.contains("batao")
+            || p.contains("bata") || p.contains("summar") || p.contains("analy") || p.contains("aaj")
+            || p.contains("today") || p.contains("delete") || p.contains("duplicate") || p.contains("read")
+            || p.contains("kya") || p.contains("kaun") || p.contains("konsi");
+
+        if (targetApp != null && hasFollowUpTask && reader != null) {
+            final String appToOpen = targetApp;
+            showVoiceOrb("Opening " + appToOpen + " & checking…");
+            new Thread(() -> {
+                reader.openAppByName(appToOpen);
+                try { Thread.sleep(2300); } catch (InterruptedException ignored) {}
+                ui.post(() -> {
+                    hideVoiceOrb();
+                    activeMode = "assistant";
+                    applyBubbleTheme(true);
+                    if (panel == null) openPanel();
+                    triggerAssistantCommand(cmd);
+                });
+            }).start();
+            return;
+        }
+
+        // 3. Try instant 0-credit local command first
+        if (tryExecuteLocalCommand(cmd)) {
+            ui.postDelayed(this::hideVoiceOrb, 1200);
+            speakAnswer("Done.");
+            return;
+        }
+
+        // 4. Otherwise open Assistant panel and run full AI autonomous command + speak answer aloud!
+        ui.post(() -> {
+            hideVoiceOrb();
+            activeMode = "assistant";
+            applyBubbleTheme(true);
+            if (panel == null) openPanel();
+            triggerAssistantCommand(cmd);
+        });
     }
 
     // ==================== FLOATING SETUP GUIDE ====================
@@ -1472,6 +1808,18 @@ public class RiffBubbleService extends Service {
         inputRow.addView(customInput, ilp);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(40), dp(38));
         slp.leftMargin = dp(6);
+        TextView micBtn = new TextView(this);
+        micBtn.setText("🎤");
+        micBtn.setGravity(Gravity.CENTER);
+        micBtn.setTextSize(15);
+        GradientDrawable micBg = new GradientDrawable();
+        micBg.setShape(GradientDrawable.OVAL);
+        micBg.setColor(Color.parseColor("#F3EFE9"));
+        micBtn.setBackground(micBg);
+        micBtn.setOnClickListener(v -> triggerManualVoiceCommand());
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        mlp.leftMargin = dp(6);
+        inputRow.addView(micBtn, mlp);
         inputRow.addView(sendBtn, slp);
 
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
@@ -2149,6 +2497,10 @@ public class RiffBubbleService extends Service {
         final String label = o.optString("label", "Riff Answer");
         final String answerText = o.optString("text", "");
         recordAssistantTurn(answerText);
+        if (lastRequestWasVoice) {
+            lastRequestWasVoice = false;
+            speakAnswer(answerText);
+        }
         status.setText(creditsLeft >= 0 ? label + " · " + creditsLeft + " credits left" : label);
 
         LinearLayout card = new LinearLayout(this);
@@ -2291,6 +2643,12 @@ public class RiffBubbleService extends Service {
     }
 
     @Override public void onDestroy() {
+        stopVoiceListening();
+        if (tts != null) {
+            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+            ttsReady = false;
+        }
         running = false;
         activeInstance = null;
         ui.removeCallbacks(pendingHide);

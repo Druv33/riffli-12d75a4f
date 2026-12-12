@@ -19,6 +19,8 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiReplyRouteImport } from './routes/api/reply'
+import { Route as ApiDodoCheckoutRouteImport } from './routes/api/dodo-checkout'
+import { Route as ApiDodoWebhookRouteImport } from './routes/api/dodo-webhook'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthNativeRouteImport } from './routes/auth/native'
 
@@ -72,6 +74,16 @@ const ApiReplyRoute = ApiReplyRouteImport.update({
   path: '/api/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDodoCheckoutRoute = ApiDodoCheckoutRouteImport.update({
+  id: '/api/dodo-checkout',
+  path: '/api/dodo-checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDodoWebhookRoute = ApiDodoWebhookRouteImport.update({
+  id: '/api/dodo-webhook',
+  path: '/api/dodo-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -94,6 +106,8 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
+  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -108,6 +122,8 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
+  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -123,6 +139,8 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
   '/api/reply': typeof ApiReplyRoute
+  '/api/dodo-checkout': typeof ApiDodoCheckoutRoute
+  '/api/dodo-webhook': typeof ApiDodoWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -139,6 +157,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/api/dodo-checkout'
+    | '/api/dodo-webhook'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesByTo: FileRoutesByTo
@@ -153,6 +173,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/api/dodo-checkout'
+    | '/api/dodo-webhook'
     | '/auth/callback'
     | '/auth/native'
   id:
@@ -167,6 +189,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/you'
     | '/api/reply'
+    | '/api/dodo-checkout'
+    | '/api/dodo-webhook'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesById: FileRoutesById
@@ -258,6 +282,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/dodo-checkout': {
+      id: '/api/dodo-checkout'
+      path: '/api/dodo-checkout'
+      fullPath: '/api/dodo-checkout'
+      preLoaderRoute: typeof ApiDodoCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/dodo-webhook': {
+      id: '/api/dodo-webhook'
+      path: '/api/dodo-webhook'
+      fullPath: '/api/dodo-webhook'
+      preLoaderRoute: typeof ApiDodoWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -286,6 +324,8 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   YouRoute: YouRoute,
   ApiReplyRoute: ApiReplyRoute,
+  ApiDodoCheckoutRoute: ApiDodoCheckoutRoute,
+  ApiDodoWebhookRoute: ApiDodoWebhookRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthNativeRoute: AuthNativeRoute,
 }

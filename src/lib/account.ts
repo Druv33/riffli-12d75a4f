@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -29,7 +29,13 @@ export type AccountData = {
   balance: number;
   saved: Saved[];
   contacts: Contact[];
-  apps: { app_name: string; package_name: string | null; enabled: boolean; mode: string; preferences: AppProfile }[];
+  apps: {
+    app_name: string;
+    package_name: string | null;
+    enabled: boolean;
+    mode: string;
+    preferences: AppProfile;
+  }[];
   transactions: { id: string; amount: number; description: string; created_at: string }[];
 };
 
@@ -55,17 +61,45 @@ export function useAccount() {
   const query = useQuery({
     queryKey: ["riffli-account", userId],
     enabled: !!userId,
+    staleTime: 15000,
+    retry: 1,
     queryFn: async (): Promise<AccountData> => {
       const [profile, consent, wallet, saved, contacts, apps, transactions] = await Promise.all([
-        supabase.from("profiles").select("onboarded, display_name, avatar_url, preferences").eq("id", userId!).maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("onboarded, display_name, avatar_url, preferences")
+          .eq("id", userId!)
+          .maybeSingle(),
         supabase.from("consents").select("terms_version").eq("user_id", userId!).maybeSingle(),
         supabase.from("credit_wallets").select("balance").eq("user_id", userId!).maybeSingle(),
-        supabase.from("saved_replies").select("id, text, label, created_at").order("created_at", { ascending: false }).limit(100),
-        supabase.from("contacts").select("id, name, role, goal, notes").order("updated_at", { ascending: false }).limit(100),
-        supabase.from("app_controls").select("app_name, package_name, enabled, mode, preferences").order("app_name"),
-        supabase.from("credit_transactions").select("id, amount, description, created_at").order("created_at", { ascending: false }).limit(30),
+        supabase
+          .from("saved_replies")
+          .select("id, text, label, created_at")
+          .order("created_at", { ascending: false })
+          .limit(100),
+        supabase
+          .from("contacts")
+          .select("id, name, role, goal, notes")
+          .order("updated_at", { ascending: false })
+          .limit(100),
+        supabase
+          .from("app_controls")
+          .select("app_name, package_name, enabled, mode, preferences")
+          .order("app_name"),
+        supabase
+          .from("credit_transactions")
+          .select("id, amount, description, created_at")
+          .order("created_at", { ascending: false })
+          .limit(30),
       ]);
-      const error = profile.error || consent.error || wallet.error || saved.error || contacts.error || apps.error || transactions.error;
+      const error =
+        profile.error ||
+        consent.error ||
+        wallet.error ||
+        saved.error ||
+        contacts.error ||
+        apps.error ||
+        transactions.error;
       if (error) throw error;
       let ensuredBalance: number | undefined;
       if (!wallet.data || !profile.data) {
@@ -77,11 +111,17 @@ export function useAccount() {
       const draft = JSON.parse(localStorage.getItem("riffli-state-v1") || "{}") as Partial<State>;
       if (!profile.data?.onboarded && draft.onboarded) {
         await savePersonalisation(true);
-        const synced = await supabase.from("profiles").select("onboarded, display_name, avatar_url, preferences").eq("id", userId!).single();
+        const synced = await supabase
+          .from("profiles")
+          .select("onboarded, display_name, avatar_url, preferences")
+          .eq("id", userId!)
+          .single();
         if (synced.error) throw synced.error;
         profile.data = synced.data;
       }
-      const raw = (profile.data?.preferences ?? {}) as Partial<ReturnType<typeof preferencesFromState>>;
+      const raw = (profile.data?.preferences ?? {}) as Partial<
+        ReturnType<typeof preferencesFromState>
+      >;
       if (profile.data || ensuredBalance !== undefined) {
         setState({
           onboarded: profile.data?.onboarded ?? false,
@@ -96,18 +136,40 @@ export function useAccount() {
           custom: raw.custom ?? "",
           platform: raw.platform ?? "WhatsApp",
           profiles: raw.profiles ?? {},
-          saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
+          saved: (saved.data ?? []).map((r) => ({
+            id: r.id,
+            text: r.text,
+            label: r.label,
+            at: Date.parse(r.created_at),
+          })),
         });
       }
       return {
         consent: consent.data?.terms_version === TERMS_VERSION,
         onboarded: profile.data?.onboarded ?? false,
-        displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
+        displayName:
+          profile.data?.display_name ||
+          session?.user.user_metadata?.["full_name"] ||
+          "Riffli friend",
         avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.["avatar_url"] || null,
         balance: wallet.data?.balance ?? ensuredBalance ?? STARTER_CREDITS,
-        saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
-        contacts: (contacts.data ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, goal: c.goal, notes: c.notes })),
-        apps: (apps.data ?? []).map((a) => ({ ...a, preferences: (a.preferences ?? {}) as AppProfile })),
+        saved: (saved.data ?? []).map((r) => ({
+          id: r.id,
+          text: r.text,
+          label: r.label,
+          at: Date.parse(r.created_at),
+        })),
+        contacts: (contacts.data ?? []).map((c) => ({
+          id: c.id,
+          name: c.name,
+          role: c.role,
+          goal: c.goal,
+          notes: c.notes,
+        })),
+        apps: (apps.data ?? []).map((a) => ({
+          ...a,
+          preferences: (a.preferences ?? {}) as AppProfile,
+        })),
         transactions: transactions.data ?? [],
       };
     },
@@ -118,13 +180,18 @@ export function useAccount() {
 export function useRefreshAccount() {
   const client = useQueryClient();
   const { session } = useAuth();
-  return async () => { await client.invalidateQueries({ queryKey: ["riffli-account", session?.user.id] }); };
+  const userId = session?.user.id;
+  return useCallback(async () => {
+    await client.invalidateQueries({ queryKey: ["riffli-account", userId] });
+  }, [client, userId]);
 }
 
 export async function acceptTerms() {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
-  const { error } = await supabase.from("consents").upsert({ user_id: data.user.id, terms_version: TERMS_VERSION });
+  const { error } = await supabase
+    .from("consents")
+    .upsert({ user_id: data.user.id, terms_version: TERMS_VERSION });
   if (error) throw error;
 }
 
@@ -148,7 +215,9 @@ export async function savePersonalisation(onboarded = true) {
 export async function saveCloudReply(text: string, label: string) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to save");
-  const { error } = await supabase.from("saved_replies").insert({ user_id: data.user.id, text, label });
+  const { error } = await supabase
+    .from("saved_replies")
+    .insert({ user_id: data.user.id, text, label });
   if (error) throw error;
 }
 
@@ -163,23 +232,44 @@ export async function topUpCredits(pack: CreditPack) {
   return data;
 }
 
-export async function saveAppControl(appName: string, enabled: boolean, mode: string, packageName?: string) {
+export async function saveAppControl(
+  appName: string,
+  enabled: boolean,
+  mode: string,
+  packageName?: string,
+) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
-  const { error } = await supabase.from("app_controls").upsert({
-    user_id: data.user.id,
-    app_name: appName,
-    enabled,
-    mode,
-    package_name: packageName || null,
-  }, { onConflict: "user_id,app_name" });
+  const { error } = await supabase.from("app_controls").upsert(
+    {
+      user_id: data.user.id,
+      app_name: appName,
+      enabled,
+      mode,
+      package_name: packageName || null,
+    },
+    { onConflict: "user_id,app_name" },
+  );
   if (error) throw error;
 }
 
-export async function saveContact(contact: { id?: string; name: string; role: string; goal?: string; notes?: string }) {
+export async function saveContact(contact: {
+  id?: string;
+  name: string;
+  role: string;
+  goal?: string;
+  notes?: string;
+}) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
-  const row = { user_id: data.user.id, name: contact.name, role: contact.role, goal: contact.goal || null, notes: contact.notes || null, updated_at: new Date().toISOString() };
+  const row = {
+    user_id: data.user.id,
+    name: contact.name,
+    role: contact.role,
+    goal: contact.goal || null,
+    notes: contact.notes || null,
+    updated_at: new Date().toISOString(),
+  };
   const query = contact.id
     ? supabase.from("contacts").update(row).eq("id", contact.id)
     : supabase.from("contacts").insert(row);
@@ -190,8 +280,14 @@ export async function saveContact(contact: { id?: string; name: string; role: st
 export function useNativeCreditAlert(balance: number) {
   useEffect(() => {
     if (balance !== 0) return;
-    import("@/lib/native").then(({ Riff, isAndroidApp }) => {
-      if (isAndroidApp()) Riff.notify({ title: "Riff needs a top-up", body: "Your credits are finished. Add credits to keep asking Riff." }).catch(() => {});
-    }).catch(() => {});
+    import("@/lib/native")
+      .then(({ Riff, isAndroidApp }) => {
+        if (isAndroidApp())
+          Riff.notify({
+            title: "Riff needs a top-up",
+            body: "Your credits are finished. Add credits to keep asking Riff.",
+          }).catch(() => {});
+      })
+      .catch(() => {});
   }, [balance]);
 }

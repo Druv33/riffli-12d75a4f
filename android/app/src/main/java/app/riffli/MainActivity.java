@@ -9,10 +9,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    public static boolean foreground = false;
+    public static volatile boolean foreground = false;
 
     @Override public void onResume() {
         super.onResume();
+        RiffBubbleService.hideNow(this);
         foreground = true;
         RiffBubbleService.hideSetupGuideOverlay();
         RiffPlugin.notifyAppResumed();
@@ -21,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onPause() {
         foreground = false;
         super.onPause();
+        if (RiffAccessibilityService.instance != null) RiffAccessibilityService.instance.refreshWindow();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {

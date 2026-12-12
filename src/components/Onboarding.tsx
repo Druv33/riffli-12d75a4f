@@ -1,6 +1,14 @@
 import { Button } from "@/components/ui/button";
 import { useState, useEffect, useRef } from "react";
-import { BriefcaseBusiness, Check, ChevronLeft, Heart, MessageCircle, Sparkles, Users } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  Check,
+  ChevronLeft,
+  Heart,
+  MessageCircle,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { Riff, type Mood } from "./Riff";
 import { haptic } from "./Shell";
 import { setState } from "@/lib/store";
@@ -16,7 +24,12 @@ const FOCUS = [
 ];
 const LANGS = ["Auto", "English", "Spanish", "French", "Hindi", "Roman Hinglish"];
 const STYLES = ["Auto", "Natural", "Friendly", "Confident", "Professional"];
-const CHALLENGES = ["I don't know what to say", "My replies sound dry", "Conversations fade away", "I overthink every message"];
+const CHALLENGES = [
+  "I don't know what to say",
+  "My replies sound dry",
+  "Conversations fade away",
+  "I overthink every message",
+];
 const EMOJIS = ["None", "Minimal", "Match conversation"];
 const SAMPLE = [
   {
@@ -53,7 +66,12 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const [sample, setSample] = useState(0);
   const [picks, setPicks] = useState<Record<number, number>>({});
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    },
+    [],
+  );
   const [saving, setSaving] = useState(false);
   const total = 5;
 
@@ -97,7 +115,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const advance = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     const from = step;
-    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 380);
+    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 160);
   };
 
   const chooseSampleReply = (replyIndex: number) => {
@@ -108,7 +126,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     const count = Object.keys(nextPicks).length;
     if (count < CALIBRATION_TARGET) {
       const nextScenario = (sample + 1) % SAMPLE.length;
-      advanceTimer.current = setTimeout(() => setSample(nextScenario), 320);
+      advanceTimer.current = setTimeout(() => setSample(nextScenario), 150);
     }
   };
 
@@ -118,39 +136,72 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     <main className="select-none mx-auto flex min-h-dvh max-w-md flex-col bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1rem)]">
       <div className="mb-3 flex h-10 items-center justify-between">
         {step > 0 ? (
-          <Button variant="ghost" aria-label="Back" onClick={() => setStep((s) => s - 1)} className="grid size-10 place-items-center rounded-full bg-muted">
+          <Button
+            variant="ghost"
+            aria-label="Back"
+            onClick={() => {
+              if (advanceTimer.current) clearTimeout(advanceTimer.current);
+              setStep((s) => s - 1);
+            }}
+            className="grid size-10 place-items-center rounded-full bg-muted"
+          >
             <ChevronLeft className="size-5" />
           </Button>
         ) : (
           <span className="font-display text-2xl font-extrabold text-primary">riffli</span>
         )}
-        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">{step + 1} of {total + 1}</span>
+        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-extrabold text-muted-foreground">
+          {step + 1} of {total}
+        </span>
       </div>
       <div className="flex gap-1.5">
         {Array.from({ length: total }, (_, i) => (
-          <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${i <= step ? "bg-primary" : "bg-muted"}`} />
+          <div
+            key={i}
+            className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${i <= step ? "bg-primary" : "bg-muted"}`}
+          />
         ))}
       </div>
       <div key={step} className="anim-pop mt-5 flex-1">
         <div className="flex items-center gap-3">
-          <div className="shrink-0"><Riff size={64} mood={moods[step] ?? "happy"} /></div>
+          <div className="shrink-0">
+            <Riff size={64} mood={moods[step] ?? "happy"} />
+          </div>
           <p className="rounded-2xl rounded-tl-md bg-butter px-4 py-3 text-sm font-extrabold leading-snug">
-            {[
-              "I'll learn what you need—no generic replies.",
-              "I'll turn that into your superpower.",
-              "Any language. Your natural voice.",
-              "Tiny details make replies feel human.",
-              calibrationDone ? "Style calibrated! Ready to meet your Riff." : "Pick 2 replies that sound most like you.",
-            ][step]}
+            {
+              [
+                "I'll learn what you need—no generic replies.",
+                "I'll turn that into your superpower.",
+                "Any language. Your natural voice.",
+                "Tiny details make replies feel human.",
+                calibrationDone
+                  ? "Style calibrated! Ready to meet your Riff."
+                  : "Pick 2 replies that sound most like you.",
+              ][step]
+            }
           </p>
         </div>
 
         {step === 0 && (
           <>
-            <Heading title="What should Riff help with?" sub="Choose your main goal. You can use every mode later." />
+            <Heading
+              title="What should Riff help with?"
+              sub="Choose your main goal. You can use every mode later."
+            />
             <div className="mt-4 space-y-2">
               {FOCUS.map((f, i) => (
-                <Option key={f.label} label={f.label} hint={f.hint} active={focus === f.label} delay={i * 35} onClick={() => { setFocus(f.label); advance(); }} Icon={f.Icon} />
+                <Option
+                  key={f.label}
+                  label={f.label}
+                  hint={f.hint}
+                  active={focus === f.label}
+                  delay={i * 12}
+                  onClick={() => {
+                    setFocus(f.label);
+                    advance();
+                  }}
+                  Icon={f.Icon}
+                />
               ))}
             </div>
           </>
@@ -158,10 +209,22 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
 
         {step === 1 && (
           <>
-            <Heading title="What's your biggest challenge?" sub="Riff will prioritize this in every suggestion." />
+            <Heading
+              title="What's your biggest challenge?"
+              sub="Riff will prioritize this in every suggestion."
+            />
             <div className="mt-4 space-y-2.5">
               {CHALLENGES.map((c, i) => (
-                <Option key={c} label={c} active={challenge === c} delay={i * 40} onClick={() => { setChallenge(c); advance(); }} />
+                <Option
+                  key={c}
+                  label={c}
+                  active={challenge === c}
+                  delay={i * 12}
+                  onClick={() => {
+                    setChallenge(c);
+                    advance();
+                  }}
+                />
               ))}
             </div>
             <div className="mt-4 rounded-2xl bg-accent/60 p-4 text-sm font-bold text-accent-foreground">
@@ -172,10 +235,15 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
 
         {step === 2 && (
           <>
-            <Heading title="Which language feels like you?" sub="Auto matches any conversation's language and script worldwide." />
+            <Heading
+              title="Which language feels like you?"
+              sub="Auto matches any conversation's language and script worldwide."
+            />
             <div className="mt-5 flex flex-wrap gap-2">
               {LANGS.map((l) => (
-                <Pill key={l} active={lang === l} onClick={() => setLang(l)}>{l === "Auto" ? "Auto detect" : l}</Pill>
+                <Pill key={l} active={lang === l} onClick={() => setLang(l)}>
+                  {l === "Auto" ? "Auto detect" : l}
+                </Pill>
               ))}
             </div>
             <div className="mt-6">
@@ -198,11 +266,20 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
 
         {step === 3 && (
           <>
-            <Heading title="How should Riff write?" sub="These become your defaults—not restrictions." />
+            <Heading
+              title="How should Riff write?"
+              sub="These become your defaults—not restrictions."
+            />
             <p className="section-label mt-6">Emoji style</p>
             <div className="space-y-2">
               {EMOJIS.map((e) => (
-                <Option key={e} label={e} active={emoji === e} delay={0} onClick={() => setEmoji(e)} />
+                <Option
+                  key={e}
+                  label={e}
+                  active={emoji === e}
+                  delay={0}
+                  onClick={() => setEmoji(e)}
+                />
               ))}
             </div>
             <div className="mt-5 card-soft rounded-2xl p-4">
@@ -218,13 +295,20 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
           <>
             <div className="mt-5 flex items-start justify-between gap-2">
               <div>
-                <h1 className="font-display text-[28px] font-extrabold leading-tight">Which reply sounds like you?</h1>
+                <h1 className="font-display text-[28px] font-extrabold leading-tight">
+                  Which reply sounds like you?
+                </h1>
                 <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                  {calibrationDone ? "2 of 2 calibrated — tap below to continue." : "Tap 2 quick picks to calibrate your style."}
+                  {calibrationDone
+                    ? "2 of 2 calibrated — tap below to continue."
+                    : "Tap 2 quick picks to calibrate your style."}
                 </p>
               </div>
-              <span className={`mt-1 shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${calibrationDone ? "bg-accent text-accent-foreground" : "bg-butter text-warm-foreground"}`}>
-                {Math.min(pickedCount, CALIBRATION_TARGET)}/{CALIBRATION_TARGET} {calibrationDone ? "✓" : ""}
+              <span
+                className={`mt-1 shrink-0 rounded-full px-3 py-1 text-xs font-extrabold ${calibrationDone ? "bg-accent text-accent-foreground" : "bg-butter text-warm-foreground"}`}
+              >
+                {Math.min(pickedCount, CALIBRATION_TARGET)}/{CALIBRATION_TARGET}{" "}
+                {calibrationDone ? "✓" : ""}
               </span>
             </div>
             <div key={sample} className="anim-pop">
@@ -248,7 +332,9 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
                         </span>
                         {reply}
                       </span>
-                      <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+                      <span
+                        className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+                      >
                         {selected && <Check className="size-3.5" strokeWidth={3.5} />}
                       </span>
                     </button>
@@ -294,11 +380,28 @@ function Heading({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function Option({ label, hint, active, onClick, delay, Icon }: { label: string; hint?: string | undefined; active: boolean; onClick: () => void; delay: number; Icon?: typeof MessageCircle }) {
+function Option({
+  label,
+  hint,
+  active,
+  onClick,
+  delay,
+  Icon,
+}: {
+  label: string;
+  hint?: string | undefined;
+  active: boolean;
+  onClick: () => void;
+  delay: number;
+  Icon?: typeof MessageCircle;
+}) {
   return (
     <Button
       variant="ghost"
-      onClick={() => { haptic(); onClick(); }}
+      onClick={() => {
+        haptic();
+        onClick();
+      }}
       style={{ animationDelay: `${Math.min(delay, 60)}ms` }}
       className={`anim-pop press flex h-auto min-h-14 w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left ${active ? "border-primary bg-primary/10" : "border-border bg-card"}`}
     >
@@ -309,14 +412,24 @@ function Option({ label, hint, active, onClick, delay, Icon }: { label: string; 
           {hint && <span className="block text-xs font-medium text-muted-foreground">{hint}</span>}
         </span>
       </span>
-      <span className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+      >
         {active && <Check className="size-3.5" strokeWidth={3.5} />}
       </span>
     </Button>
   );
 }
 
-function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function Pill({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <Button
       variant="ghost"

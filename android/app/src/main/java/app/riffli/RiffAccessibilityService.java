@@ -4,7 +4,10 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.view.KeyEvent;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.ColorSpace;
@@ -53,7 +56,15 @@ public class RiffAccessibilityService extends AccessibilityService {
         "com.bumble.app", "co.hinge.app", "org.telegram.messenger", "org.thoughtcrime.securesms",
         "com.snapchat.android", "com.facebook.orca", "com.facebook.katana", "com.discord",
         "com.google.android.apps.messaging", "com.linkedin.android", "com.twitter.android",
-        "com.Slack", "com.microsoft.teams", "com.google.android.gm"
+        "com.Slack", "com.microsoft.teams", "com.google.android.gm",
+        "co.yellw.yellowapp", "com.aisle.app", "com.ftw_and_co.happn", "enterprises.dating.boo",
+        "com.okcupid.okcupid", "com.dilmil.app", "com.trulymadly.android.app", "com.quackquack",
+        "com.badoo.mobile", "com.schmooze.app", "com.grindrapp.android", "com.tantan.app",
+        "com.pof.android", "com.match.android.matchmobile", "com.coffeemeetsbagel", "com.pure.app"
+    ));
+    private static final Set<String> COMMENT_APPS = new HashSet<>(Arrays.asList(
+        "com.google.android.youtube", "com.instagram.android", "com.instagram.barcelona",
+        "com.zhiliaoapp.musically", "com.reddit.frontpage", "com.facebook.katana", "com.twitter.android"
     ));
     private static final Set<String> ASSISTANT_APPS = new HashSet<>(Arrays.asList(
         "com.android.chrome", "com.openai.chatgpt", "com.google.android.apps.bard",
@@ -62,7 +73,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         "com.vivo.gallery", "com.oneplus.gallery", "com.android.gallery3d",
         "com.google.android.apps.nbu.files", "com.instagram.barcelona", "com.zhiliaoapp.musically",
         "com.pinterest", "com.google.android.keep", "com.google.android.apps.docs",
-        "com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.flipkart.android"
+        "com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.spotify.music", "com.reddit.frontpage", "co.yellw.yellowapp"
     ));
     private static final Set<String> NOISE_LABELS = new HashSet<>(Arrays.asList(
         "online", "typing...", "typing…", "today", "yesterday", "message", "type a message",
@@ -109,6 +120,15 @@ public class RiffAccessibilityService extends AccessibilityService {
         APP_ALIASES.put("tinder", "com.tinder");
         APP_ALIASES.put("bumble", "com.bumble.app");
         APP_ALIASES.put("hinge", "co.hinge.app");
+        APP_ALIASES.put("yubo", "co.yellw.yellowapp");
+        APP_ALIASES.put("aisle", "com.aisle.app");
+        APP_ALIASES.put("happn", "com.ftw_and_co.happn");
+        APP_ALIASES.put("boo", "enterprises.dating.boo");
+        APP_ALIASES.put("okcupid", "com.okcupid.okcupid");
+        APP_ALIASES.put("badoo", "com.badoo.mobile");
+        APP_ALIASES.put("dil mil", "com.dilmil.app");
+        APP_ALIASES.put("trulymadly", "com.trulymadly.android.app");
+        APP_ALIASES.put("quackquack", "com.quackquack");
         APP_ALIASES.put("play store", "com.android.vending");
         APP_ALIASES.put("settings", "com.android.settings");
         APP_ALIASES.put("messages", "com.google.android.apps.messaging");
@@ -168,12 +188,81 @@ public class RiffAccessibilityService extends AccessibilityService {
             disabledPackages.clear();
             disabledPackages.addAll(savedDisabled);
         }
+        Set<String> savedApps = pref.getStringSet("enabledApps", null);
+        if (savedApps != null) {
+            enabledApps.clear();
+            enabledApps.addAll(savedApps);
+        }
+    }
+
+    private boolean matchesEnabledAppLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            String label = String.valueOf(pm.getApplicationLabel(ai)).trim().toLowerCase(Locale.ROOT);
+            for (String name : enabledApps) {
+                if (name == null) continue;
+                String n = name.trim().toLowerCase(Locale.ROOT);
+                if (!n.isEmpty() && (label.equals(n) || label.contains(n) || pkg.toLowerCase(Locale.ROOT).contains(n))) {
+                    return true;
+                }
+            }
+            boolean otherDatingOn = enabledApps.isEmpty() || enabledApps.contains("Other dating") || enabledApps.contains("Other dating apps");
+            if (otherDatingOn && Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_SOCIAL) {
+                return true;
+            }
+            if (otherDatingOn) {
+                String combined = (pkg + " " + label).toLowerCase(Locale.ROOT);
+                if (combined.contains("dating") || combined.contains("match") || combined.contains("swipe") || combined.contains("yubo") || combined.contains("flirt") || combined.contains("meet")) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private boolean allowed(String pkg) {
         if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) return false;
         if (disabledPackages.contains(pkg)) return false;
-        return enabledPackages.contains(pkg) || CHAT_APPS.contains(pkg) || ASSISTANT_APPS.contains(pkg) || pkg.contains("gallery");
+        return enabledPackages.contains(pkg)
+            || CHAT_APPS.contains(pkg)
+            || ASSISTANT_APPS.contains(pkg)
+            || pkg.contains("gallery")
+            || matchesEnabledAppLabel(pkg);
+    }
+
+    public String getInstalledAppsSummary() {
+        try {
+            PackageManager pm = getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN, null);
+            i.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
+            List<String> names = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (ResolveInfo ri : list) {
+                if (ri == null || ri.activityInfo == null) continue;
+                String lbl = String.valueOf(ri.loadLabel(pm)).trim();
+                if (!lbl.isEmpty() && seen.add(lbl.toLowerCase(Locale.ROOT))) {
+                    names.add(lbl);
+                    if (names.size() >= 45) break;
+                }
+            }
+            return String.join(", ", names);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    public boolean dispatchMediaKey(int keyCode) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return false;
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /** True only when user is inside a real messaging/email chat conversation with an editable reply box. */
@@ -227,7 +316,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return;
             }
             lastPackage = activePkg;
-            boolean chatMode = CHAT_APPS.contains(activePkg) && appRoot != null && findEditable(appRoot) != null;
+            boolean chatMode = (CHAT_APPS.contains(activePkg) || COMMENT_APPS.contains(activePkg) || matchesEnabledAppLabel(activePkg)) && appRoot != null && findEditable(appRoot) != null;
             lastDetectedChatMode = chatMode;
             if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
                 try {
@@ -331,8 +420,8 @@ public class RiffAccessibilityService extends AccessibilityService {
     public boolean performHorizontalSwipe(boolean swipeLeft) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float y = dm.heightPixels * 0.5f;
-        float startX = swipeLeft ? dm.widthPixels * 0.80f : dm.widthPixels * 0.20f;
-        float endX = swipeLeft ? dm.widthPixels * 0.20f : dm.widthPixels * 0.80f;
+        float startX = swipeLeft ? dm.widthPixels * 0.85f : dm.widthPixels * 0.15f;
+        float endX = swipeLeft ? dm.widthPixels * 0.10f : dm.widthPixels * 0.90f;
         Path path = new Path();
         path.moveTo(startX, y);
         path.lineTo(endX, y);

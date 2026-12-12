@@ -20,11 +20,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link
               key={to}
               to={to}
-              className="press flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-bold text-muted-foreground"
-              activeProps={{ className: "bg-accent text-accent-foreground" }}
+              className="press flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-bold text-muted-foreground transition-colors"
+              activeProps={{ className: "bg-foreground text-background shadow-xs" }}
               activeOptions={{ exact: true }}
             >
-              <Icon className="size-5" strokeWidth={2.4} />
+              <Icon className="size-5" strokeWidth={2.3} />
               {label}
             </Link>
           ))}
@@ -36,10 +36,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
 export function Chip({ active, onClick, children }: { active?: boolean; onClick?: () => void; children: ReactNode }) {
   return (
-    <Button variant="ghost"
+    <Button
+      variant="ghost"
       type="button"
       onClick={onClick}
-      className={`press h-auto shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-bold ${active ? "border-accent-foreground/20 bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground"}`}
+      className={`press h-auto shrink-0 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-bold transition-all ${
+        active
+          ? "border-foreground bg-foreground text-background shadow-xs"
+          : "border-border bg-card text-foreground/80 hover:border-foreground/25"
+      }`}
     >
       {children}
     </Button>

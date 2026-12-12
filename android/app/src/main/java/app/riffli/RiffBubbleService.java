@@ -427,7 +427,7 @@ public class RiffBubbleService extends Service {
         Bitmap largeIcon = BitmapFactory.decodeResource(getResources(), R.drawable.riff_bubble_img);
         Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ch) : new Notification.Builder(this);
         Notification n = nb
-            .setSmallIcon(R.drawable.riff_bubble)
+            .setSmallIcon(R.drawable.ic_stat_riff).setColor(0xFFFF5A36)
             .setLargeIcon(largeIcon)
             .setColor(Color.parseColor("#FF6B35"))
             .setOngoing(true)
@@ -864,6 +864,33 @@ public class RiffBubbleService extends Service {
             return true;
         }
 
+        // Media playback controls (Spotify / YouTube Music / active player)
+        if ((p.contains("stop") || p.contains("pause") || p.contains("band")) && (p.contains("song") || p.contains("music") || p.contains("gaana") || p.contains("spotify"))) {
+            final boolean isStop = p.contains("stop") || p.contains("band");
+            setStatus(isStop ? "Stopping music…" : "Pausing music…");
+            new Thread(() -> {
+                reader.dispatchMediaKey(isStop ? android.view.KeyEvent.KEYCODE_MEDIA_PAUSE : android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                ui.post(() -> {
+                    Toast.makeText(this, isStop ? "Music paused" : "Toggled playback", Toast.LENGTH_SHORT).show();
+                    closePanel();
+                });
+            }).start();
+            return true;
+        }
+        if ((p.contains("next") || p.contains("agla")) && (p.contains("song") || p.contains("track") || p.contains("gaana"))) {
+            new Thread(() -> {
+                reader.dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT);
+                ui.post(() -> { Toast.makeText(this, "Next track", Toast.LENGTH_SHORT).show(); closePanel(); });
+            }).start();
+            return true;
+        }
+        if ((p.contains("previous") || p.contains("pichla") || p.contains("prev")) && (p.contains("song") || p.contains("track") || p.contains("gaana"))) {
+            new Thread(() -> {
+                reader.dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                ui.post(() -> { Toast.makeText(this, "Previous track", Toast.LENGTH_SHORT).show(); closePanel(); });
+            }).start();
+            return true;
+        }
         // 11. Pure Scroll / Swipe
         boolean asksScroll = p.contains("scroll") || p.contains("swipe") || p.contains("next reel") || p.contains("previous reel") || p.contains("prev reel");
         boolean asksAnalysis = p.contains("analy") || p.contains("summar") || p.contains("delete") || p.contains("clean") || p.contains("review") || p.contains("explain") || p.contains("tell") || p.contains("bata") || p.contains("konsi") || p.contains("which") || p.contains("best") || p.contains("caption");
@@ -1046,7 +1073,11 @@ public class RiffBubbleService extends Service {
             } else if (asksGallerySelect) {
                 enrichedCmd = cmd + " [AGENT_HINT: Inspect all frames and interactive [photo] @(x,y) coordinates. Explain clearly which blurry/duplicate/clutter photos to delete AND include actions: first {type:'long_press', x:..., y:...} then {type:'tap', x:..., y:...} on the recommended photo coordinates to select them (do NOT click Delete!).]";
             }
-            fetchFromApi("assistant", scan.text, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, enrichedCmd, seq);
+            String installedList = reader != null ? reader.getInstalledAppsSummary() : "";
+            String fullScanText = (installedList != null && !installedList.isEmpty())
+                ? (scan.text + "\n\nINSTALLED_APPS: " + installedList)
+                : scan.text;
+            fetchFromApi("assistant", fullScanText, scan.images, scan.interactiveElements, "Auto", selectedPackage, cmd, enrichedCmd, seq);
         }).start();
     }
 
@@ -1791,6 +1822,27 @@ public class RiffBubbleService extends Service {
                 case "like":
                     reader.likeCurrentMedia();
                     break;
+                case "swipe_left":
+                    reader.performHorizontalSwipe(true);
+                    try { Thread.sleep(360); } catch (InterruptedException ignored) {}
+                    break;
+                case "swipe_right":
+                    reader.performHorizontalSwipe(false);
+                    try { Thread.sleep(360); } catch (InterruptedException ignored) {}
+                    break;
+                case "play_pause":
+                case "stop_media":
+                    reader.dispatchMediaKey("stop_media".equals(type) ? android.view.KeyEvent.KEYCODE_MEDIA_PAUSE : android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                    try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+                    break;
+                case "next_track":
+                    reader.dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT);
+                    try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+                    break;
+                case "prev_track":
+                    reader.dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                    try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+                    break;
                 case "scroll":
                     if ("left".equalsIgnoreCase(dir)) reader.performHorizontalSwipe(true);
                     else if ("right".equalsIgnoreCase(dir)) reader.performHorizontalSwipe(false);
@@ -1840,7 +1892,7 @@ public class RiffBubbleService extends Service {
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("riff_account", "Riffli account", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(this, 22, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "riff_account") : new Notification.Builder(this);
-        nm.notify(22, builder.setSmallIcon(R.drawable.riff_bubble).setContentTitle("Riff needs a top-up").setContentText("Your credits are finished. Tap to add more—no subscription.").setAutoCancel(true).setContentIntent(open).build());
+        nm.notify(22, builder.setSmallIcon(R.drawable.ic_stat_riff).setColor(0xFFFF5A36).setContentTitle("Riff needs a top-up").setContentText("Your credits are finished. Tap to add more—no subscription.").setAutoCancel(true).setContentIntent(open).build());
     }
 
     /** Draws a crisp minimalist Copy or Bookmark icon button (zero text!). */
@@ -2034,34 +2086,67 @@ public class RiffBubbleService extends Service {
         showLoading(false, null);
         resultsBox.removeAllViews();
         status.setText(creditsLeft >= 0 ? "Tap a reply to insert · " + creditsLeft + " credits left" : "Tap a reply to insert");
-        String[] colors = {"#FFF0B8", "#E4DAFF", "#C3EEDC"};
+        String[] borders = {"#F3D5B5", "#E2D9F3", "#F7CFD8"};
         int count = Math.min(3, s.length());
         for (int i = 0; i < count; i++) {
             JSONObject o = s.optJSONObject(i);
             if (o == null) continue;
             final String text = o.optString("text", "").trim();
             if (text.isEmpty()) continue;
-            String lbl = o.optString("label", "Reply").toUpperCase(Locale.ROOT);
-            TextView card = new TextView(this);
-            android.text.SpannableString sp = new android.text.SpannableString(lbl + "\n" + text);
-            int ll = lbl.length();
-            sp.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, ll, 0);
-            sp.setSpan(new android.text.style.RelativeSizeSpan(.72f), 0, ll, 0);
-            sp.setSpan(new android.text.style.ForegroundColorSpan(Color.parseColor("#77717D")), 0, ll, 0);
-            card.setText(sp);
-            card.setLineSpacing(dp(1), 1f);
-            card.setTextColor(Color.parseColor("#24212B"));
-            card.setTextSize(13);
-            card.setPadding(dp(10), dp(7), dp(10), dp(7));
+            final String rawLabel = o.optString("label", "Reply").trim();
+            String lbl = rawLabel.toUpperCase(Locale.ROOT);
+
+            LinearLayout cardWrap = new LinearLayout(this);
+            cardWrap.setOrientation(LinearLayout.VERTICAL);
+            cardWrap.setPadding(dp(11), dp(8), dp(11), dp(8));
             GradientDrawable g = new GradientDrawable();
-            g.setColor(Color.WHITE);
-            g.setCornerRadius(dp(14));
-            g.setStroke(dp(2), Color.parseColor(colors[i % 3]));
-            card.setBackground(g);
+            g.setColor(Color.parseColor("#FFFFFF"));
+            g.setCornerRadius(dp(16));
+            g.setStroke(dp(1), Color.parseColor(borders[i % 3]));
+            cardWrap.setBackground(g);
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView badge = new TextView(this);
+            badge.setText(lbl);
+            badge.setTextSize(10);
+            badge.setTypeface(null, Typeface.BOLD);
+            badge.setTextColor(Color.parseColor("#6B5B53"));
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            topRow.addView(badge, badgeLp);
+
+            final ImageView copyBtn = iconActionButton(false);
+            copyBtn.setOnClickListener(v -> {
+                vibrateShort(15);
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Riff", text));
+                Toast.makeText(this, "Copied!", Toast.LENGTH_SHORT).show();
+            });
+            final ImageView saveBtn = iconActionButton(true);
+            saveBtn.setOnClickListener(v -> {
+                vibrateShort(15);
+                saveAnswerToCloud(text, rawLabel.isEmpty() ? "Reply" : rawLabel, saveBtn);
+            });
+            LinearLayout.LayoutParams iconLp1 = new LinearLayout.LayoutParams(dp(28), dp(28));
+            LinearLayout.LayoutParams iconLp2 = new LinearLayout.LayoutParams(dp(28), dp(28));
+            iconLp2.leftMargin = dp(6);
+            topRow.addView(copyBtn, iconLp1);
+            topRow.addView(saveBtn, iconLp2);
+            cardWrap.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
+
+            TextView body = new TextView(this);
+            body.setText(text);
+            body.setLineSpacing(dp(2), 1f);
+            body.setTextColor(Color.parseColor("#1D1B22"));
+            body.setTextSize(13.5f);
+            body.setPadding(0, dp(4), 0, dp(2));
+            cardWrap.addView(body, new LinearLayout.LayoutParams(-1, -2));
+
+            cardWrap.setOnClickListener(v -> pick(text));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
-            card.setOnClickListener(v -> pick(text));
-            resultsBox.addView(card, lp);
+            lp.topMargin = dp(7);
+            resultsBox.addView(cardWrap, lp);
         }
         TextView again = pill("↻  Regenerate · 1 credit", false);
         again.setTextSize(12);

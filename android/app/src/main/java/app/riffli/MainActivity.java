@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Window;
+import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
@@ -38,6 +40,24 @@ public class MainActivity extends BridgeActivity {
         styleSystemBars();
         readShare(getIntent());
         readAuth(getIntent());
+
+        // Navigate back inside the app's tabs/pages instead of immediately exiting to phone home screen
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null && wv.canGoBack()) {
+                    String currentUrl = wv.getUrl();
+                    boolean isRoot = currentUrl != null && (currentUrl.endsWith(".app/") || currentUrl.endsWith(".app"));
+                    if (!isRoot) {
+                        wv.goBack();
+                        return;
+                    }
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
     }
 
     private void styleSystemBars() {

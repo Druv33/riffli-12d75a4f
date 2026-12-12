@@ -1,10 +1,80 @@
-import { BriefcaseBusiness, Heart, MessageCircle } from "lucide-react";
+import { BriefcaseBusiness, Heart } from "lucide-react";
 import { PLATFORM_ICONS } from "@/lib/platform-icons";
+
+const CUSTOM_BRAND_STYLES: Record<string, { bg: string; fg: string; text: string }> = {
+  yubo: { bg: "linear-gradient(135deg, #FFE135 0%, #FFB800 100%)", fg: "#1C1917", text: "Y" },
+  spotify: { bg: "linear-gradient(135deg, #1ED760 0%, #1DB954 100%)", fg: "#FFFFFF", text: "♪" },
+  happn: { bg: "linear-gradient(135deg, #00A8E8 0%, #007EA7 100%)", fg: "#FFFFFF", text: "h" },
+  boo: { bg: "linear-gradient(135deg, #4FE3C1 0%, #2EC4B6 100%)", fg: "#0F172A", text: "B" },
+  "dil mil": { bg: "linear-gradient(135deg, #FF4D6D 0%, #C9184A 100%)", fg: "#FFFFFF", text: "DM" },
+  trulymadly: { bg: "linear-gradient(135deg, #FF5E7E 0%, #E63946 100%)", fg: "#FFFFFF", text: "TM" },
+  quackquack: { bg: "linear-gradient(135deg, #FF7B54 0%, #E04F26 100%)", fg: "#FFFFFF", text: "QQ" },
+  schmooze: { bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)", fg: "#FFFFFF", text: "S" },
+  grindr: { bg: "linear-gradient(135deg, #FFB703 0%, #FB8500 100%)", fg: "#1C1917", text: "G" },
+  notion: { bg: "linear-gradient(135deg, #27272A 0%, #18181B 100%)", fg: "#FFFFFF", text: "N" },
+  reddit: { bg: "linear-gradient(135deg, #FF5700 0%, #E03D00 100%)", fg: "#FFFFFF", text: "r/" },
+  twitch: { bg: "linear-gradient(135deg, #9146FF 0%, #6441A5 100%)", fg: "#FFFFFF", text: "Tw" },
+};
+
+const PALETTES = [
+  { bg: "linear-gradient(135deg, #FF6B4A 0%, #E84A27 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #6366F1 0%, #4338CA 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #0EA5E9 0%, #0369A1 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #EC4899 0%, #BE185D 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #F59E0B 0%, #D97706 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #14B8A6 0%, #0F766E 100%)", fg: "#FFFFFF" },
+  { bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)", fg: "#FFFFFF" },
+];
+
+function hashName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]![0] || ""}${parts[1]![0] || ""}`.toUpperCase();
+  return (name.trim().slice(0, 2) || "A").toUpperCase();
+}
 
 export function PlatformIcon({ name, className = "size-10" }: { name: string; className?: string }) {
   const src = PLATFORM_ICONS[name];
-  const Fallback = name === "Business chat" ? BriefcaseBusiness : name === "Other dating" ? Heart : MessageCircle;
-  return <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-card ${className}`}>
-    {src ? <img src={src} alt={`${name} icon`} className="size-full rounded-[inherit] object-contain p-1" /> : <Fallback className="size-5 text-muted-foreground" />}
-  </span>;
+  if (src) {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-card ${className}`}>
+        <img src={src} alt={`${name} icon`} className="size-full rounded-[inherit] object-contain p-1" />
+      </span>
+    );
+  }
+  if (name === "Business chat") {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-foreground text-background shadow-xs ${className}`}>
+        <BriefcaseBusiness className="size-5" />
+      </span>
+    );
+  }
+  if (name === "Other dating") {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${className}`}
+        style={{ background: "linear-gradient(135deg, #FF5A7A 0%, #E11D48 100%)" }}
+      >
+        <Heart className="size-5 fill-current" />
+      </span>
+    );
+  }
+  const key = name.trim().toLowerCase();
+  const brand = CUSTOM_BRAND_STYLES[key];
+  const palette = brand || PALETTES[hashName(key) % PALETTES.length]!;
+  const text = brand ? brand.text : getInitials(name);
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl font-display text-sm font-black tracking-tight shadow-xs ${className}`}
+      style={{ background: palette.bg, color: palette.fg }}
+      aria-hidden="true"
+    >
+      {text}
+    </span>
+  );
 }

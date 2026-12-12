@@ -21,7 +21,7 @@ export type ReplyInput = {
 };
 
 export type DeviceAction = {
-  type: "tap" | "double_tap" | "click_text" | "type" | "scroll" | "auto_scroll" | "open_app" | "play_youtube" | "back" | "home" | "wait";
+  type: "tap" | "double_tap" | "click_text" | "type" | "scroll" | "auto_scroll" | "open_app" | "play_youtube" | "swipe_left" | "swipe_right" | "play_pause" | "next_track" | "prev_track" | "stop_media" | "back" | "home" | "wait";
   x: number;
   y: number;
   text: string;
@@ -53,6 +53,8 @@ Rules:
 - Global Auto-Language Detection: accurately detect the conversation's exact language, dialect, and script worldwide (English, Spanish, French, German, Portuguese, Arabic, Hindi, Roman Hinglish, Gujarati, Japanese, Korean, Indonesian, etc.). Match the latest message's language & script naturally unless the user explicitly forced another language.
 - Auto-tone & Email intelligence: adapt automatically to WhatsApp/DM vs Gmail/Outlook/LinkedIn/Slack. For emails (Gmail/Outlook/Teams), write clean, ready-to-send email replies with appropriate greeting/sign-off. Never flirt during conflict, distress or professional exchanges.
 - Return EXACTLY 3 genuinely different, send-ready replies: "Natural" (authentic everyday), "Smart" (emotionally intelligent and strategic), "Custom" (best match of tone, user's custom request, and goal). Keep chat replies crisp (1–2 sentences) and email replies appropriately structured.
+- SOCIAL COMMENTS (YouTube, Instagram, Reels, Shorts, TikTok, X, Facebook, Reddit): If the screen shows a post, video, reel, or an "Add a comment" box, write 3 engaging, human, scroll-stopping comments specifically referencing the visible video/post/creator and matching the viewer's language (English, Hinglish, Hindi, Gujarati, etc.) — never generic praise like "Nice video!".
+- SMART ACTIONS & PERSONAL STYLE: Strictly honor the selected Goal/mode (e.g. "Close the deal", "Payment reminder", "Translate", "Set a boundary", "Caption & title ideas", "Improve my dating profile", "Find photos to clean up", "Summarize this screen", "Guide me") AND the user's exact Length, Emoji, Formality/Playfulness/Directness sliders, and custom style instructions.
 - Always set "actions" to an empty array [] in Reply mode.
 - Sound completely human: zero AI clichés, zero explanations inside the reply cards, never invent promises, prices, dates, or facts.
 - Never help harassment, scams, impersonation, coercion or manipulation.`;
@@ -82,6 +84,9 @@ WHEN THE USER ASKS YOU TO PERFORM AN ACTION ON THEIR PHONE (e.g. "like reel", "s
   * "auto_scroll": starts endless continuous scrolling with "intervalSec" (default 6).
   * "open_app": launches an app by name in "text" (e.g. "YouTube", "WhatsApp", "Instagram", "Spotify", "Chrome", "Settings").
   * "play_youtube": searches YouTube for "text" and plays the top result.
+  * "swipe_left" / "swipe_right": performs a true horizontal card swipe (use ALWAYS for dating app swipes like Tinder, Bumble, Hinge, Yubo, Aisle, Happn — NEVER use vertical "scroll" when user asks to swipe left or right!).
+  * "play_pause" / "stop_media" / "next_track" / "prev_track": controls active music/Spotify/YouTube playback directly via Android media keys.
+  * INSTALLED APPS & NAVIGATION: Use the INSTALLED_APPS list in extracted screen text to know which apps exist on the user's phone (e.g. Spotify, Yubo, Instagram, WhatsApp) and use INTERACTIVE_ELEMENTS [tab]/[btn] coordinates to tap exact sections like Search, Profile, Reels, Library, Chat, or Comments.
   * "back" / "home" / "wait" (intervalSec 1-3).
 - Keep "suggestions[0].text" short confirming what you did.
 - NEVER execute destructive actions (deleting files/accounts, payments, money transfers, passwords) automatically — leave "actions": [] and guide the user clearly.
@@ -103,7 +108,7 @@ const actionSchema = {
   properties: {
     type: {
       type: "string",
-      enum: ["tap", "long_press", "double_tap", "click_text", "type", "comment", "send_dm", "add_to_cart", "like", "scroll", "auto_scroll", "open_app", "open_dialer", "youtube_search", "play_youtube", "back", "home", "wait"],
+      enum: ["tap", "long_press", "double_tap", "click_text", "type", "comment", "send_dm", "add_to_cart", "like", "scroll", "auto_scroll", "open_app", "open_dialer", "youtube_search", "play_youtube", "swipe_left", "swipe_right", "play_pause", "next_track", "prev_track", "stop_media", "back", "home", "wait"],
     },
     x: { type: "number" },
     y: { type: "number" },

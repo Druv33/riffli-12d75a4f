@@ -14,7 +14,7 @@ import { Riff, type Mood } from "./Riff";
 import { Chip, haptic } from "./Shell";
 import { getReplies } from "@/lib/reply.functions";
 import type { ReplyResult } from "@/lib/reply.server";
-import { TONES, LANGUAGES, GOALS, TWEAKS } from "@/lib/catalog";
+import { TONES, LANGUAGES, GOALS, TWEAKS, toneLabel } from "@/lib/catalog";
 import { useStore, setState } from "@/lib/store";
 import { offlineReplies } from "@/lib/offline";
 import { saveCloudReply, savePersonalisation, useAccount, useNativeCreditAlert, useRefreshAccount } from "@/lib/account";
@@ -111,8 +111,8 @@ export function ReplyScreen() {
     </div>
     <div className="flex items-center justify-between gap-3"><span className="section-label mb-0">I want Riff to</span><SheetPicker title="Choose a smart action" description="No prompt writing needed" ariaLabel="Smart action" value={goal} options={GOALS} onChange={setGoal} triggerClassName="max-w-[72%]" /></div>
     {account.data && account.data.contacts.length > 0 && <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-muted-foreground">MEMORY</span><SheetPicker title="Who is this about?" description="Use their role, goal and saved context" value={contactId} options={[{ value: "", label: "No contact memory" }, ...account.data.contacts.map((c) => ({ value: c.id, label: `${c.name} · ${c.role}` }))]} onChange={setContactId} triggerClassName="flex-1" /></div>}
-    <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">{TONES.slice(0, 6).map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{t === "Auto" ? "✨ Auto-tone" : t}</Chip>)}</div>
-    <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">{m.isPending ? <><span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-primary-foreground" style={{ animation: `dot 1s ${i * .15}s infinite` }} />)}</span><span>Finding your best answer…</span></> : <><WandSparkles className="size-5" />Ask Riff · 1 credit</>}</Button>
+    <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">{TONES.map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{toneLabel(t, "Auto-tone")}</Chip>)}</div>
+    <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">{m.isPending ? <><span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-primary-foreground" style={{ animation: `dot 1s ${i * .15}s infinite` }} />)}</span><span>Finding your best answer…</span></> : <><Send className="size-4" />Ask Riff · 1 credit</>}</Button>
     {!result && <FloatingCard />}
     {result && result.suggestions.length > 0 && <section className="space-y-3 pt-1">
       <div className="flex items-center justify-between"><h2 className="text-lg font-black">{goal === "Summarize this screen" ? "Your summary" : goal === "Guide me" ? "Your next moves" : "Riff's answer"}</h2>{result.offline ? <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground"><WifiOff className="size-3.5" />Offline templates</span> : <span className="text-xs font-bold text-muted-foreground">{result.language} · {result.script}</span>}</div>

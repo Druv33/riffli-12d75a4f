@@ -295,7 +295,7 @@ function Credits() {
         ))}
       </div>
 
-      <div className="mt-5 rounded-2xl bg-accent/50 p-4">
+      <div className="mt-5 rounded-2xl border border-border bg-accent/70 p-4">
         <p className="flex items-center gap-2 font-extrabold text-accent-foreground">
           <ShieldCheck className="size-5" />Fair-use promise
         </p>

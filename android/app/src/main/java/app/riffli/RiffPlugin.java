@@ -166,7 +166,8 @@ public class RiffPlugin extends Plugin {
             .putString("userId", userId)
             .putBoolean("bubbleEnabled", true)
             .putStringSet("enabledPackages", enabledSet)
-            .putStringSet("disabledPackages", disabledSet);
+            .putStringSet("disabledPackages", disabledSet)
+            .putStringSet("enabledApps", new HashSet<>(RiffAccessibilityService.enabledApps));
         if (!rToken.isEmpty()) ed.putString("refreshToken", rToken);
         if (!sUrl.isEmpty()) ed.putString("supabaseUrl", sUrl);
         if (!sKey.isEmpty()) ed.putString("supabaseKey", sKey);

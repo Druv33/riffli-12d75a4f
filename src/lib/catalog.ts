@@ -11,3 +11,25 @@ export const TONES = ["Auto", "Natural", "Friendly", "Funny", "Witty", "Playful"
 export const LANGUAGES = ["Auto", "English", "Roman Hinglish", "Hindi", "Gujarati", "Roman Gujarati", "Marathi", "Punjabi", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Urdu", "Arabic", "Spanish", "French", "German", "Portuguese", "Indonesian", "Korean", "Japanese"];
 export const GOALS = ["Reply to a message", "Ask anything", "Understand the message", "Summarize this screen", "Guide me", "Start a conversation", "Keep it going", "Rewrite my reply", "Make it less awkward", "Say no politely", "Apologize naturally", "Flirt respectfully", "Professional follow-up", "Close the deal", "Payment reminder", "Translate", "Set a boundary", "Scan this feed", "Caption & title ideas", "Improve my dating profile", "Find photos to clean up"];
 export const TWEAKS = ["Shorter", "More natural", "Funnier", "More confident", "Less formal", "More professional", "Less cringe", "Remove emojis"];
+
+export const TONE_EMOJIS: Record<string, string> = {
+  Auto: "✨",
+  Natural: "🌿",
+  Friendly: "😊",
+  Funny: "😂",
+  Witty: "⚡",
+  Playful: "😉",
+  Confident: "💪",
+  Romantic: "❤️",
+  Caring: "🤍",
+  Professional: "💼",
+  Polite: "🙏",
+  Direct: "🎯",
+  Calm: "🌊",
+  Mature: "🧠",
+};
+export function toneLabel(tone: string, autoLabel = "Auto"): string {
+  const emoji = TONE_EMOJIS[tone] || "";
+  const label = tone === "Auto" ? autoLabel : tone;
+  return emoji ? `${emoji} ${label}` : label;
+}

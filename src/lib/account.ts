@@ -162,6 +162,13 @@ export async function topUpCredits(pack: CreditPack) {
   return data;
 }
 
+export async function deleteAppControl(appName: string) {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) throw new Error("Sign in again to continue");
+  const { error } = await supabase.from("app_controls").delete().eq("user_id", data.user.id).eq("app_name", appName);
+  if (error) throw error;
+}
+
 export async function saveAppControl(appName: string, enabled: boolean, mode: string, packageName?: string) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");

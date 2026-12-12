@@ -16,18 +16,33 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function hasStoredAuthToken(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Show Onboarding instantly (0ms) on fresh installs without waiting for getSession()
+  const [loading, setLoading] = useState<boolean>(() => hasStoredAuthToken());
   const queryClient = useQueryClient();
 
   useEffect(() => {
     let mounted = true;
+    const safetyTimer = window.setTimeout(() => {
+      if (mounted) setLoading(false);
+    }, 1500);
+
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session);
       setLoading(false);
     }).catch(() => mounted && setLoading(false));
+
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
@@ -36,7 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (event === "SIGNED_OUT") queryClient.clear();
     });
-    return () => { mounted = false; data.subscription.unsubscribe(); };
+    return () => {
+      mounted = false;
+      clearTimeout(safetyTimer);
+      data.subscription.unsubscribe();
+    };
   }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(() => ({

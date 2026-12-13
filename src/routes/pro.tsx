@@ -1,64 +1,17 @@
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { X, Check, Coins, Infinity, ShieldCheck, Lock } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { CREDIT_PACKS, useAccount, useRefreshAccount, type CreditPack } from "@/lib/account";
 import { useAuth } from "@/lib/auth";
-import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { PlayBilling, isAndroidApp, type PlayPurchaseResult } from "@/lib/native";
 import { toast } from "sonner";
 
-declare global {
-  interface Window {
-    Razorpay?: new (options: RazorpayCheckoutOptions) => {
-      open: () => void;
-      on: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
-    };
-  }
-}
-
-interface RazorpaySuccessResponse {
-  razorpay_payment_id: string;
-  razorpay_order_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayCheckoutOptions {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  prefill?: { email?: string } | undefined;
-  theme?: { color?: string };
-  handler: (response: RazorpaySuccessResponse) => void;
-  modal?: { ondismiss?: () => void };
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
-    if (existing) {
-      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener("error", () => resolve(false), { once: true });
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export const Route = createFileRoute("/pro")({
-  head: () => pageMeta("Credits · Riffli", "Top up Riffli credits with no subscription and no expiry via UPI, cards, or netbanking."),
+  head: () => pageMeta("Credits · Riffli", "Top up Riffli credits with no subscription and no expiry via Google Play."),
   component: Credits,
 });
 
@@ -68,150 +21,149 @@ function Credits() {
   const refresh = useRefreshAccount();
   const [busy, setBusy] = useState<CreditPack | null>(null);
   const [cur, setCur] = useState<"INR" | "USD">("INR");
+  const [playPrices, setPlayPrices] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("paid") === "1") {
-      toast.success("Payment received! Updating your Riffli credits…");
-      void refresh();
-      const t1 = window.setTimeout(() => { void refresh(); }, 2500);
-      const t2 = window.setTimeout(() => { void refresh(); }, 6000);
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-      };
-    }
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refresh]);
-
-  const buy = async (packId: CreditPack) => {
-    const token = account.session?.access_token;
-    if (!token) {
-      toast("Sign in with Google to top up your credits.");
-      await signIn();
-      return;
-    }
-
-    setBusy(packId);
-    haptic(25);
-    try {
-      const resp = await fetch("/api/razorpay-order", {
+  const verifyAndConsume = useCallback(
+    async (purchase: PlayPurchaseResult, token: string, silent = false) => {
+      const resp = await fetch("/api/play-billing-verify", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          packId,
-          currency: cur,
-          channel: isAndroidApp() ? "android" : "web",
+          productId: purchase.productId,
+          purchaseToken: purchase.purchaseToken,
+          orderId: purchase.orderId || "",
+          packageName: purchase.packageName || "com.savageselfe.app",
         }),
       });
-
       const data = (await resp.json().catch(() => ({}))) as {
-        mode?: "link" | "checkout";
-        checkoutUrl?: string;
-        keyId?: string;
-        orderId?: string;
-        amount?: number;
-        currency?: string;
-        packName?: string;
-        credits?: number;
-        userEmail?: string;
+        ok?: boolean;
+        duplicate?: boolean;
+        creditsAdded?: number;
+        balance?: number;
         error?: string;
       };
-
-      if (!resp.ok) {
-        throw new Error(data.error || "Could not start Razorpay checkout");
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || "Could not verify Google Play purchase.");
       }
 
-      // Android native UPI browser flow via Razorpay Payment Link
-      if (data.mode === "link" && data.checkoutUrl) {
-        if (isAndroidApp()) {
-          await RiffNative.openBrowser({ url: data.checkoutUrl });
-          toast("Complete payment in browser — credits arrive automatically.");
-        } else {
-          window.location.href = data.checkoutUrl;
-        }
-        setBusy(null);
-        return;
+      // Consume the one-time purchase so the user can buy the same pack again later
+      try {
+        await PlayBilling.consumePurchase({ purchaseToken: purchase.purchaseToken });
+      } catch {
+        // Non-fatal: will retry on next screen visit
       }
 
-      // Web (and fallback) Razorpay Standard Checkout modal
-      if (!data.keyId || !data.orderId || !data.amount || !data.currency) {
-        throw new Error(data.error || "Incomplete payment order received");
+      await refresh();
+      if (!silent) {
+        toast.success(`Purchase complete! Your balance is now ${data.balance ?? ""} credits.`);
+      } else if (!data.duplicate && data.creditsAdded) {
+        toast.success(`Synced ${data.creditsAdded} credits from your Google Play purchase.`);
       }
+    },
+    [refresh],
+  );
 
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        throw new Error("Could not load Razorpay Checkout. Check your internet connection.");
-      }
+  // Load real localized Google Play prices + recover any unconsumed purchases
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    let active = true;
+    const ids = CREDIT_PACKS.map((p) => p.playProductId);
 
-      const rzp = new window.Razorpay({
-        key: data.keyId,
-        amount: data.amount,
-        currency: data.currency,
-        name: "Riffli",
-        description: `${data.packName || "Credit Pack"} (${data.credits || 0} credits)`,
-        order_id: data.orderId,
-        prefill: data.userEmail ? { email: data.userEmail } : undefined,
-        theme: { color: "#FF5A4E" },
-        handler: async (payment) => {
-          try {
-            const verifyResp = await fetch("/api/razorpay-verify", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                razorpay_order_id: payment.razorpay_order_id,
-                razorpay_payment_id: payment.razorpay_payment_id,
-                razorpay_signature: payment.razorpay_signature,
-              }),
-            });
-            const verifyData = (await verifyResp.json().catch(() => ({}))) as {
-              ok?: boolean;
-              creditsAdded?: number;
-              balance?: number;
-              error?: string;
-            };
-            if (!verifyResp.ok || !verifyData.ok) {
-              throw new Error(verifyData.error || "Payment verification pending — credits will sync shortly.");
-            }
-            toast.success(`Payment successful! Your balance is now ${verifyData.balance ?? ""} credits.`);
-            await refresh();
-          } catch (verifyErr) {
-            toast(verifyErr instanceof Error ? verifyErr.message : "Payment received — syncing credits shortly.");
-            void refresh();
-          } finally {
-            setBusy(null);
+    PlayBilling.getProducts({ productIds: ids })
+      .then(({ products }) => {
+        if (!active || !products) return;
+        const map: Record<string, string> = {};
+        for (const p of products) {
+          if (p.productId && p.formattedPrice) {
+            map[p.productId] = p.formattedPrice;
           }
-        },
-        modal: {
-          ondismiss: () => {
-            setBusy(null);
-          },
-        },
+        }
+        setPlayPrices(map);
+      })
+      .catch(() => {
+        // Fallback to default INR/USD labels if running outside Play Store
       });
 
-      rzp.on("payment.failed", (failed) => {
-        toast.error(failed.error?.description || "Payment failed. No amount was deducted.");
-        setBusy(null);
+    const token = account.session?.access_token;
+    if (token) {
+      PlayBilling.getPendingPurchases()
+        .then(async ({ purchases }) => {
+          if (!active || !purchases?.length) return;
+          for (const p of purchases) {
+            if (p.purchaseToken && p.productId) {
+              try {
+                await verifyAndConsume(p, token, true);
+              } catch {
+                // Retry on next open
+              }
+            }
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [account.session?.access_token, verifyAndConsume]);
+
+  const buy = async (packId: CreditPack) => {
+    const token = account.session?.access_token;
+    const userId = account.session?.user?.id;
+    if (!token || !userId) {
+      toast("Sign in with Google to top up your credits.");
+      await signIn();
+      return;
+    }
+
+    if (!isAndroidApp()) {
+      toast("Open Riffli on Android (Google Play) to purchase credit packs.");
+      return;
+    }
+
+    const pack = CREDIT_PACKS.find((p) => p.id === packId);
+    if (!pack) return;
+
+    setBusy(packId);
+    haptic(25);
+    try {
+      const purchase = await PlayBilling.purchase({
+        productId: pack.playProductId,
+        obfuscatedAccountId: userId,
       });
 
-      rzp.open();
+      await verifyAndConsume(purchase, token, false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not start payment");
+      const msg = e instanceof Error ? e.message : String(e || "");
+      if (msg.includes("USER_CANCELED")) {
+        // User dismissed Google Play sheet cleanly
+      } else if (msg.includes("PURCHASE_PENDING")) {
+        toast("Payment pending in Google Play. Credits will be added automatically once completed.");
+      } else if (msg.includes("ITEM_ALREADY_OWNED")) {
+        toast("Syncing your previous Google Play purchase…");
+        try {
+          const { purchases } = await PlayBilling.getPendingPurchases();
+          for (const p of purchases || []) {
+            if (p.productId === pack.playProductId && p.purchaseToken) {
+              await verifyAndConsume(p, token, false);
+            }
+          }
+        } catch {
+          toast.error("Please reopen this page to finish syncing your purchase.");
+        }
+      } else {
+        toast.error(msg || "Could not complete Google Play purchase.");
+      }
+    } finally {
       setBusy(null);
     }
   };
 
   const isSignedIn = Boolean(account.session?.access_token);
+  const hasLivePlayPrices = Object.keys(playPrices).length > 0;
 
   return (
     <main className="mx-auto min-h-dvh max-w-md bg-background px-5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1rem)]">
@@ -247,52 +199,56 @@ function Credits() {
 
       <div className="mt-7 flex items-center justify-between">
         <h2 className="section-label mb-0">Choose a top-up</h2>
-        <div className="flex rounded-full bg-muted p-1 text-xs font-black">
-          {(["INR", "USD"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCur(c)}
-              className={`rounded-full px-3 py-1 ${cur === c ? "bg-card shadow-sm" : "text-muted-foreground"}`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+        {!hasLivePlayPrices && (
+          <div className="flex rounded-full bg-muted p-1 text-xs font-black">
+            {(["INR", "USD"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCur(c)}
+                className={`rounded-full px-3 py-1 ${cur === c ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mt-3 space-y-3">
-        {CREDIT_PACKS.map((pack, i) => (
-          <article key={pack.id} className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}>
-            {i === 1 && (
-              <span className="absolute right-4 top-0 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-xs font-black text-primary-foreground">
-                BEST VALUE
-              </span>
-            )}
-            <div className="flex items-center gap-3">
-              <span className="grid size-12 place-items-center rounded-2xl bg-secondary">
-                <Coins className="size-6 text-secondary-foreground" />
-              </span>
-              <div className="flex-1">
-                <p className="text-lg font-black">{pack.credits} credits</p>
-                <p className="text-xs font-semibold text-muted-foreground">{pack.name} · {pack.note}</p>
+        {CREDIT_PACKS.map((pack, i) => {
+          const displayPrice =
+            playPrices[pack.playProductId] || (cur === "INR" ? `₹${pack.price}` : `$${pack.usd}`);
+          return (
+            <article key={pack.id} className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}>
+              {i === 1 && (
+                <span className="absolute right-4 top-0 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-xs font-black text-primary-foreground">
+                  BEST VALUE
+                </span>
+              )}
+              <div className="flex items-center gap-3">
+                <span className="grid size-12 place-items-center rounded-2xl bg-secondary">
+                  <Coins className="size-6 text-secondary-foreground" />
+                </span>
+                <div className="flex-1">
+                  <p className="text-lg font-black">{pack.credits} credits</p>
+                  <p className="text-xs font-semibold text-muted-foreground">{pack.name} · {pack.note}</p>
+                </div>
+                <p className="text-2xl font-black">{displayPrice}</p>
               </div>
-              <p className="text-2xl font-black">
-                {cur === "INR" ? `₹${pack.price}` : `$${pack.usd}`}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              disabled={!!busy}
-              onClick={() => buy(pack.id)}
-              className="btn-3d mt-3 h-12 w-full rounded-2xl font-black"
-            >
-              {busy === pack.id
-                ? "Opening Razorpay checkout…"
-                : `Buy ${pack.credits} credits · ${cur === "INR" ? `₹${pack.price}` : `$${pack.usd}`}`}
-            </Button>
-          </article>
-        ))}
+              <Button
+                variant="ghost"
+                disabled={!!busy}
+                onClick={() => buy(pack.id)}
+                className="btn-3d mt-3 h-12 w-full rounded-2xl font-black"
+              >
+                {busy === pack.id
+                  ? "Opening Google Play…"
+                  : `Buy ${pack.credits} credits · ${displayPrice}`}
+              </Button>
+            </article>
+          );
+        })}
       </div>
 
       <div className="mt-5 rounded-2xl border border-border bg-accent/70 p-4">
@@ -302,13 +258,13 @@ function Credits() {
         <div className="mt-2 space-y-1 text-sm font-semibold text-muted-foreground">
           <p className="flex gap-2"><Check className="size-4 shrink-0" />1 credit per Reply or Assistant generation.</p>
           <p className="flex gap-2"><Check className="size-4 shrink-0" />Failed requests are automatically refunded.</p>
-          <p className="flex gap-2"><Check className="size-4 shrink-0" />Credits add instantly after Razorpay confirmation.</p>
+          <p className="flex gap-2"><Check className="size-4 shrink-0" />Credits add instantly after Google Play confirmation.</p>
         </div>
       </div>
 
       <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs font-bold text-muted-foreground">
         <Lock className="size-3.5" />
-        Secured by Razorpay · UPI, Cards &amp; Netbanking · No subscription
+        Secured by Google Play · UPI, GPay &amp; Cards · No subscription
       </p>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">

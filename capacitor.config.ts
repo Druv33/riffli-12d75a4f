@@ -1,10 +1,10 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// The APK loads the live Riffli web app (AI runs server-side). Change APP_URL to your published URL.
+// The Android app loads the live Riffli web app (AI runs server-side). Change APP_URL to your published URL.
 const APP_URL = process.env["RIFFLI_URL"] ?? "https://riffli.lovable.app";
 
 const config: CapacitorConfig = {
-  appId: "app.riffli",
+  appId: "com.savageselfe.app",
   appName: "Riffli",
   webDir: "cap-shell",
   server: {

@@ -30,7 +30,35 @@ type RiffNative = {
   addListener(eventName: "appResumed", listenerFunc: () => void): Promise<PluginListenerHandle>;
 };
 
+export type PlayProductInfo = {
+  productId: string;
+  title?: string;
+  name?: string;
+  description?: string;
+  formattedPrice?: string;
+  currencyCode?: string;
+  priceAmountMicros?: number;
+};
+
+export type PlayPurchaseResult = {
+  productId: string;
+  purchaseToken: string;
+  orderId?: string;
+  packageName?: string;
+  purchaseTime?: number;
+  purchaseState?: number;
+  acknowledged?: boolean;
+};
+
+type PlayBillingNative = {
+  getProducts(o: { productIds: string[] }): Promise<{ products: PlayProductInfo[] }>;
+  purchase(o: { productId: string; obfuscatedAccountId?: string }): Promise<PlayPurchaseResult>;
+  consumePurchase(o: { purchaseToken: string }): Promise<{ ok: boolean; purchaseToken: string }>;
+  getPendingPurchases(): Promise<{ purchases: PlayPurchaseResult[] }>;
+};
+
 export const Riff = registerPlugin<RiffNative>("Riff");
+export const PlayBilling = registerPlugin<PlayBillingNative>("PlayBilling");
 export const isAndroidApp = () => typeof window !== "undefined" && Capacitor.getPlatform() === "android";
 
 const GEMINI_KEY_STORAGE = "riffli-gemini-api-key";

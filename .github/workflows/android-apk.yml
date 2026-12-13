@@ -1,10 +1,10 @@
-name: Build Riffli APK
+name: Build Riffli APK & Play AAB
 on:
   push:
     branches: [main]
   workflow_dispatch:
 jobs:
-  apk:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +24,27 @@ jobs:
       - run: npx cap sync android
         env:
           RIFFLI_URL: ${{ vars.RIFFLI_URL || 'https://riffli.lovable.app' }}
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
+      - name: Build Debug APK
+        run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: riffli-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build Signed Play Store AAB
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/android/app/release.keystore"
+          export ANDROID_KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/release.keystore"
+          cd android && ./gradlew bundleRelease
+          rm -f "$GITHUB_WORKSPACE/android/app/release.keystore"
+      - name: Upload Signed Play Store AAB
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: riffli-play-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab

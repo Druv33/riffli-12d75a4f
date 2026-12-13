@@ -127,15 +127,29 @@ export async function acceptTerms() {
   if (error) throw error;
 }
 
+export async function updateDisplayName(name: string) {
+  const clean = name.trim().slice(0, 60);
+  if (!clean) throw new Error("Name cannot be empty");
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) throw new Error("Sign in again to continue");
+  const { error } = await supabase.from("profiles").upsert({
+    id: data.user.id,
+    display_name: clean,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw error;
+}
+
 export async function savePersonalisation(onboarded = true) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
   const raw = localStorage.getItem("riffli-state-v1");
   if (!raw) throw new Error("Your preferences are still loading—try again");
   const s = JSON.parse(raw) as State;
+  const existing = await supabase.from("profiles").select("display_name").eq("id", data.user.id).maybeSingle();
   const { error } = await supabase.from("profiles").upsert({
     id: data.user.id,
-    display_name: data.user.user_metadata?.["full_name"] || null,
+    display_name: existing.data?.display_name || data.user.user_metadata?.["full_name"] || null,
     avatar_url: data.user.user_metadata?.["avatar_url"] || null,
     onboarded,
     preferences: preferencesFromState(s),

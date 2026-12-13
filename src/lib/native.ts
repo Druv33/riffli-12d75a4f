@@ -26,6 +26,9 @@ type RiffNative = {
   }): Promise<void>;
   stop(): Promise<void>;
   openBrowser(o: { url: string }): Promise<void>;
+  getAuthTokens(): Promise<{ accessToken: string; refreshToken: string }>;
+  syncAuthTokens(o: { accessToken: string; refreshToken: string }): Promise<void>;
+  clearAuthTokens(): Promise<void>;
   takeSharedText(): Promise<{ text: string | null }>;
   addListener(eventName: "appResumed", listenerFunc: () => void): Promise<PluginListenerHandle>;
 };

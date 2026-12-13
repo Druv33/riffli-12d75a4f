@@ -15,12 +15,46 @@ export const Route = createFileRoute("/pro")({
   component: Credits,
 });
 
+type CurrencyCode = "INR" | "USD" | "GBP" | "EUR" | "AED" | "CAD" | "AUD";
+
+const REGIONAL_PRICES: Record<CurrencyCode, { starter: string; pro: string }> = {
+  INR: { starter: "₹99", pro: "₹299" },
+  USD: { starter: "$1.49", pro: "$3.99" },
+  GBP: { starter: "£1.19", pro: "£3.29" },
+  EUR: { starter: "€1.39", pro: "€3.69" },
+  AED: { starter: "AED 5.49", pro: "AED 14.99" },
+  CAD: { starter: "CA$1.99", pro: "CA$5.49" },
+  AUD: { starter: "A$2.29", pro: "A$5.99" },
+};
+
+function detectLocalCurrency(): CurrencyCode {
+  if (typeof window === "undefined") return "INR";
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const lang = (navigator.language || "").toUpperCase();
+    if (tz === "Asia/Kolkata" || tz === "Asia/Calcutta" || lang.endsWith("-IN")) return "INR";
+    if (tz.startsWith("Europe/London") || lang.endsWith("-GB")) return "GBP";
+    if (tz.startsWith("Asia/Dubai") || lang.endsWith("-AE")) return "AED";
+    if (tz.startsWith("America/Toronto") || tz.startsWith("America/Vancouver") || lang.endsWith("-CA")) return "CAD";
+    if (tz.startsWith("Australia/") || lang.endsWith("-AU")) return "AUD";
+    if (
+      tz.startsWith("Europe/") ||
+      ["-DE", "-FR", "-ES", "-IT", "-NL", "-PT", "-IE", "-BE", "-AT", "-FI"].some((r) => lang.endsWith(r))
+    ) {
+      return "EUR";
+    }
+    return "USD";
+  } catch {
+    return "INR";
+  }
+}
+
 function Credits() {
   const { signIn } = useAuth();
   const account = useAccount();
   const refresh = useRefreshAccount();
   const [busy, setBusy] = useState<CreditPack | null>(null);
-  const [cur, setCur] = useState<"INR" | "USD">("INR");
+  const [cur, setCur] = useState<CurrencyCode>(() => detectLocalCurrency());
   const [playPrices, setPlayPrices] = useState<Record<string, string>>({});
 
   const verifyAndConsume = useCallback(
@@ -84,7 +118,7 @@ function Credits() {
         setPlayPrices(map);
       })
       .catch(() => {
-        // Fallback to default INR/USD labels if running outside Play Store
+        // Fallback to auto-detected regional currency if running outside Play Store
       });
 
     const token = account.session?.access_token;
@@ -154,6 +188,8 @@ function Credits() {
         } catch {
           toast.error("Please reopen this page to finish syncing your purchase.");
         }
+      } else if (msg.includes("(5)") || msg.includes("DEVELOPER_ERROR") || msg.includes("not configured for billing")) {
+        toast.error("Install this version from Google Play (Internal Testing or Store) to complete purchases.");
       } else {
         toast.error(msg || "Could not complete Google Play purchase.");
       }
@@ -206,7 +242,7 @@ function Credits() {
                 key={c}
                 type="button"
                 onClick={() => setCur(c)}
-                className={`rounded-full px-3 py-1 ${cur === c ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+                className={`rounded-full px-3 py-1 transition-all ${cur === c ? "bg-card text-[#D94A27] shadow-sm" : "text-muted-foreground"}`}
               >
                 {c}
               </button>
@@ -217,8 +253,8 @@ function Credits() {
 
       <div className="mt-3 space-y-3">
         {CREDIT_PACKS.map((pack, i) => {
-          const displayPrice =
-            playPrices[pack.playProductId] || (cur === "INR" ? `₹${pack.price}` : `$${pack.usd}`);
+          const fallbackPrice = REGIONAL_PRICES[cur][pack.id];
+          const displayPrice = playPrices[pack.playProductId] || fallbackPrice;
           return (
             <article key={pack.id} className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}>
               {i === 1 && (
@@ -264,7 +300,7 @@ function Credits() {
 
       <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs font-bold text-muted-foreground">
         <Lock className="size-3.5" />
-        Secured by Google Play · UPI, GPay &amp; Cards · No subscription
+        Secured by Google Play · Local currency &amp; payment methods · No subscription
       </p>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">

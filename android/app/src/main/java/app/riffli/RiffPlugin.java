@@ -1,16 +1,20 @@
 package app.riffli;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
@@ -93,9 +97,75 @@ public class RiffPlugin extends Plugin {
     }
 
     @PluginMethod public void openBrowser(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", "")));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(i);
+        String url = call.getString("url", "");
+        if (url == null || url.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        Uri uri = Uri.parse(url);
+        try {
+            CustomTabColorSchemeParams colors = new CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(Color.parseColor("#FFFBF5"))
+                .build();
+            CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(colors)
+                .setShowTitle(true)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .build();
+            Activity activity = getActivity();
+            if (activity != null) {
+                customTabsIntent.launchUrl(activity, uri);
+            } else {
+                customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                customTabsIntent.launchUrl(getContext(), uri);
+            }
+        } catch (Exception e) {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod public void getAuthTokens(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE);
+        String access = prefs.getString("accessToken", "");
+        String refresh = prefs.getString("refreshToken", "");
+        if ((access == null || access.isEmpty()) && RiffBubbleService.accessToken != null) {
+            access = RiffBubbleService.accessToken;
+        }
+        if ((refresh == null || refresh.isEmpty()) && RiffBubbleService.refreshToken != null) {
+            refresh = RiffBubbleService.refreshToken;
+        }
+        JSObject r = new JSObject();
+        r.put("accessToken", access != null ? access : "");
+        r.put("refreshToken", refresh != null ? refresh : "");
+        call.resolve(r);
+    }
+
+    @PluginMethod public void syncAuthTokens(PluginCall call) {
+        String access = call.getString("accessToken", "");
+        String refresh = call.getString("refreshToken", "");
+        if (access != null && !access.isEmpty()) {
+            RiffBubbleService.accessToken = access;
+        }
+        if (refresh != null && !refresh.isEmpty()) {
+            RiffBubbleService.refreshToken = refresh;
+        }
+        SharedPreferences.Editor ed = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit();
+        if (access != null && !access.isEmpty()) ed.putString("accessToken", access);
+        if (refresh != null && !refresh.isEmpty()) ed.putString("refreshToken", refresh);
+        ed.apply();
+        call.resolve();
+    }
+
+    @PluginMethod public void clearAuthTokens(PluginCall call) {
+        RiffBubbleService.accessToken = "";
+        RiffBubbleService.refreshToken = "";
+        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
+            .remove("accessToken")
+            .remove("refreshToken")
+            .apply();
         call.resolve();
     }
 

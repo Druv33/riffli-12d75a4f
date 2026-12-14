@@ -96,10 +96,12 @@ export async function verifyWithGooglePlayApi(params: {
   }
 
   try {
-    const sa = JSON.parse(raw) as GoogleServiceAccount;
+    const cleaned = raw.replace(/^\uFEFF/, "").trim();
+    const sa = JSON.parse(cleaned) as GoogleServiceAccount;
     if (!sa.client_email || !sa.private_key) {
       return { verified: true, checkedRemotely: false };
     }
+    sa.private_key = sa.private_key.replace(/\\n/g, "\n");
     const accessToken = await getGooglePlayAccessToken(sa);
     if (!accessToken) {
       return { verified: false, checkedRemotely: true, error: "Could not authenticate with Google Play API." };

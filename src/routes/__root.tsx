@@ -85,10 +85,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#FFFBF5" },
       { title: "Riffli — Your words, just better" },
-      { name: "description", content: "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages." },
+      { name: "description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
       
       { property: "og:title", content: "Riffli — Your words, just better" },
-      { property: "og:description", content: "Riff, your cute AI friend that writes natural replies for WhatsApp, Instagram, dating apps and work — in Hinglish and 20+ languages." },
+      { property: "og:description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       
@@ -102,6 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Outfit:wght@400;500;600;700;800&display=swap" },
     ],
   }),

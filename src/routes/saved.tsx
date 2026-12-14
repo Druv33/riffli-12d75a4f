@@ -1,13 +1,13 @@
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
-import { Copy, Trash2, Plus, X } from "lucide-react";
+import { Copy, Trash2, Plus, X, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Shell } from "@/components/Shell";
 import { Riff } from "@/components/Riff";
 import { AppGate } from "@/components/AppGate";
-import { deleteCloudReply, saveContact, useAccount, useRefreshAccount } from "@/lib/account";
+import { deleteCloudReply, deleteContact, saveContact, useAccount, useRefreshAccount } from "@/lib/account";
 
 export const Route = createFileRoute("/saved")({
   head: () => pageMeta("Saved & memory · Riffli", "Your private saved replies and contact memory, synced securely to your Google account."),
@@ -43,7 +43,7 @@ function Saved() {
           <Button
             variant="ghost"
             onClick={() => setAdd(true)}
-            aria-label="Add contact"
+            aria-label="Add contact or memory"
             className="press grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm"
           >
             <Plus className="size-5" />
@@ -56,7 +56,7 @@ function Saved() {
           type="button"
           onClick={() => setTab("replies")}
           className={`rounded-full py-2.5 text-sm font-extrabold transition-all ${
-            tab === "replies" ? "bg-card text-[#D94A27] shadow-sm" : "text-muted-foreground"
+            tab === "replies" ? "bg-white text-[#1C1917] shadow-sm" : "text-muted-foreground"
           }`}
         >
           Saved replies
@@ -65,7 +65,7 @@ function Saved() {
           type="button"
           onClick={() => setTab("people")}
           className={`rounded-full py-2.5 text-sm font-extrabold transition-all ${
-            tab === "people" ? "bg-card text-[#D94A27] shadow-sm" : "text-muted-foreground"
+            tab === "people" ? "bg-white text-[#1C1917] shadow-sm" : "text-muted-foreground"
           }`}
         >
           People &amp; memory
@@ -115,28 +115,54 @@ function Saved() {
           </div>
         ))}
 
-      {tab === "people" &&
-        ((account.data?.contacts.length ?? 0) === 0 ? (
-          <Empty text="Add a client, friend, partner or boss. Riff will remember their role, goal and your notes." />
-        ) : (
-          <div className="mt-5 space-y-3">
-            {account.data!.contacts.map((c) => (
-              <article key={c.id} className="card-soft rounded-[20px] p-4">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-11 place-items-center rounded-full bg-secondary font-display text-lg font-black text-secondary-foreground">
-                    {c.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <div>
-                    <h2 className="font-black">{c.name}</h2>
-                    <p className="text-xs font-bold text-primary">{c.role}</p>
-                  </div>
-                </div>
-                {c.goal && <p className="mt-3 rounded-xl bg-butter/60 p-3 text-sm font-bold">Goal: {c.goal}</p>}
-                {c.notes && <p className="mt-2 text-sm font-semibold text-muted-foreground">{c.notes}</p>}
-              </article>
-            ))}
+      {tab === "people" && (
+        <>
+          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-border/80 bg-card/80 px-3.5 py-2.5 text-xs font-semibold text-muted-foreground">
+            <Sparkles className="size-4 shrink-0 text-[#EE5336]" />
+            <span>Riff automatically remembers key people &amp; preferences as you chat. Add or delete anything anytime.</span>
           </div>
-        ))}
+          {(account.data?.contacts.length ?? 0) === 0 ? (
+            <Empty text="Add a client, friend, partner or personal preference. Riff uses this memory to make every reply and action smarter." />
+          ) : (
+            <div className="mt-4 space-y-3">
+              {account.data!.contacts.map((c) => {
+                const isAuto = c.role === "Auto-Memory";
+                return (
+                  <article key={c.id} className="card-soft rounded-[20px] p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-display text-lg font-black text-secondary-foreground">
+                        {isAuto ? <Sparkles className="size-5 text-[#EE5336]" /> : c.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate font-black">{c.name}</h2>
+                        <p className="text-xs font-bold text-primary">{c.role}</p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        aria-label={`Delete ${c.name}`}
+                        onClick={async () => {
+                          try {
+                            await deleteContact(c.id);
+                            refresh();
+                            toast("Memory deleted");
+                          } catch {
+                            toast.error("Could not delete memory");
+                          }
+                        }}
+                        className="press grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                    {c.goal && <p className="mt-3 rounded-xl bg-butter/60 p-3 text-sm font-bold">Goal: {c.goal}</p>}
+                    {c.notes && <p className="mt-2 text-sm font-semibold text-muted-foreground">{c.notes}</p>}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
 
       <ContactModal
         open={add}
@@ -187,15 +213,15 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Add a person"
+        aria-label="Add a person or memory"
         className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-[28px] bg-background shadow-2xl"
       >
-        <div className="shrink-0 px-5 pt-3 pb-3 border-b border-border/60">
+        <div className="shrink-0 border-b border-border/60 px-5 pb-3 pt-3">
           <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-border" />
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-black">Add a person</h2>
-              <p className="text-sm font-medium text-muted-foreground">Context makes every future reply smarter.</p>
+              <h2 className="font-display text-2xl font-black">Add person or memory</h2>
+              <p className="text-sm font-medium text-muted-foreground">Context makes every future reply &amp; action smarter.</p>
             </div>
             <button
               type="button"
@@ -210,11 +236,11 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           <label className="block text-sm font-bold">
-            Name
+            Name or topic
             <input
               value={name}
               onChange={(e) => setName(e.target.value.slice(0, 60))}
-              placeholder="e.g. Rahul"
+              placeholder="e.g. Alex, Design Client, My Style"
               className="mt-2 h-12 w-full rounded-2xl border border-border bg-card px-4 font-semibold outline-hidden focus:border-primary"
             />
           </label>
@@ -231,8 +257,8 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
                     onClick={() => setRole(r)}
                     className={`press rounded-full border px-3.5 py-2 text-xs font-extrabold transition-all ${
                       active
-                        ? "border-[#F6B8A6] bg-[#FFF0EA] text-[#D94A27] shadow-xs"
-                        : "border-border bg-card text-foreground/80"
+                        ? "border-[#E5C8B5] bg-gradient-to-b from-white to-[#FFF7EF] text-[#1C1917] shadow-[0_2px_8px_rgba(238,83,54,0.14)] ring-1 ring-[#EE5336]/20"
+                        : "border-border bg-card text-foreground/75"
                     }`}
                   >
                     {r}
@@ -247,7 +273,7 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
             <input
               value={goal}
               onChange={(e) => setGoal(e.target.value.slice(0, 180))}
-              placeholder="e.g. Close deal at ₹5,000 or more"
+              placeholder="e.g. Close the project deal cleanly"
               className="mt-2 h-12 w-full rounded-2xl border border-border bg-card px-4 font-semibold outline-hidden focus:border-primary"
             />
           </label>
@@ -258,13 +284,13 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
               value={notes}
               onChange={(e) => setNotes(e.target.value.slice(0, 600))}
               rows={3}
-              placeholder="e.g. Quoted ₹5,000 last week; prefers short Hinglish; payment due Friday"
+              placeholder="e.g. Sent proposal last week; prefers short replies; follow up Friday"
               className="mt-2 w-full rounded-2xl border border-border bg-card p-3.5 font-semibold outline-hidden focus:border-primary"
             />
           </label>
         </div>
 
-        <div className="shrink-0 border-t border-border/60 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
+        <div className="shrink-0 border-t border-border/60 px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3">
           <Button
             variant="tactile"
             disabled={!name.trim() || busy}
@@ -277,7 +303,7 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
                 setRole("Client");
                 setGoal("");
                 setNotes("");
-                toast.success("Contact memory saved privately");
+                toast.success("Memory saved privately");
                 onSaved();
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "Could not save");

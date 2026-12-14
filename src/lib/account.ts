@@ -48,12 +48,50 @@ export function preferencesFromState(s: State) {
   };
 }
 
+const ACCOUNT_CACHE_PREFIX = "riffli-account-cache-v1:";
+
+function readCachedAccount(userId?: string): AccountData | undefined {
+  if (!userId || typeof window === "undefined") return undefined;
+  try {
+    const raw = localStorage.getItem(ACCOUNT_CACHE_PREFIX + userId);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as AccountData;
+    if (typeof parsed?.balance === "number" && typeof parsed?.consent === "boolean") {
+      return parsed;
+    }
+  } catch {}
+  return undefined;
+}
+
+function writeCachedAccount(userId: string, data: AccountData) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(ACCOUNT_CACHE_PREFIX + userId, JSON.stringify(data));
+  } catch {}
+}
+
+export function clearCachedAccount(userId?: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if (userId) {
+      localStorage.removeItem(ACCOUNT_CACHE_PREFIX + userId);
+    } else {
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith(ACCOUNT_CACHE_PREFIX)) localStorage.removeItem(k);
+      }
+    }
+  } catch {}
+}
+
 export function useAccount() {
   const { session } = useAuth();
   const userId = session?.user.id;
   const query = useQuery({
     queryKey: ["riffli-account", userId],
     enabled: !!userId,
+    staleTime: 30_000,
+    initialData: () => readCachedAccount(userId),
+    initialDataUpdatedAt: 0,
     queryFn: async (): Promise<AccountData> => {
       const [profile, consent, wallet, saved, contacts, apps, transactions] = await Promise.all([
         supabase.from("profiles").select("onboarded, display_name, avatar_url, preferences").eq("id", userId!).maybeSingle(),
@@ -98,7 +136,7 @@ export function useAccount() {
           saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
         });
       }
-      return {
+      const result: AccountData = {
         consent: consent.data?.terms_version === TERMS_VERSION,
         onboarded: profile.data?.onboarded ?? false,
         displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
@@ -109,6 +147,8 @@ export function useAccount() {
         apps: (apps.data ?? []).map((a) => ({ ...a, preferences: (a.preferences ?? {}) as AppProfile })),
         transactions: transactions.data ?? [],
       };
+      writeCachedAccount(userId!, result);
+      return result;
     },
   });
   return { ...query, session };
@@ -204,6 +244,13 @@ export async function saveContact(contact: { id?: string; name: string; role: st
     ? supabase.from("contacts").update(row).eq("id", contact.id)
     : supabase.from("contacts").insert(row);
   const { error } = await query;
+  if (error) throw error;
+}
+
+export async function deleteContact(id: string) {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) throw new Error("Sign in again to continue");
+  const { error } = await supabase.from("contacts").delete().eq("id", id).eq("user_id", data.user.id);
   if (error) throw error;
 }
 

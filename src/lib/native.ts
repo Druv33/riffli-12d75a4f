@@ -2,6 +2,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor
 
 export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean };
 export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
+export type InstalledAppInfo = { name: string; packageName: string; icon: string };
+
 type RiffNative = {
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
@@ -26,6 +28,7 @@ type RiffNative = {
   }): Promise<void>;
   stop(): Promise<void>;
   openBrowser(o: { url: string }): Promise<void>;
+  getInstalledApps(): Promise<{ apps: InstalledAppInfo[] }>;
   getAuthTokens(): Promise<{ accessToken: string; refreshToken: string }>;
   syncAuthTokens(o: { accessToken: string; refreshToken: string }): Promise<void>;
   clearAuthTokens(): Promise<void>;

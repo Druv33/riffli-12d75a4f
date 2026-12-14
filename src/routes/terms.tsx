@@ -20,7 +20,7 @@ function Terms() {
       </Link>
       <FileText className="mt-7 size-9 text-primary" />
       <h1 className="mt-3 font-display text-3xl font-extrabold">Terms &amp; Refund Policy</h1>
-      <p className="mt-1 text-xs font-bold text-muted-foreground">Updated 13 December 2026</p>
+      <p className="mt-1 text-xs font-bold text-muted-foreground">Updated 14 December 2026</p>
       <div className="mt-6 space-y-4 text-[15px] font-medium leading-relaxed text-muted-foreground [&_h2]:pt-3 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-extrabold [&_h2]:text-foreground">
         <p>
           By using Riffli, you agree to these terms. You must be legally able to use the service and comply with the rules of the apps and people you communicate with.
@@ -33,12 +33,12 @@ function Terms() {
 
         <h2>You remain in control</h2>
         <p>
-          You decide what to submit, which answer to use and whether to send it. Riffli inserts selected text only where supported and never presses Send for you. Do not use Riffli for harassment, scams, impersonation, coercion, unlawful surveillance or manipulation.
+          You decide what to submit, which answer to use and whether to send it. Riffli inserts selected text only where supported and never presses Send without your command. Do not use Riffli for harassment, scams, impersonation, coercion, unlawful surveillance or manipulation.
         </p>
 
         <h2>Credits &amp; Payments</h2>
         <p>
-          New accounts receive 20 welcome credits. Additional credit packs (Starter Pack: 150 credits for ₹99 / $1.49; Pro Pack: 500 credits for ₹299 / $3.99) are one-time purchases processed securely via Google Play Billing with no recurring subscription. Purchased credits never expire. Each successful Reply or Assistant generation uses 1 credit; failed generations are automatically refunded to your credit balance.
+          New accounts receive 20 welcome credits. Additional credit packs (Starter Pack: 150 credits; Pro Pack: 500 credits) are one-time purchases priced in your local currency through Google Play Billing with no recurring subscription. Purchased credits never expire. Each successful Reply or Assistant generation uses 1 credit; failed generations are automatically refunded to your credit balance.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>
@@ -53,7 +53,7 @@ function Terms() {
 
         <h2>Third-party apps</h2>
         <p>
-          WhatsApp, Instagram, Google, ChatGPT, Chrome and other names belong to their owners. Riffli is independent and is not endorsed by them. Availability of screen reading or text insertion varies by app, device and Android version.
+          WhatsApp, Instagram, Google, Spotify, Chrome and other names belong to their owners. Riffli is independent and is not endorsed by them. Availability of screen reading or text insertion varies by app, device and Android version.
         </p>
 
         <h2>Contact &amp; Support</h2>

@@ -1095,10 +1095,17 @@ public class RiffBubbleService extends Service {
         int nextFlags = focusable
             ? (WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             : (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
-        if (panelLp.flags != nextFlags) {
-            panelLp.flags = nextFlags;
-            try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) {}
+        panelLp.softInputMode = focusable
+            ? (WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+            : WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
+        if (focusable) {
+            // Keep floating bubble panel cleanly above the Android soft keyboard while typing
+            panelLp.y = Math.min(panelLp.y, dp(52));
+        } else {
+            computePanelPosition(panelLp.width);
         }
+        panelLp.flags = nextFlags;
+        try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) {}
     }
 
     private void hideKeyboardAndUnfocus() {
@@ -1643,7 +1650,7 @@ public class RiffBubbleService extends Service {
               + "{type:'click_text',text:'button'}, {type:'type',text:'msg',submit:true/false}, {type:'comment',text:'comment text'}, "
               + "{type:'send_dm',text:'dm text'}, {type:'add_to_cart'}, {type:'like'}, {type:'scroll',direction:'down'|'up'|'left'|'right'}, "
               + "{type:'auto_scroll',intervalSec:6}, {type:'open_app',text:'AppName'}, {type:'open_dialer',text:'phone number'}, "
-              + "{type:'youtube_search',text:'query'}, {type:'play_youtube',text:'query'}, {type:'back'}, {type:'home'}, {type:'wait',intervalSec:1}. "
+              + "{type:'youtube_search',text:'query'}, {type:'play_youtube',text:'query'}, {type:'play_spotify',text:'song/artist'}, {type:'open_url',text:'url or site'}, {type:'web_search',text:'query'}, {type:'swipe_left'}, {type:'swipe_right'}, {type:'back'}, {type:'home'}, {type:'wait',intervalSec:1}. "
               + "For pure analysis/summary/Q&A return actions:[]. For commands that act on the phone (comment, dm, select gallery photos, add to cart, open app, search yt, call), include exact actions!"
             : "You are Riff, a natural chat reply assistant. Write 3 distinct, natural, ready-to-send replies to the latest incoming message matching the exact language & script of the chat (English, Hinglish, Hindi, Gujarati, etc.). "
               + "Return ONLY valid JSON: {\"suggestions\":[{\"label\":\"Natural\",\"text\":\"...\"},{\"label\":\"Smart\",\"text\":\"...\"},{\"label\":\"Warm\",\"text\":\"...\"}],\"actions\":[]}.";
@@ -1864,6 +1871,15 @@ public class RiffBubbleService extends Service {
                     break;
                 case "play_youtube":
                     reader.playOnYouTube(text);
+                    break;
+                case "play_spotify":
+                    reader.playOnSpotify(text);
+                    break;
+                case "open_url":
+                    reader.openUrlInBrowser(text);
+                    break;
+                case "web_search":
+                    reader.webSearch(text);
                     break;
                 case "back":
                     reader.performBack();

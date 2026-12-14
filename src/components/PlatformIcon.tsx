@@ -1,6 +1,27 @@
 import { BriefcaseBusiness, Heart } from "lucide-react";
 import { PLATFORM_ICONS } from "@/lib/platform-icons";
 
+const CUSTOM_ICON_STORAGE = "riffli-custom-app-icons-v1";
+
+export function saveCustomAppIcon(appName: string, iconDataUrl: string): void {
+  if (typeof window === "undefined" || !iconDataUrl) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<string, string>;
+    map[appName.trim().toLowerCase()] = iconDataUrl;
+    localStorage.setItem(CUSTOM_ICON_STORAGE, JSON.stringify(map));
+  } catch {}
+}
+
+export function getCustomAppIcon(appName: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<string, string>;
+    return map[appName.trim().toLowerCase()] || null;
+  } catch {
+    return null;
+  }
+}
+
 const CUSTOM_BRAND_STYLES: Record<string, { bg: string; fg: string; text: string }> = {
   yubo: { bg: "linear-gradient(135deg, #FFE135 0%, #FFB800 100%)", fg: "#1C1917", text: "Y" },
   spotify: { bg: "linear-gradient(135deg, #1ED760 0%, #1DB954 100%)", fg: "#FFFFFF", text: "♪" },
@@ -14,6 +35,10 @@ const CUSTOM_BRAND_STYLES: Record<string, { bg: string; fg: string; text: string
   notion: { bg: "linear-gradient(135deg, #27272A 0%, #18181B 100%)", fg: "#FFFFFF", text: "N" },
   reddit: { bg: "linear-gradient(135deg, #FF5700 0%, #E03D00 100%)", fg: "#FFFFFF", text: "r/" },
   twitch: { bg: "linear-gradient(135deg, #9146FF 0%, #6441A5 100%)", fg: "#FFFFFF", text: "Tw" },
+  swiggy: { bg: "linear-gradient(135deg, #FC8019 0%, #E86A00 100%)", fg: "#FFFFFF", text: "Sw" },
+  zomato: { bg: "linear-gradient(135deg, #E23744 0%, #B81D29 100%)", fg: "#FFFFFF", text: "Z" },
+  uber: { bg: "linear-gradient(135deg, #27272A 0%, #09090B 100%)", fg: "#FFFFFF", text: "U" },
+  netflix: { bg: "linear-gradient(135deg, #E50914 0%, #B20710 100%)", fg: "#FFFFFF", text: "N" },
 };
 
 const PALETTES = [
@@ -39,6 +64,14 @@ function getInitials(name: string): string {
 }
 
 export function PlatformIcon({ name, className = "size-10" }: { name: string; className?: string }) {
+  const cachedNativeIcon = getCustomAppIcon(name);
+  if (cachedNativeIcon) {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card shadow-xs ${className}`}>
+        <img src={cachedNativeIcon} alt={`${name} icon`} className="size-full object-cover" />
+      </span>
+    );
+  }
   const src = PLATFORM_ICONS[name];
   if (src) {
     return (
@@ -49,7 +82,7 @@ export function PlatformIcon({ name, className = "size-10" }: { name: string; cl
   }
   if (name === "Business chat") {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-foreground text-background shadow-xs ${className}`}>
+      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-[#2B2623] text-white shadow-xs ${className}`}>
         <BriefcaseBusiness className="size-5" />
       </span>
     );

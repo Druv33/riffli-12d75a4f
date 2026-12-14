@@ -172,6 +172,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         await supabase.auth.signOut();
         localStorage.removeItem("riffli-state-v1");
+        try {
+          for (const k of Object.keys(localStorage)) {
+            if (k.startsWith("riffli-account-cache-v1:")) localStorage.removeItem(k);
+          }
+        } catch {}
         window.location.replace(window.location.origin);
       },
     }),

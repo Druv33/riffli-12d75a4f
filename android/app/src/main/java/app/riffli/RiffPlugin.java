@@ -8,17 +8,26 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsIntent;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @CapacitorPlugin(name = "Riff")
@@ -127,6 +136,60 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Returns installed launchable apps with their real Android icons (compact 72x72 PNG data URLs) for 1-tap app adding. */
+    @PluginMethod public void getInstalledApps(PluginCall call) {
+        new Thread(() -> {
+            JSArray arr = new JSArray();
+            try {
+                PackageManager pm = getContext().getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN, null);
+                main.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> list = pm.queryIntentActivities(main, 0);
+                Collections.sort(list, (a, b) -> {
+                    String la = String.valueOf(a.loadLabel(pm)).toLowerCase(Locale.ROOT);
+                    String lb = String.valueOf(b.loadLabel(pm)).toLowerCase(Locale.ROOT);
+                    return la.compareTo(lb);
+                });
+                String ownPkg = getContext().getPackageName();
+                Set<String> seen = new HashSet<>();
+                for (ResolveInfo ri : list) {
+                    if (ri == null || ri.activityInfo == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg == null || pkg.equals(ownPkg) || !seen.add(pkg)) continue;
+                    String name = String.valueOf(ri.loadLabel(pm)).trim();
+                    if (name.isEmpty()) continue;
+                    String iconUrl = drawableToDataUrl(ri.loadIcon(pm));
+                    JSObject item = new JSObject();
+                    item.put("name", name);
+                    item.put("packageName", pkg);
+                    item.put("icon", iconUrl);
+                    arr.put(item);
+                    if (arr.length() >= 80) break;
+                }
+            } catch (Exception ignored) {}
+            JSObject r = new JSObject();
+            r.put("apps", arr);
+            call.resolve(r);
+        }).start();
+    }
+
+    private String drawableToDataUrl(Drawable drawable) {
+        if (drawable == null) return "";
+        try {
+            int sz = 72;
+            Bitmap bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            drawable.setBounds(0, 0, sz, sz);
+            drawable.draw(canvas);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 85, baos);
+            bmp.recycle();
+            return "data:image/png;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     @PluginMethod public void getAuthTokens(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE);
         String access = prefs.getString("accessToken", "");
@@ -182,7 +245,7 @@ public class RiffPlugin extends Plugin {
             open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(getContext(), 22, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(getContext(), "riff_account") : new Notification.Builder(getContext());
-            nm.notify(22, b.setSmallIcon(R.drawable.riff_bubble).setContentTitle(call.getString("title", "Riffli")).setContentText(call.getString("body", "Open Riffli")).setAutoCancel(true).setContentIntent(pi).build());
+            nm.notify(22, b.setSmallIcon(R.drawable.ic_stat_riff).setContentTitle(call.getString("title", "Riffli")).setContentText(call.getString("body", "Open Riffli")).setAutoCancel(true).setContentIntent(pi).build());
         }
         call.resolve();
     }

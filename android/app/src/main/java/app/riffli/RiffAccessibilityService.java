@@ -689,6 +689,89 @@ public class RiffAccessibilityService extends AccessibilityService {
         return searchYouTube(query, true);
     }
 
+    /** Plays a song, artist, or playlist directly inside Spotify using Android's native MEDIA_PLAY_FROM_SEARCH intent with search fallback. */
+    public boolean playOnSpotify(String query) {
+        String cleanQuery = (query == null || query.trim().isEmpty()) ? "top hits" : query.trim();
+        try {
+            Intent sp = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+            sp.setPackage("com.spotify.music");
+            sp.putExtra(android.app.SearchManager.QUERY, cleanQuery);
+            sp.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+            sp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(sp);
+            return true;
+        } catch (Exception e) {
+            try {
+                Intent uri = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(cleanQuery)));
+                uri.setPackage("com.spotify.music");
+                uri.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(uri);
+                try { Thread.sleep(1800); } catch (InterruptedException ignored) {}
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                tapAt(Math.round(dm.widthPixels * 0.5f), Math.round(dm.heightPixels * 0.30f));
+                return true;
+            } catch (Exception ignored) {
+                return openUrlInBrowser("https://open.spotify.com/search/" + Uri.encode(cleanQuery));
+            }
+        }
+    }
+
+    /** Opens a website or smart site shortcut (e.g. "google play console", "github.com", "youtube studio") directly in Chrome or default browser. */
+    public boolean openUrlInBrowser(String rawSiteOrUrl) {
+        if (rawSiteOrUrl == null || rawSiteOrUrl.trim().isEmpty()) return false;
+        String s = rawSiteOrUrl.trim();
+        String lower = s.toLowerCase(Locale.ROOT);
+        String url;
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            url = s;
+        } else if (lower.contains("play console") || lower.contains("google play console")) {
+            url = "https://play.google.com/console";
+        } else if (lower.contains("youtube studio")) {
+            url = "https://studio.youtube.com";
+        } else if (lower.contains("github")) {
+            url = "https://github.com";
+        } else if (lower.contains("chatgpt")) {
+            url = "https://chatgpt.com";
+        } else if (lower.contains("gemini")) {
+            url = "https://gemini.google.com";
+        } else if (lower.contains("lovable")) {
+            url = "https://lovable.dev";
+        } else if (lower.contains("supabase")) {
+            url = "https://supabase.com/dashboard";
+        } else if (lower.contains("gmail")) {
+            url = "https://mail.google.com";
+        } else if (lower.contains("google drive") || lower.equals("drive")) {
+            url = "https://drive.google.com";
+        } else if (!s.contains(" ") && s.contains(".")) {
+            url = "https://" + s;
+        } else {
+            url = "https://www.google.com/search?q=" + Uri.encode(s);
+        }
+        try {
+            Intent chrome = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            chrome.setPackage("com.android.chrome");
+            chrome.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chrome);
+            return true;
+        } catch (Exception e) {
+            try {
+                Intent any = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                any.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(any);
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+    }
+
+    /** Runs a Google search directly inside Chrome. */
+    public boolean webSearch(String query) {
+        String clean = (query == null || query.trim().isEmpty()) ? "" : query.trim();
+        if (clean.isEmpty()) return false;
+        return openUrlInBrowser("https://www.google.com/search?q=" + Uri.encode(clean));
+    }
+
     /** Opens Comments on a Reel/Short/Video/Post, types the comment, and taps Post/Send. */
     public boolean commentOnCurrentMedia(String commentText) {
         if (commentText == null || commentText.trim().isEmpty()) return false;

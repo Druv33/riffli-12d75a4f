@@ -93,10 +93,6 @@ function Setup() {
     setBusy(k);
     window.setTimeout(() => setBusy((prev) => (prev === k ? null : prev)), 2500);
     if (k === "background") {
-      void RiffNative.showSetupGuide({
-        title: "Step 2 · Allow Background",
-        body: 'Tap "Allow" on the popup so Riffli stays active and never gets paused by battery saver.',
-      }).catch(() => {});
       RiffNative.requestBackground().then(() => {
         setTimeout(refresh, 300);
         setTimeout(refresh, 900);
@@ -114,10 +110,6 @@ function Setup() {
       toast('Find "Riffli", turn on "Allow display over other apps", then press Back.');
     }
     if (k === "reader") {
-      void RiffNative.showSetupGuide({
-        title: "Step 3 · Enable Accessibility",
-        body: 'Tap "Downloaded apps" → "Riffli" → Turn ON → "Allow".\nGreyed out? Open App Info → ⋮ → Allow restricted settings.',
-      }).catch(() => {});
       RiffNative.openReaderSettings().catch(() => setBusy(null));
     }
   };

@@ -785,7 +785,7 @@ public class RiffAccessibilityService extends AccessibilityService {
             clickNodeByQuery("add a comment");
             try { Thread.sleep(450); } catch (InterruptedException ignored) {}
         }
-        return typeText(text, true);
+        return typeText(text, false);
     }
 
     /** Finds and taps Add to Cart / Add to Bag / Add button, scrolling down up to 3 times if needed. */
@@ -814,7 +814,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 try { Thread.sleep(950); } catch (InterruptedException ignored) {}
             }
         }
-        return typeText(msg, true);
+        return typeText(msg, false);
     }
 
     /**

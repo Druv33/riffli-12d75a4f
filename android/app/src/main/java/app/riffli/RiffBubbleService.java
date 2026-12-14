@@ -48,13 +48,6 @@ public class RiffBubbleService extends Service {
     private boolean bubbleAssistantTheme = false;
     private android.animation.ObjectAnimator pulseAnim;
     private android.animation.ObjectAnimator breatheAnim;
-    private android.animation.AnimatorSet mascotAnim;
-    private String mascotMood = "idle";
-    private final Runnable enterSleepMood = () -> {
-        if (panel == null && !taskInProgress && !autoScrolling && bubble != null && bubble.getVisibility() == View.VISIBLE) {
-            setMascotMood("sleep");
-        }
-    };
     private TextView status;
     private WindowManager.LayoutParams bp;
     private WindowManager.LayoutParams panelLp;
@@ -140,136 +133,6 @@ public class RiffBubbleService extends Service {
         if (panelMascot != null) {
             panelMascot.setImageResource(assistant ? R.drawable.riff_devil_bubble : R.drawable.riff_thinking);
         }
-        playModeSwitchPop();
-    }
-
-    private void playModeSwitchPop() {
-        View[] targets = new View[]{bubble, panelMascot};
-        for (View v : targets) {
-            if (v == null) continue;
-            v.animate().cancel();
-            v.setScaleX(0.72f);
-            v.setScaleY(0.72f);
-            v.setRotation(bubbleAssistantTheme ? -14f : 14f);
-            v.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(260)
-                .setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
-        }
-    }
-
-    private void scheduleSleepCheck() {
-        ui.removeCallbacks(enterSleepMood);
-        ui.postDelayed(enterSleepMood, 16000);
-    }
-
-    /** Expressive character animation engine for BOTH Reply (Peach) and Assistant (Coral-Red) mascots. */
-    private void setMascotMood(final String mood) {
-        ui.post(() -> {
-            mascotMood = mood;
-            if (mascotAnim != null) {
-                mascotAnim.cancel();
-                mascotAnim = null;
-            }
-            if (breatheAnim != null) {
-                breatheAnim.cancel();
-                breatheAnim = null;
-            }
-            if (bubble == null && panelMascot == null) return;
-            ui.removeCallbacks(enterSleepMood);
-
-            java.util.List<android.animation.Animator> anims = new java.util.ArrayList<>();
-            View[] targets = new View[]{bubble, panelMascot};
-
-            for (View target : targets) {
-                if (target == null) continue;
-                target.setRotation(0f);
-                target.setTranslationX(0f);
-                target.setTranslationY(0f);
-                target.setAlpha(1f);
-
-                if ("thinking".equals(mood)) {
-                    android.animation.ObjectAnimator rot = android.animation.ObjectAnimator.ofFloat(target, "rotation", -13f, 13f);
-                    rot.setDuration(320);
-                    rot.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    rot.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(target, "scaleX", 0.94f, 1.08f);
-                    sx.setDuration(320);
-                    sx.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    sx.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    android.animation.ObjectAnimator sy = android.animation.ObjectAnimator.ofFloat(target, "scaleY", 1.06f, 0.94f);
-                    sy.setDuration(320);
-                    sy.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    sy.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    anims.add(rot);
-                    anims.add(sx);
-                    anims.add(sy);
-                } else if ("happy".equals(mood)) {
-                    float hop = -dp(9);
-                    android.animation.ObjectAnimator ty = android.animation.ObjectAnimator.ofFloat(target, "translationY", 0f, hop, 0f, hop * 0.55f, 0f);
-                    ty.setDuration(560);
-                    android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(target, "scaleX", 1f, 1.16f, 0.95f, 1.08f, 1f);
-                    sx.setDuration(560);
-                    android.animation.ObjectAnimator sy = android.animation.ObjectAnimator.ofFloat(target, "scaleY", 1f, 0.88f, 1.12f, 0.96f, 1f);
-                    sy.setDuration(560);
-                    anims.add(ty);
-                    anims.add(sx);
-                    anims.add(sy);
-                } else if ("sad".equals(mood)) {
-                    float sh = dp(5);
-                    android.animation.ObjectAnimator tx = android.animation.ObjectAnimator.ofFloat(target, "translationX", 0f, -sh, sh, -sh * 0.6f, sh * 0.6f, 0f);
-                    tx.setDuration(460);
-                    android.animation.ObjectAnimator rot = android.animation.ObjectAnimator.ofFloat(target, "rotation", 0f, -8f, 6f, -4f, 0f);
-                    rot.setDuration(460);
-                    anims.add(tx);
-                    anims.add(rot);
-                } else if ("tap".equals(mood)) {
-                    android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(target, "scaleX", 1f, 1.22f, 0.92f, 1.04f, 1f);
-                    sx.setDuration(340);
-                    android.animation.ObjectAnimator sy = android.animation.ObjectAnimator.ofFloat(target, "scaleY", 1f, 0.82f, 1.12f, 0.97f, 1f);
-                    sy.setDuration(340);
-                    anims.add(sx);
-                    anims.add(sy);
-                } else if ("sleep".equals(mood)) {
-                    android.animation.ObjectAnimator rot = android.animation.ObjectAnimator.ofFloat(target, "rotation", -7f, 7f);
-                    rot.setDuration(2400);
-                    rot.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    rot.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    android.animation.ObjectAnimator alpha = android.animation.ObjectAnimator.ofFloat(target, "alpha", 0.82f, 0.97f);
-                    alpha.setDuration(2400);
-                    alpha.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    alpha.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    anims.add(rot);
-                    anims.add(alpha);
-                } else {
-                    // idle gentle breathing
-                    android.animation.ObjectAnimator sx = android.animation.ObjectAnimator.ofFloat(target, "scaleX", 1f, 1.05f);
-                    sx.setDuration(1700);
-                    sx.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    sx.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    android.animation.ObjectAnimator sy = android.animation.ObjectAnimator.ofFloat(target, "scaleY", 1f, 0.96f);
-                    sy.setDuration(1700);
-                    sy.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-                    sy.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-                    anims.add(sx);
-                    anims.add(sy);
-                }
-            }
-
-            if (!anims.isEmpty()) {
-                mascotAnim = new android.animation.AnimatorSet();
-                mascotAnim.playTogether(anims);
-                mascotAnim.start();
-            }
-
-            if ("happy".equals(mood) || "sad".equals(mood) || "tap".equals(mood)) {
-                ui.postDelayed(() -> {
-                    if (mood.equals(mascotMood) && !taskInProgress) {
-                        setMascotMood("idle");
-                    }
-                }, 700);
-            } else if ("idle".equals(mood)) {
-                scheduleSleepCheck();
-            }
-        });
     }
 
     private void applyBubbleVisibility(boolean visible) {
@@ -427,7 +290,7 @@ public class RiffBubbleService extends Service {
         dismissZone.setScaleX(0.6f);
         dismissZone.setScaleY(0.6f);
         try {
-            wm.addView(dismissZone, lp);
+            try { wm.addView(dismissZone, lp); } catch (Exception ignored) { dismissZone = null; }
             dismissZone.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150).start();
         } catch (Exception ignored) {
             dismissZone = null;
@@ -597,7 +460,15 @@ public class RiffBubbleService extends Service {
         bubble.setElevation(dp(8));
         applyBubbleTheme(bubbleAssistantTheme);
 
-        setMascotMood("idle");
+        breatheAnim = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+            bubble,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.04f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 0.97f)
+        );
+        breatheAnim.setDuration(1800);
+        breatheAnim.setRepeatCount(-1);
+        breatheAnim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        breatheAnim.start();
 
         final int size = dp(48);
         int screenW = getResources().getDisplayMetrics().widthPixels;
@@ -637,7 +508,6 @@ public class RiffBubbleService extends Service {
                         ox = bp.x;
                         oy = bp.y;
                         moved = false;
-                        if ("sleep".equals(mascotMood)) setMascotMood("tap");
                         v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start();
                         return true;
                     case MotionEvent.ACTION_MOVE: {
@@ -685,7 +555,7 @@ public class RiffBubbleService extends Service {
                 return false;
             }
         });
-        wm.addView(bubble, bp);
+        try { wm.addView(bubble, bp); } catch (Exception ignored) { bubble = null; return; }
     }
 
     private TextView pill(String text, boolean primary) {
@@ -1501,7 +1371,7 @@ public class RiffBubbleService extends Service {
         computePanelPosition(panelW);
         panel.setAlpha(0f);
         panel.setScaleY(0.92f);
-        wm.addView(panel, panelLp);
+        try { wm.addView(panel, panelLp); } catch (Exception ignored) { panel = null; panelLp = null; return; }
         panel.animate().alpha(1f).scaleY(1f).setDuration(110).start();
     }
 
@@ -1543,7 +1413,6 @@ public class RiffBubbleService extends Service {
                 TextView lt = loadingRow.findViewWithTag("loadText");
                 if (lt != null && label != null) lt.setText("  " + label);
                 loadingRow.setVisibility(View.VISIBLE);
-                setMascotMood("thinking");
                 if (pulseAnim != null) pulseAnim.cancel();
                 pulseAnim = android.animation.ObjectAnimator.ofFloat(loadingRow, "alpha", 0.55f, 1f);
                 pulseAnim.setDuration(550);
@@ -1553,7 +1422,6 @@ public class RiffBubbleService extends Service {
             } else {
                 if (pulseAnim != null) { pulseAnim.cancel(); pulseAnim = null; }
                 loadingRow.setVisibility(View.GONE);
-                if ("thinking".equals(mascotMood)) setMascotMood("idle");
             }
             refreshPanelLayout();
         });
@@ -1687,7 +1555,6 @@ public class RiffBubbleService extends Service {
                         taskInProgress = false;
                         showLoading(false, null);
                         setStatus(finalErr);
-                        setMascotMood("sad");
                         notifyCreditEmpty();
                     }
                 });
@@ -1724,7 +1591,6 @@ public class RiffBubbleService extends Service {
                     taskInProgress = false;
                     showLoading(false, null);
                     setStatus(finalErr);
-                    setMascotMood("sad");
                 }
             });
         } catch (Exception e) {
@@ -1754,7 +1620,6 @@ public class RiffBubbleService extends Service {
             executeAiActions(actions, summary, hasSuggestions ? s : null, creditsLeft, seq);
             return;
         }
-        setMascotMood("happy");
         if ("assistant".equals(mode)) {
             ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
         } else {
@@ -2338,8 +2203,6 @@ public class RiffBubbleService extends Service {
         ui.removeCallbacks(pendingHide);
         stopAutoScroll(false);
         hideDismissZone();
-        ui.removeCallbacks(enterSleepMood);
-        if (mascotAnim != null) { mascotAnim.cancel(); mascotAnim = null; }
         if (breatheAnim != null) { breatheAnim.cancel(); breatheAnim = null; }
         removeSetupGuide();
         closePanel();

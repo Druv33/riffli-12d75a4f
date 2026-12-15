@@ -943,10 +943,10 @@ public class RiffBubbleService extends Service {
         boolean isWebOrYtSearch = p.contains("yt") || p.contains("youtube") || p.contains("google") || p.contains("chrome") || p.contains("internet") || p.contains("web") || p.contains("competitor") || p.contains("research") || p.contains("idea");
         if (!isWebOrYtSearch && (p.startsWith("search ") || p.startsWith("find ") || p.endsWith(" search") || p.endsWith(" search kar") || p.endsWith(" search karo") || p.endsWith(" search kardo") || p.endsWith(" dhundho") || p.endsWith(" dhund"))) {
             String query = cmd
-                .replaceAll("(?i)^(?:please\s+|plz\s+)?(?:search|find|dhundho|dhund)\s+", "")
-                .replaceAll("(?i)\s+(?:search|kar|karo|kardo|dhundho|dhund|please|plz|here|yaha|yahan)$", "")
-                .replaceAll("(?i)\b(?:search\s+karo|search\s+kar|search\s+kardo)\b", "")
-                .replaceAll("\s+", " ").trim();
+                .replaceAll("(?i)^(?:please\\s+|plz\\s+)?(?:search|find|dhundho|dhund)\\s+", "")
+                .replaceAll("(?i)\\s+(?:search|kar|karo|kardo|dhundho|dhund|please|plz|here|yaha|yahan)$", "")
+                .replaceAll("(?i)\\b(?:search\\s+karo|search\\s+kar|search\\s+kardo)\\b", "")
+                .replaceAll("\\s+", " ").trim();
             if (!query.isEmpty() && query.length() <= 80) {
                 final String finalQ = query;
                 hideKeyboardAndUnfocus();
@@ -958,7 +958,7 @@ public class RiffBubbleService extends Service {
                     if (!ok) {
                         ui.post(() -> showDiagnosticErrorCard(
                             "Search bar not found on screen",
-                            "I couldn't find a search bar on this screen for "" + finalQ + "". Tap the Search icon once or scroll to the top, then retry.",
+                            "I couldn't find a search bar on this screen for \"" + finalQ + "\". Tap the Search icon once or scroll to the top, then retry.",
                             cmd
                         ));
                     }

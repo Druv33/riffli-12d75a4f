@@ -253,6 +253,51 @@ const schema = {
   },
 } as const;
 
+/**
+ * Deterministic conversation language detector for Reply Mode.
+ * Strips URLs, email addresses (e.g. .edu.rs, .de, .fr), timestamps, and UI chrome
+ * so domain TLDs NEVER hijack language detection (e.g. .rs -> Serbian), and accurately
+ * locks Roman Hinglish, Hindi Devanagari, Gujarati, etc. from the actual recent chat text.
+ */
+function detectConversationLanguage(rawText: string): { label: string; lockRule: string } | null {
+  const cleaned = rawText
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, " ")
+    .replace(/\d{1,2}:\d{2}\s*(?:am|pm)?/gi, " ")
+    .replace(/(message yourself|read more|today|yesterday|online|typing\.{0,3}|pinned)/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length < 4) return null;
+
+  // Focus heavily on the last 450 chars (most recent chat messages)
+  const recent = cleaned.slice(-450);
+
+  if (/[ऀ-ॿ]{2,}/.test(recent)) {
+    return {
+      label: "Hindi (Devanagari)",
+      lockRule: "MANDATORY LANGUAGE LOCK: Hindi (Devanagari script). Write ALL 3 replies in natural Hindi Devanagari.",
+    };
+  }
+  if (/[઀-૿]{2,}/.test(recent)) {
+    return {
+      label: "Gujarati",
+      lockRule: "MANDATORY LANGUAGE LOCK: Gujarati script. Write ALL 3 replies in natural Gujarati.",
+    };
+  }
+
+  const hinglishWords = recent
+    .toLowerCase()
+    .match(/(karo|karna|karke|kardo|kar|hai|hain|nahi|nae|nai|nhi|kya|kyu|kyun|kaise|bhai|yaar|bro|muje|mujhe|mera|meri|mere|mare|aap|tum|tu|chahiye|aur|mai|mein|me|ke|ki|ka|ko|se|pe|par|liye|wala|wali|batao|bata|raha|rahi|rahe|hoga|hogi|bhi|sab|toh|ek|kuch|kauch|wo|woh|ye|yeh|yai|waise|jise|abhi|pehle|age|aage|banake|bana|bol|bola|likha|de|do|sake|hota|hoti|hona|thik|theek|accha|achha|bahut|bohot|sirf|apna|apni|apne|usko|isko|esko|uske|iske|jaisa|jaise|agar|jab|tab|phir|fir)/g);
+  const uniqueHits = new Set(hinglishWords ?? []);
+  if (uniqueHits.size >= 3 || (hinglishWords?.length ?? 0) >= 4) {
+    return {
+      label: "Roman Hinglish",
+      lockRule: "MANDATORY LANGUAGE LOCK: Roman Hinglish (Hindi written in English/Latin letters). You MUST write ALL 3 replies in natural, casual Roman Hinglish matching the exact Indian texting style of the latest message. NEVER reply in Serbian, pure formal English, or any language inferred from email domains (.rs/.de/.fr) or URLs!",
+    };
+  }
+  return null;
+}
+
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
   const m = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
   if (!m || !m[1] || !m[2]) return null;
@@ -506,7 +551,7 @@ ${i.text || "(rely primarily on the attached screenshots and interactive element
     : `Platform/screen: ${i.platform}
 Goal/mode: ${i.goal}
 Tone preference: ${i.tone} (auto-adapt to context first)
-Language: ${i.language === "Auto" ? "Auto-detect and match the conversation language & script worldwide" : i.language}
+Language: ${i.language === "Auto" ? (detectConversationLanguage(i.text)?.lockRule ?? "Auto-detect and match the LATEST real chat message's language & script (ignore email domains like .rs/.de/.fr, URLs, and pinned headers)") : i.language}
 Length: ${i.length}
 Emoji: ${i.emoji}
 Formality ${i.formality}/5, Playfulness ${i.playfulness}/5, Directness ${i.directness}/5

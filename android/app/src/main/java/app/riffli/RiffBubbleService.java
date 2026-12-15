@@ -669,20 +669,8 @@ public class RiffBubbleService extends Service {
             return;
         }
 
-        // Assistant mode: single-tap = clean bubble-only real-time voice, double-tap = open chat panel
-        long now = SystemClock.uptimeMillis();
-        if (now - lastAssistantTapAt < 340L) {
-            lastAssistantTapAt = 0L;
-            if (singleTapVoiceRunnable != null) ui.removeCallbacks(singleTapVoiceRunnable);
-            openAssistantPanelClean();
-            return;
-        }
-        lastAssistantTapAt = now;
-        singleTapVoiceRunnable = () -> {
-            if (panel != null) return;
-            startBubbleVoiceSession();
-        };
-        ui.postDelayed(singleTapVoiceRunnable, 280L);
+        // Assistant mode: instant 1-tap foreground voice capture (no double-tap panel bug!)
+        startBubbleVoiceSession();
     }
 
     private void openAssistantPanelClean() {
@@ -693,6 +681,41 @@ public class RiffBubbleService extends Service {
         }
         showLoading(false, null);
         setStatus("Tap bubble to speak, or type below");
+    }
+
+    public static void setVoiceListeningVisual(boolean listening) {
+        RiffBubbleService svc = activeInstance;
+        if (svc == null) return;
+        svc.voiceListening = listening;
+        svc.ui.post(() -> {
+            if (listening) svc.vibrateShort(22);
+            if (svc.bubble != null) {
+                float s = listening ? 1.12f : 1.0f;
+                svc.bubble.animate().scaleX(s).scaleY(s).setDuration(160).start();
+            }
+        });
+    }
+
+    public static void onVoiceCommandCaptured(String spoken) {
+        RiffBubbleService svc = activeInstance;
+        if (svc == null || spoken == null || spoken.trim().isEmpty()) return;
+        final String clean = spoken.trim();
+        svc.ui.post(() -> {
+            String lower = clean.toLowerCase(Locale.ROOT);
+            if (lower.equals("stop") || lower.equals("ruko") || lower.equals("cancel") || lower.equals("band karo")) {
+                svc.requestSeq++;
+                svc.taskInProgress = false;
+                svc.activeVoiceRun = false;
+                Toast.makeText(svc, "Stopped ✓", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (lower.equals("open chat") || lower.equals("chat kholo") || lower.equals("type") || lower.equals("keyboard")) {
+                svc.openAssistantPanelClean();
+                return;
+            }
+            if (svc.tryExecuteLocalCommand(clean)) return;
+            svc.triggerAssistantCommandInternal(clean, true, 1, "");
+        });
     }
 
     private void startBubbleVoiceSession() {
@@ -710,7 +733,16 @@ public class RiffBubbleService extends Service {
                 return;
             }
         }
-        // One-time Microphone permission check
+        // Launch invisible 1px foreground VoiceCaptureActivity so Android 11-16 ALWAYS grants mic access cleanly!
+        try {
+            Intent vi = new Intent(this, VoiceCaptureActivity.class);
+            vi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            vi.putExtra(VoiceCaptureActivity.EXTRA_LOCALE, resolveVoiceLocale());
+            startActivity(vi);
+            return;
+        } catch (Exception ignored) {
+            // Fallback below if activity launch fails
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             try {
                 Intent i = new Intent(this, MainActivity.class);
@@ -727,8 +759,6 @@ public class RiffBubbleService extends Service {
             openAssistantPanelClean();
             return;
         }
-        // Refresh foreground service type with microphone now that permission is granted
-        startForegroundNote();
         ui.post(() -> {
             try {
                 stopVoiceListening(false);
@@ -1466,6 +1496,7 @@ public class RiffBubbleService extends Service {
     // ==================== FLOATING PANEL UI ====================
 
     private void openPanel() {
+        if (panel != null) closePanel();
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(10), dp(12), dp(10));

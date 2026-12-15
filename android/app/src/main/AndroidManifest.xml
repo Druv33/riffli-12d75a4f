@@ -56,6 +56,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".VoiceCaptureActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:exported="false" />
+
         <service android:name=".RiffBubbleService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating reply and voice screen assistant bubble" />
         </service>

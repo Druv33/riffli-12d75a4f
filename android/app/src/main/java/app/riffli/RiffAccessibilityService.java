@@ -1004,7 +1004,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 // Tap top-right 3-dot corner dynamically (SpaceDive coordinate fallback)
                 int sw = getResources().getDisplayMetrics().widthPixels;
                 int sh = getResources().getDisplayMetrics().heightPixels;
-                performTap(Math.round(sw * 0.94f), Math.round(sh * 0.075f));
+                tapAt(Math.round(sw * 0.94f), Math.round(sh * 0.075f));
             }
             Thread.sleep(450);
 

@@ -981,6 +981,71 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** Opens a URL directly inside a fresh Chrome Incognito tab via Accessibility automation. */
+    public boolean openUrlInChromeIncognito(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        String url = rawUrl.trim();
+        if (!url.toLowerCase(Locale.ROOT).startsWith("http://") && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
+            url = "https://" + url;
+        }
+        try {
+            // 1. Bring Chrome to foreground
+            Intent chrome = getPackageManager().getLaunchIntentForPackage("com.android.chrome");
+            if (chrome == null) {
+                return openUrlInBrowser(url);
+            }
+            chrome.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(chrome);
+            Thread.sleep(750);
+
+            // 2. Tap 3-dot "More options" menu in Chrome
+            boolean menuOpened = clickNodeByQuery("More options") || clickNodeByQuery("Customize and control") || clickNodeByQuery("menu");
+            if (!menuOpened) {
+                // Tap top-right 3-dot corner dynamically (SpaceDive coordinate fallback)
+                int sw = getResources().getDisplayMetrics().widthPixels;
+                int sh = getResources().getDisplayMetrics().heightPixels;
+                performTap(Math.round(sw * 0.94f), Math.round(sh * 0.075f));
+            }
+            Thread.sleep(450);
+
+            // 3. Tap "New Incognito tab"
+            boolean incognitoTapped = clickNodeByQuery("New Incognito tab")
+                || clickNodeByQuery("New incognito tab")
+                || clickNodeByQuery("Incognito");
+            if (!incognitoTapped) {
+                // Retry once in case menu took slightly longer
+                Thread.sleep(350);
+                incognitoTapped = clickNodeByQuery("New Incognito tab") || clickNodeByQuery("Incognito");
+            }
+            if (!incognitoTapped) {
+                return openUrlInBrowser(url);
+            }
+            Thread.sleep(600);
+
+            // 4. Focus URL bar & type URL + Enter
+            clickNodeByQuery("Search or type web address");
+            Thread.sleep(200);
+            if (!typeText(url, true)) {
+                AccessibilityNodeInfo root = getActiveAppRoot();
+                AccessibilityNodeInfo ed = findAnyEditable(root);
+                if (ed != null) {
+                    ed.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    ed.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, url);
+                    ed.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    Thread.sleep(150);
+                    ed.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                    return true;
+                }
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return openUrlInBrowser(url);
+        }
+    }
+
     /** Runs a Google search directly inside Chrome. */
     public boolean webSearch(String query) {
         String clean = (query == null || query.trim().isEmpty()) ? "" : query.trim();
@@ -1273,6 +1338,9 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     private void collect(AccessibilityNodeInfo n, List<ChatSnapshot.Message> out, Rect screen, int composerTop, boolean generalScreen) {
         if (n == null || n.isPassword() || n.isEditable() || !n.isVisibleToUser()) return;
+        Rect nodeRect = new Rect();
+        n.getBoundsInScreen(nodeRect);
+        if (nodeRect.bottom <= screen.top || nodeRect.top >= screen.bottom || nodeRect.right <= screen.left || nodeRect.left >= screen.right) return;
         CharSequence t = n.getText();
         if ((t == null || t.toString().trim().isEmpty()) && generalScreen && n.getContentDescription() != null) t = "[" + n.getContentDescription() + "]";
         if (t != null && (n.getChildCount() == 0 || generalScreen && n.getContentDescription() != null && n.getText() == null)) {

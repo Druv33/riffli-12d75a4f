@@ -256,9 +256,13 @@ export async function deleteContact(id: string) {
 
 export function useNativeCreditAlert(balance: number) {
   useEffect(() => {
-    if (balance !== 0) return;
+    if (typeof balance !== "number" || Number.isNaN(balance)) return;
     import("@/lib/native").then(({ Riff, isAndroidApp }) => {
-      if (isAndroidApp()) Riff.notify({ title: "Riff needs a top-up", body: "Your credits are finished. Add credits to keep asking Riff." }).catch(() => {});
+      if (!isAndroidApp()) return;
+      Riff.syncCredits({ balance }).catch(() => {});
+      if (balance === 0) {
+        Riff.notify({ title: "Riff needs a top-up", body: "Your credits are finished. Add credits to keep asking Riff." }).catch(() => {});
+      }
     }).catch(() => {});
   }, [balance]);
 }

@@ -45,6 +45,7 @@ export type DeviceAction = {
     | "play_youtube"
     | "play_spotify"
     | "open_url"
+    | "open_incognito"
     | "web_search"
     | "swipe_left"
     | "swipe_right"
@@ -91,6 +92,7 @@ Core Intelligence Rules:
 - Identify speakers BEFORE drafting. ME = user; THEM = other person; UNKNOWN = uncertain. In screenshots use bubble alignment, app conventions, and explicit labels (accounting for RTL).
 - LAST_INCOMING_MESSAGE is the latest identified incoming message. If the input is a short topic, idea, keyword, or question (e.g., "AI replace humans" on LinkedIn) rather than a back-and-forth chat, treat that text DIRECTLY as the topic to write 3 sharp, insightful, ready-to-send replies, comments, or messages about for the selected platform! NEVER say "the conversation is empty", NEVER invent fake "following up on our last chat" filler, and NEVER output meta-instructions like "Paste their latest message here".
 - ZERO PLACEHOLDERS RULE: NEVER output square-bracket placeholders like "[Name]", "[topic]", "[topic of previous conversation]", "[Company]", or "[insert ...]". Every single reply must be 100% natural, complete, and immediately copy-pasteable with zero blanks to fill in!
+- NEVER HALLUCINATE BROKEN SCREENSHOTS: NEVER say "Looks like the screenshot didn't come through", "I can't see the screenshot", "resend the screenshot", or mention screenshots/images unless the chat itself literally discusses a screenshot! If the visible chat only has short messages (e.g., "Hi" / "Bolo"), reply naturally to those exact messages in the exact same language (e.g., Roman Hinglish).
 - Global Auto-Language & Dialect Mastery: detect the EXACT language, dialect, regional slang, and script worldwide (English, Roman Hinglish, Hindi Devanagari, Gujarati, Roman Gujarati, Marathi, Tamil, Telugu, Bengali, Punjabi, Urdu, Spanish, French, German, Portuguese, Arabic, Japanese, Korean, Indonesian, Turkish, Russian, etc.). Mirror the conversation's exact language, script, and texting cadence unless the user explicitly forced another language. Always populate "language" and "script" accurately.
 - Platform & Context Mastery:
   * Messaging (WhatsApp, Instagram DM, Telegram, Snapchat, iMessage/SMS): natural, concise 1–2 sentence replies with real human rhythm.
@@ -132,7 +134,7 @@ REAL-TIME MULTI-STEP EXECUTION ("continueLoop"):
 
 PLATFORM-AWARE IN-APP ACTIONS:
 - **Spotify / Music**: "play_spotify" with exact song/artist; "play_pause", "next_track", "prev_track", "stop_media".
-- **Chrome / Browser / Websites**: "open_url" with URL or site name; "web_search" with exact search query.
+- **Chrome / Browser / Websites**: "open_url" with URL or site name; "open_incognito" with exact URL (from screen or command) to open in a Chrome Incognito tab; "web_search" with exact search query.
 - **YouTube**: "play_youtube" to search & play; "youtube_search" to only search.
 - **Dating Apps (Tinder, Bumble, Hinge, Aisle, Yubo, Happn, Boo, OkCupid)**: "swipe_right" (like) or "swipe_left" (pass) — NEVER vertical scroll. Use "send_dm" (draft-only) for openers.
 - **Any Open App Controls**:
@@ -200,6 +202,7 @@ const actionSchema = {
         "play_youtube",
         "play_spotify",
         "open_url",
+        "open_incognito",
         "web_search",
         "swipe_left",
         "swipe_right",

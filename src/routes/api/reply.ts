@@ -91,7 +91,8 @@ export const Route = createFileRoute("/api/reply")({
               const reservation = await reserveCredits(supabase, userId, d.reference, creditCost);
               creditsRemaining = reservation.balance;
             } catch (error) {
-              const noCredits = (error instanceof Error ? error.message : String(error)).includes("NO_CREDITS");
+              const errText = (error instanceof Error ? error.message : String(error)).toLowerCase();
+              const noCredits = errText.includes("no_credits") || errText.includes("insufficient") || errText.includes("not enough") || errText.includes("zero");
               return Response.json(
                 {
                   error: noCredits

@@ -351,6 +351,17 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod public void syncCredits(PluginCall call) {
+        Integer bal = call.getInt("balance");
+        if (bal != null) {
+            RiffBubbleService.cachedCredits = bal;
+            getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
+                .putInt("cachedCredits", bal)
+                .apply();
+        }
+        call.resolve();
+    }
+
     @PluginMethod public void stop(PluginCall call) {
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit().putBoolean("bubbleEnabled", false).apply();
         getContext().stopService(new Intent(getContext(), RiffBubbleService.class));

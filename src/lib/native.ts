@@ -29,6 +29,7 @@ type RiffNative = {
     apps?: NativeAppControl[];
   }): Promise<void>;
   setAutoMemory(o: { enabled: boolean }): Promise<void>;
+  syncCredits(o: { balance: number }): Promise<void>;
   stop(): Promise<void>;
   openBrowser(o: { url: string }): Promise<void>;
   getInstalledApps(): Promise<{ apps: InstalledAppInfo[] }>;

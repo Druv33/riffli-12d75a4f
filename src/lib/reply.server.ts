@@ -299,7 +299,7 @@ async function fetchWithAbort(url: string, init: RequestInit, timeoutMs: number)
   }
 }
 
-async function callGeminiDirect(apiKey: string, systemPrompt: string, brief: string, images: string[], deepThink: boolean): Promise<string> {
+async function callGeminiDirect(apiKey: string, systemPrompt: string, brief: string, images: string[], deepThink: boolean, model = "gemini-2.5-flash"): Promise<string> {
   const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
     {
       text: `${brief}\n\nReturn ONLY valid JSON matching this exact structure: {"language":"...","script":"...","meaning":"...","summary":"...","detectedTone":"...","detectedMood":"...","nextStep":"...","memoryNote":"","continueLoop":false,"blocked":false,"suggestions":[{"label":"...","text":"..."}],"actions":[{"type":"tap|double_tap|drag|click_text|type|search_in_app|fill_field|scroll|auto_scroll|open_app|play_youtube|play_spotify|open_url|web_search|swipe_left|swipe_right|play_pause|next_track|prev_track|stop_media|back|home|wait","x":0,"y":0,"x2":0,"y2":0,"text":"","direction":"","intervalSec":0,"submit":false}]}`,
@@ -315,11 +315,11 @@ async function callGeminiDirect(apiKey: string, systemPrompt: string, brief: str
     responseMimeType: "application/json",
     temperature: deepThink ? 0.6 : 0.45,
   };
-  if (deepThink) {
+  if (deepThink && model === "gemini-2.5-flash") {
     genConfig["thinkingConfig"] = { thinkingBudget: 2048 };
   }
   const resp = await fetchWithAbort(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -376,18 +376,22 @@ async function callOpenAiCompatible(endpoint: string, apiKey: string | null, mod
   }
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userContent },
-      ],
-    }),
-  });
+  const resp = await fetchWithAbort(
+    endpoint,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userContent },
+        ],
+      }),
+    },
+    16000,
+  );
   if (!resp.ok) {
     const errText = await resp.text().catch(() => "");
     throw new Error(`Provider ${resp.status}: ${errText.slice(0, 180)}`);
@@ -513,21 +517,23 @@ ${i.contactContext ? `Known contact role, goal and memory: ${i.contactContext}` 
 ${i.text || "(see attached chat screenshot)"}
 </screen_or_conversation>`;
 
-  // 1. Server-side multi-API failover (100% server-managed secrets — never asks users for keys)
-  const geminiKey = process.env["GEMINI_API_KEY"]?.trim() || "";
-  if (geminiKey) {
-    const deep = needsDeepThinking(i);
-    try {
-      const raw = await callGeminiDirect(geminiKey, systemPrompt, brief, allImages, deep);
-      return normalizeParsedResult(raw, isAssistant);
-    } catch (e) {
-      console.error("Gemini primary attempt failed, retrying fast text-only:", e instanceof Error ? e.message : "error");
-      if (allImages.length > 0 || deep) {
-        try {
-          const rawRetry = await callGeminiDirect(geminiKey, systemPrompt, brief, [], false);
-          return normalizeParsedResult(rawRetry, isAssistant);
-        } catch (e2) {
-          console.error("Gemini retry failed, failing over:", e2 instanceof Error ? e2.message : "error");
+  // 1. Priority Gemini API cascade: user's saved customApiKey first, then server GEMINI_API_KEY
+  const geminiKeys = [...new Set([i.customApiKey?.trim() || "", process.env["GEMINI_API_KEY"]?.trim() || ""].filter(Boolean))];
+  const deep = needsDeepThinking(i);
+  for (const key of geminiKeys) {
+    for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]) {
+      try {
+        const raw = await callGeminiDirect(key, systemPrompt, brief, allImages, deep && model === "gemini-2.5-flash", model);
+        return normalizeParsedResult(raw, isAssistant);
+      } catch (e) {
+        console.error(`Gemini (${model}) failed:`, e instanceof Error ? e.message : "error");
+        if (allImages.length > 0 || deep) {
+          try {
+            const rawText = await callGeminiDirect(key, systemPrompt, brief, [], false, model);
+            return normalizeParsedResult(rawText, isAssistant);
+          } catch {
+            // continue to next model/key
+          }
         }
       }
     }

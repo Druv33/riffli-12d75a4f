@@ -48,6 +48,7 @@ public class RiffBubbleService extends Service {
     private int activeLoopStep = 1;
     private String activeLoopHistory = "";
     private SpeechRecognizer speechRecognizer;
+    private android.media.AudioManager.OnAudioFocusChangeListener voiceFocusListener;
     private long lastAssistantTapAt = 0L;
     private Runnable singleTapVoiceRunnable = null;
     private int autoScrollIntervalMs = 6000;
@@ -732,12 +733,22 @@ public class RiffBubbleService extends Service {
             try {
                 stopVoiceListening(false);
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                // Temporarily request transient audio focus so playing Reels/Videos pause while you speak
+                try {
+                    android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                    if (am != null) {
+                        voiceFocusListener = focusChange -> {};
+                        am.requestAudioFocus(voiceFocusListener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                    }
+                } catch (Exception ignored) {}
+
                 speechRecognizer.setRecognitionListener(new RecognitionListener() {
                     @Override public void onReadyForSpeech(Bundle params) {
                         voiceListening = true;
-                        vibrateShort(18);
+                        vibrateShort(22);
+                        Toast.makeText(RiffBubbleService.this, "Listening…", Toast.LENGTH_SHORT).show();
                         if (bubble != null) {
-                            bubble.animate().scaleX(1.09f).scaleY(1.09f).setDuration(180).start();
+                            bubble.animate().scaleX(1.10f).scaleY(1.10f).setDuration(180).start();
                         }
                     }
                     @Override public void onBeginningOfSpeech() {}
@@ -748,6 +759,12 @@ public class RiffBubbleService extends Service {
                     }
                     @Override public void onError(int error) {
                         stopVoiceListening(false);
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            Toast.makeText(RiffBubbleService.this, "Didn't catch that — tap bubble & speak again", Toast.LENGTH_SHORT).show();
+                        } else if (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            Toast.makeText(RiffBubbleService.this, "Mic unavailable on this app — type below", Toast.LENGTH_SHORT).show();
+                            openAssistantPanelClean();
+                        }
                     }
                     @Override public void onResults(Bundle results) {
                         stopVoiceListening(false);
@@ -763,6 +780,7 @@ public class RiffBubbleService extends Service {
                             requestSeq++;
                             taskInProgress = false;
                             activeVoiceRun = false;
+                            Toast.makeText(RiffBubbleService.this, "Stopped ✓", Toast.LENGTH_SHORT).show();
                             return;
                         }
                         // Instant 0-credit local device commands first
@@ -774,6 +792,7 @@ public class RiffBubbleService extends Service {
                     @Override public void onEvent(int eventType, Bundle params) {}
                 });
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 String voiceLang = resolveVoiceLocale();
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang);
@@ -806,6 +825,13 @@ public class RiffBubbleService extends Service {
 
     private void stopVoiceListening(boolean vibrate) {
         voiceListening = false;
+        try {
+            if (voiceFocusListener != null) {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am != null) am.abandonAudioFocus(voiceFocusListener);
+                voiceFocusListener = null;
+            }
+        } catch (Exception ignored) {}
         ui.post(() -> {
             if (bubble != null) bubble.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
             if (speechRecognizer != null) {
@@ -1123,8 +1149,8 @@ public class RiffBubbleService extends Service {
             }).start();
             return true;
         }
-        // 11. Pure Scroll / Swipe
-        boolean asksScroll = p.contains("scroll") || p.contains("swipe") || p.contains("next reel") || p.contains("previous reel") || p.contains("prev reel");
+        // 11. Pure Scroll / Swipe (English + Hinglish voice commands)
+        boolean asksScroll = p.contains("scroll") || p.contains("swipe") || p.equals("next") || p.equals("agla") || p.equals("niche") || p.equals("neeche") || p.equals("upar") || p.contains("next reel") || p.contains("next video") || p.contains("previous reel") || p.contains("prev reel");
         boolean asksAnalysis = p.contains("analy") || p.contains("summar") || p.contains("delete") || p.contains("clean") || p.contains("review") || p.contains("explain") || p.contains("tell") || p.contains("bata") || p.contains("konsi") || p.contains("which") || p.contains("best") || p.contains("caption");
         if (asksScroll && !asksAnalysis) {
             hideKeyboardAndUnfocus();
@@ -2140,7 +2166,70 @@ public class RiffBubbleService extends Service {
      * Uses the user's own mobile IP (never blocked by shared server IP limits) with automatic
      * vision -> text-only -> mistral model fallback so Riffli ALWAYS delivers smart answers & actions.
      */
+    private JSONObject callDirectUserGeminiKey(String apiKey, String mode, String text, List<String> images, String interactiveElements, String selectedTone, String selectedPackage, String custom) {
+        boolean isAssistant = "assistant".equals(mode);
+        String sys = isAssistant
+            ? "You are Riff, an Android real-time screen assistant. Reply ONLY with valid JSON: {\"suggestions\":[{\"label\":\"Done\",\"text\":\"...\"}],\"actions\":[{\"type\":\"tap|drag|click_text|type|search_in_app|fill_field|scroll|open_app|play_youtube|play_spotify|web_search|back|home\",\"x\":0,\"y\":0,\"x2\":0,\"y2\":0,\"text\":\"\",\"direction\":\"down\",\"intervalSec\":0,\"submit\":false}]}. Match the user's language (English/Hinglish/Hindi). Never auto-send messages."
+            : "You are Riff, a natural multilingual reply assistant. Reply ONLY with valid JSON: {\"suggestions\":[{\"label\":\"Natural\",\"text\":\"...\"},{\"label\":\"Smart\",\"text\":\"...\"},{\"label\":\"Custom\",\"text\":\"...\"}],\"actions\":[]}. Match the conversation's exact language and script.";
+        String prompt = "App: " + selectedPackage + "\nTone: " + selectedTone + "\nCommand: " + (custom == null ? "" : custom)
+            + "\nInteractive UI:\n" + (interactiveElements == null ? "" : interactiveElements.substring(0, Math.min(interactiveElements.length(), 2200)))
+            + "\nScreen Text:\n" + (text == null ? "" : text.substring(0, Math.min(text.length(), 2800)));
+
+        String[] models = new String[]{"gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"};
+        for (String model : models) {
+            HttpURLConnection c = null;
+            try {
+                JSONObject req = new JSONObject();
+                JSONObject sysObj = new JSONObject();
+                sysObj.put("parts", new JSONArray().put(new JSONObject().put("text", sys)));
+                req.put("system_instruction", sysObj);
+                JSONArray parts = new JSONArray().put(new JSONObject().put("text", prompt));
+                req.put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)));
+                req.put("generationConfig", new JSONObject().put("responseMimeType", "application/json").put("temperature", 0.5));
+
+                c = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8")).openConnection();
+                c.setConnectTimeout(9000);
+                c.setReadTimeout(16000);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream out = c.getOutputStream()) { out.write(req.toString().getBytes("UTF-8")); }
+                if (c.getResponseCode() >= 200 && c.getResponseCode() < 300) {
+                    String raw;
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                        raw = br.lines().reduce("", (a, b) -> a + b);
+                    }
+                    JSONObject root = new JSONObject(raw);
+                    JSONArray cands = root.optJSONArray("candidates");
+                    if (cands != null && cands.length() > 0) {
+                        JSONObject content = cands.optJSONObject(0).optJSONObject("content");
+                        JSONArray rParts = content != null ? content.optJSONArray("parts") : null;
+                        String outTxt = rParts != null && rParts.length() > 0 ? rParts.optJSONObject(0).optString("text", "").trim() : "";
+                        int fb = outTxt.indexOf('{');
+                        int lb = outTxt.lastIndexOf('}');
+                        if (fb >= 0 && lb > fb) {
+                            JSONObject parsed = new JSONObject(outTxt.substring(fb, lb + 1));
+                            JSONArray sug = parsed.optJSONArray("suggestions");
+                            JSONArray act = parsed.optJSONArray("actions");
+                            if ((sug != null && sug.length() > 0) || (act != null && act.length() > 0)) {
+                                return parsed;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return null;
+    }
+
     private JSONObject callDirectFreeAiFallback(String mode, String text, List<String> images, String interactiveElements, String selectedTone, String selectedPackage, String custom) {
+        if (customApiKey != null && !customApiKey.trim().isEmpty()) {
+            JSONObject userRes = callDirectUserGeminiKey(customApiKey.trim(), mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
+            if (userRes != null) return userRes;
+        }
         boolean isAssistant = "assistant".equals(mode);
         String sysPrompt = isAssistant
             ? "You are Riff, an ultra-capable autonomous Android AI Agent. Analyze the user's screen, interactive elements @(x,y), and command. "

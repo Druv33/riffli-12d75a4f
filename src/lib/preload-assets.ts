@@ -1,0 +1,62 @@
+import happy from "@/assets/riff-happy.webp.asset.json";
+import thinking from "@/assets/riff-thinking.webp.asset.json";
+import wink from "@/assets/riff-wink.webp.asset.json";
+import sleep from "@/assets/riff-sleep.webp.asset.json";
+import pro from "@/assets/riff-pro.webp.asset.json";
+import whatsapp from "@/assets/whatsapp-icon.png.asset.json";
+import whatsappBiz from "@/assets/whatsapp-business-icon.png.asset.json";
+import instagram from "@/assets/instagram-icon.png.asset.json";
+import gmail from "@/assets/gmail-icon.png.asset.json";
+import tinder from "@/assets/tinder-icon.png.asset.json";
+import bumble from "@/assets/bumble-icon.png.asset.json";
+import hinge from "@/assets/hinge-icon.png.asset.json";
+import telegram from "@/assets/telegram-icon.png.asset.json";
+import linkedin from "@/assets/linkedin-icon.png.asset.json";
+import xIcon from "@/assets/x-icon.png.asset.json";
+import snapchat from "@/assets/snapchat-icon.png.asset.json";
+import discord from "@/assets/discord-icon.png.asset.json";
+import slack from "@/assets/slack-icon.png.asset.json";
+import facebook from "@/assets/facebook-icon.png.asset.json";
+import messenger from "@/assets/messenger-icon.png.asset.json";
+import teams from "@/assets/teams-icon.png.asset.json";
+import signal from "@/assets/signal-icon.png.asset.json";
+import gMessages from "@/assets/google-messages-icon.png.asset.json";
+import aisle from "@/assets/aisle-icon.png.asset.json";
+import badoo from "@/assets/badoo-icon.png.asset.json";
+import okcupid from "@/assets/okcupid-icon.png.asset.json";
+
+const MASCOT_URLS = [happy.url, thinking.url, wink.url, sleep.url, pro.url];
+const ICON_URLS = [
+  whatsapp.url, instagram.url, gmail.url, tinder.url, bumble.url, hinge.url,
+  telegram.url, linkedin.url, xIcon.url, snapchat.url, discord.url, slack.url,
+  facebook.url, messenger.url, teams.url, signal.url, gMessages.url,
+  whatsappBiz.url, aisle.url, badoo.url, okcupid.url,
+];
+
+let started = false;
+
+/** Warms browser/WebView image cache so Riff characters & app icons render instantly with zero pop-in. */
+export function preloadCoreAssets(): void {
+  if (started || typeof window === "undefined") return;
+  started = true;
+  // Priority 1: All 5 Riff mascot poses immediately
+  for (const url of MASCOT_URLS) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
+  // Priority 2: Platform icons right after first paint
+  const warmIcons = () => {
+    for (const url of ICON_URLS) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = url;
+    }
+  };
+  if ("requestIdleCallback" in window) {
+    (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
+      .requestIdleCallback(warmIcons, { timeout: 600 });
+  } else {
+    setTimeout(warmIcons, 120);
+  }
+}

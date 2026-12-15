@@ -36,3 +36,51 @@ export async function refundCredit(supabase: Awaited<ReturnType<typeof requireRe
   const { error } = await supabase.rpc("refund_riffli_credit", { p_reference: reference });
   if (error) console.error("Credit refund failed", reference, error.message);
 }
+
+/**
+ * Reserves `count` credits (1..4) atomically using unique unit references.
+ * If any unit fails (e.g. NO_CREDITS), rolls back all previously reserved units.
+ */
+export async function reserveCredits(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+  reference: string,
+  count: number,
+) {
+  const total = Math.max(1, Math.min(4, Math.round(count)));
+  if (total === 1) {
+    return reserveCredit(supabase, userId, reference);
+  }
+  const reservedRefs: string[] = [];
+  let latestBalance = 0;
+  for (let idx = 1; idx <= total; idx++) {
+    const unitRef = `${reference}#${idx}`;
+    try {
+      const res = await reserveCredit(supabase, userId, unitRef);
+      reservedRefs.push(unitRef);
+      latestBalance = res.balance;
+    } catch (err) {
+      for (const doneRef of reservedRefs) {
+        await refundCredit(supabase, userId, doneRef);
+      }
+      throw err;
+    }
+  }
+  return { supabase, userId, balance: latestBalance };
+}
+
+export async function refundCredits(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+  reference: string,
+  count: number,
+) {
+  const total = Math.max(1, Math.min(4, Math.round(count)));
+  if (total === 1) {
+    await refundCredit(supabase, userId, reference);
+    return;
+  }
+  for (let idx = 1; idx <= total; idx++) {
+    await refundCredit(supabase, userId, `${reference}#${idx}`);
+  }
+}

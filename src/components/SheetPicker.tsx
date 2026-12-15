@@ -27,6 +27,7 @@ export function SheetPicker({
   const [open, setOpen] = useState(false);
   const items: PickerOption[] = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   const current = items.find((i) => i.value === value)?.label ?? value;
+  const hasSelection = Boolean(value && value.trim().length > 0);
 
   return (
     <Drawer.Root open={open} onOpenChange={setOpen}>
@@ -36,10 +37,14 @@ export function SheetPicker({
           variant="ghost"
           aria-label={ariaLabel ?? `${title}: ${current}`}
           onClick={() => haptic()}
-          className={`press h-11 justify-between gap-2 rounded-2xl border border-border bg-card px-3.5 text-sm font-bold text-foreground ${triggerClassName}`}
+          className={`press h-11 justify-between gap-2 rounded-2xl border px-3.5 text-sm font-bold transition-colors ${
+            hasSelection
+              ? "border-[#F1C7B6] bg-[#FFF6F1] text-[#1C1917] shadow-[0_2px_6px_rgba(238,83,54,0.08)]"
+              : "border-border bg-card text-foreground"
+          } ${triggerClassName}`}
         >
           <span className="truncate">{current}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+          <ChevronDown className={`size-4 shrink-0 ${hasSelection ? "text-[#EE5336]" : "text-muted-foreground"}`} />
         </Button>
       </Drawer.Trigger>
       <Drawer.Portal>
@@ -70,15 +75,17 @@ export function SheetPicker({
                     onChange(item.value);
                     setOpen(false);
                   }}
-                  className={`anim-pop press flex h-auto w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-left transition-colors ${
-                    active ? "border-primary bg-primary/15 text-foreground" : "border-border bg-card text-foreground"
+                  className={`anim-pop press flex h-auto w-full items-center justify-between rounded-2xl border-2 px-4 py-3.5 text-left transition-colors ${
+                    active
+                      ? "border-[#EE5336] bg-[#FFF1EB] text-[#1C1917] shadow-[0_2px_10px_rgba(238,83,54,0.12)]"
+                      : "border-border bg-card text-foreground"
                   }`}
                 >
                   <span className="min-w-0 flex-1 pr-3">
                     <span className="block text-[15px] font-bold leading-snug">{item.label}</span>
                     {item.hint && <span className="mt-0.5 block text-xs font-medium text-muted-foreground">{item.hint}</span>}
                   </span>
-                  <span className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-all ${active ? "scale-110 border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-all ${active ? "scale-110 border-[#EE5336] bg-[#EE5336] text-white" : "border-border"}`}>
                     {active && <Check className="size-3.5" strokeWidth={3.5} />}
                   </span>
                 </Button>

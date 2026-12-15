@@ -22,6 +22,7 @@ export type State = {
   directness: number;
   custom: string;
   platform: string;
+  autoMemory: boolean;
   saved: Saved[];
   profiles: Record<string, AppProfile>;
   freeUsed: number;
@@ -42,6 +43,7 @@ const defaults = (): State => ({
   directness: 3,
   custom: "",
   platform: "WhatsApp",
+  autoMemory: true,
   saved: [],
   profiles: {},
   freeUsed: 0,

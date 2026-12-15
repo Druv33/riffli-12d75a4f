@@ -229,7 +229,7 @@ function Credits() {
         )}
         <div className="mt-4 flex flex-wrap gap-2 text-xs font-extrabold">
           <span className="flex items-center gap-1 rounded-full bg-card/70 px-3 py-1.5"><Infinity className="size-3.5" />Never expire</span>
-          <span className="rounded-full bg-card/70 px-3 py-1.5">1 credit / Reply or Assistant</span>
+          <span className="rounded-full bg-card/70 px-3 py-1.5">1 credit / Reply · 1–3 / Assistant</span>
         </div>
       </div>
 
@@ -292,7 +292,7 @@ function Credits() {
           <ShieldCheck className="size-5" />Fair-use promise
         </p>
         <div className="mt-2 space-y-1 text-sm font-semibold text-muted-foreground">
-          <p className="flex gap-2"><Check className="size-4 shrink-0" />1 credit per Reply or Assistant generation.</p>
+          <p className="flex gap-2"><Check className="size-4 shrink-0" />Reply Mode is always 1 credit; Assistant Mode uses 1–3 credits based on task complexity.</p>
           <p className="flex gap-2"><Check className="size-4 shrink-0" />Failed requests are automatically refunded.</p>
           <p className="flex gap-2"><Check className="size-4 shrink-0" />Credits add instantly after Google Play confirmation.</p>
         </div>

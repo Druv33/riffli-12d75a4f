@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { generateReplies } from "@/lib/reply.server";
-import { refundCredit, requireRequestUser, reserveCredit } from "@/lib/auth-api";
+import { computeAssistantCreditCost, generateReplies } from "@/lib/reply.server";
+import { refundCredits, requireRequestUser, reserveCredits } from "@/lib/auth-api";
 
-// Native bubble: bearer-authenticated, account-credit verified, supports Reply (3 options), Assistant (4-frame visual analysis + device actions), and Auto-Memory sync.
+// Native bubble: bearer-authenticated, task-based Assistant credit pricing (1–3 credits) & 1 credit for Reply mode.
 const body = z
   .object({
     text: z.string().max(9000).default(""),
@@ -18,6 +18,10 @@ const body = z
     custom: z.string().max(1200).optional(),
     contactContext: z.string().max(1000).optional(),
     reference: z.string().min(8).max(120),
+    autoMemory: z.boolean().default(true),
+    isContinuation: z.boolean().optional(),
+    stepNumber: z.number().int().min(1).max(8).optional(),
+    previousSteps: z.string().max(1200).optional(),
   })
   .refine(
     (d) =>
@@ -50,7 +54,6 @@ export const Route = createFileRoute("/api/reply")({
           if (!parsed.success) return Response.json({ error: "Invalid request" }, { status: 400 });
           const d = parsed.data;
 
-          // Load up to 8 saved contacts/memories automatically so the floating bubble brain always remembers the user's context!
           let enrichedContactContext = d.contactContext || "";
           try {
             const { data: memRows } = await supabase
@@ -58,7 +61,7 @@ export const Route = createFileRoute("/api/reply")({
               .select("name, role, goal, notes")
               .eq("user_id", userId)
               .order("updated_at", { ascending: false })
-              .limit(8);
+              .limit(12);
             if (memRows && memRows.length > 0) {
               const summary = memRows
                 .map((m) => `${m.name} (${m.role})${m.goal ? ` · Goal: ${m.goal}` : ""}${m.notes ? ` · ${m.notes}` : ""}`)
@@ -66,21 +69,40 @@ export const Route = createFileRoute("/api/reply")({
               enrichedContactContext = enrichedContactContext ? `${enrichedContactContext}\n${summary}` : summary;
             }
           } catch {
-            // Non-fatal: continue without saved memory
+            // Non-fatal
           }
 
-          let reservation;
-          try {
-            reservation = await reserveCredit(supabase, userId, d.reference);
-          } catch (error) {
-            const noCredits = (error instanceof Error ? error.message : String(error)).includes("NO_CREDITS");
-            return Response.json(
-              {
-                error: noCredits ? "You're out of credits. Open Riffli for a top-up." : "Could not verify credits",
-                errorCode: noCredits ? "NO_CREDITS" : "GENERATION_FAILED",
-              },
-              { status: noCredits ? 402 : 503 },
-            );
+          const isContinuation = d.mode === "assistant" && d.isContinuation === true && (d.stepNumber ?? 1) > 1;
+          const creditCost = isContinuation
+            ? 0
+            : d.mode === "assistant"
+              ? computeAssistantCreditCost({
+                  mode: d.mode,
+                  goal: d.goal,
+                  custom: d.custom,
+                  images: d.images,
+                  length: "Detailed",
+                })
+              : 1;
+
+          let creditsRemaining: number | undefined;
+          if (creditCost > 0) {
+            try {
+              const reservation = await reserveCredits(supabase, userId, d.reference, creditCost);
+              creditsRemaining = reservation.balance;
+            } catch (error) {
+              const noCredits = (error instanceof Error ? error.message : String(error)).includes("NO_CREDITS");
+              return Response.json(
+                {
+                  error: noCredits
+                    ? `This task needs ${creditCost} credit${creditCost > 1 ? "s" : ""}. Top up credits to continue.`
+                    : "Could not verify credits",
+                  errorCode: noCredits ? "NO_CREDITS" : "GENERATION_FAILED",
+                  ...(noCredits ? { requiredCredits: creditCost } : {}),
+                },
+                { status: noCredits ? 402 : 503 },
+              );
+            }
           }
 
           const r = await generateReplies({
@@ -94,18 +116,22 @@ export const Route = createFileRoute("/api/reply")({
           });
 
           if (r.error || !r.suggestions.length) {
-            await refundCredit(supabase, userId, d.reference);
+            if (creditCost > 0) await refundCredits(supabase, userId, d.reference, creditCost);
             return Response.json(
               {
-                error: r.error || "No result—your credit was refunded",
+                error: r.error || "No result—your credits were refunded",
                 errorCode: r.errorCode || "GENERATION_FAILED",
               },
               { status: 502 },
             );
           }
 
-          // Auto-Memory: if AI extracted an enduring non-sensitive fact, store it in the user's editable People & Memory list (deduped)
-          if (r.memoryNote && r.memoryNote.length >= 6) {
+          // Refund exact credits if blocked by 18+ / sensitive screen safety guard
+          if (r.blocked && creditCost > 0) {
+            await refundCredits(supabase, userId, d.reference, creditCost);
+          }
+
+          if (d.autoMemory !== false && !r.blocked && r.memoryNote && r.memoryNote.length >= 6) {
             try {
               const parts = r.memoryNote.split("|").map((s) => s.trim()).filter(Boolean);
               const memName = (parts[0] || "Riff Memory").slice(0, 60);
@@ -123,22 +149,27 @@ export const Route = createFileRoute("/api/reply")({
                   .eq("id", existing.id)
                   .eq("user_id", userId);
               } else {
+                const isCreatorMem = /creator|instagram|youtube|linkedin|twitter|channel|@/i.test(`${memName} ${memNotes}`);
                 await supabase.from("contacts").insert({
                   user_id: userId,
                   name: memName,
-                  role: "Auto-Memory",
+                  role: isCreatorMem ? "Creator Memory" : "Memory",
                   notes: memNotes,
-                  updated_at: new Date().toISOString(),
                 });
               }
             } catch {
-              // Non-fatal: never fail reply if auto-memory write fails
+              // Non-fatal
             }
           }
 
-          return Response.json({ ...r, creditsRemaining: reservation.balance });
+          return Response.json({
+            ...r,
+            creditsUsed: r.blocked ? 0 : creditCost,
+            ...(creditsRemaining !== undefined ? { creditsRemaining } : {}),
+          });
         } catch (error) {
-          return Response.json({ error: error instanceof Error ? error.message : "Sign in required", errorCode: "AUTH" }, { status: 401 });
+          const message = error instanceof Error ? error.message : "Sign in inside Riffli first";
+          return Response.json({ error: message, errorCode: "AUTH" }, { status: 401 });
         }
       },
     },

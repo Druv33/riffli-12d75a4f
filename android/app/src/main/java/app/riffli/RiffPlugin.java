@@ -62,6 +62,7 @@ public class RiffPlugin extends Plugin {
         r.put("running", RiffBubbleService.running);
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         r.put("background", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        r.put("mic", getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         call.resolve(r);
     }
 
@@ -225,10 +226,26 @@ public class RiffPlugin extends Plugin {
     @PluginMethod public void clearAuthTokens(PluginCall call) {
         RiffBubbleService.accessToken = "";
         RiffBubbleService.refreshToken = "";
+        RiffBubbleService.userId = "";
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
             .remove("accessToken")
             .remove("refreshToken")
+            .remove("userId")
+            .putBoolean("bubbleEnabled", false)
             .apply();
+        try {
+            RiffBubbleService.hideNow(getContext());
+            Intent stop = new Intent(getContext(), RiffBubbleService.class);
+            stop.setAction("STOP");
+            getContext().startService(stop);
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    @PluginMethod public void requestMicrophone(PluginCall call) {
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && getActivity() != null) {
+            getActivity().requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
+        }
         call.resolve();
     }
 
@@ -260,12 +277,22 @@ public class RiffPlugin extends Plugin {
         String sKey = call.getString("supabaseKey", "");
         String cApiKey = call.getString("customApiKey", "");
         String userId = call.getString("userId", "");
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        boolean bgOk = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        boolean overlayOk = Settings.canDrawOverlays(getContext());
+        boolean readerOk = RiffAccessibilityService.instance != null;
+        if (token.isEmpty() || userId.isEmpty() || !overlayOk || !readerOk || !bgOk) {
+            call.reject("Sign in and complete all 3 setup permissions first.");
+            return;
+        }
         RiffBubbleService.accessToken = token;
         if (!rToken.isEmpty()) RiffBubbleService.refreshToken = rToken;
         if (!sUrl.isEmpty()) RiffBubbleService.supabaseUrl = sUrl;
         if (!sKey.isEmpty()) RiffBubbleService.supabaseKey = sKey;
         RiffBubbleService.customApiKey = cApiKey;
         RiffBubbleService.userId = userId;
+        boolean autoMem = call.getBoolean("autoMemory", true);
+        RiffBubbleService.autoMemory = autoMem;
         RiffAccessibilityService.dismissedPackage = "";
         RiffAccessibilityService.enabledApps.clear();
         RiffAccessibilityService.enabledPackages.clear();
@@ -297,6 +324,7 @@ public class RiffPlugin extends Plugin {
             .putString("accessToken", token)
             .putString("customApiKey", cApiKey)
             .putString("userId", userId)
+            .putBoolean("autoMemory", autoMem)
             .putBoolean("bubbleEnabled", true)
             .putStringSet("enabledPackages", enabledSet)
             .putStringSet("disabledPackages", disabledSet)
@@ -311,6 +339,15 @@ public class RiffPlugin extends Plugin {
         Intent i = new Intent(getContext(), RiffBubbleService.class);
         if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i);
         else getContext().startService(i);
+        call.resolve();
+    }
+
+    @PluginMethod public void setAutoMemory(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", true);
+        RiffBubbleService.autoMemory = enabled;
+        getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
+            .putBoolean("autoMemory", enabled)
+            .apply();
         call.resolve();
     }
 

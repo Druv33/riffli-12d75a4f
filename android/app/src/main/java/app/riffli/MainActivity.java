@@ -1,6 +1,8 @@
 package app.riffli;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Window;
@@ -12,6 +14,9 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static boolean foreground = false;
+    public static final String EXTRA_REQUEST_MIC = "riffli_request_mic";
+    public static final String EXTRA_OPEN_PATH = "riffli_open_path";
+    private static final int REQ_MIC = 11;
 
     @Override public void onResume() {
         super.onResume();
@@ -41,6 +46,8 @@ public class MainActivity extends BridgeActivity {
         styleSystemBars();
         readShare(getIntent());
         readAuth(getIntent());
+        handleMicRequestIntent(getIntent());
+        handleOpenPathIntent(getIntent());
 
         // Navigate back inside the app's tabs/pages instead of immediately exiting to phone home screen
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -77,6 +84,31 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         readShare(intent);
         readAuth(intent);
+        handleMicRequestIntent(intent);
+        handleOpenPathIntent(intent);
+    }
+
+    private void handleOpenPathIntent(Intent intent) {
+        if (intent == null) return;
+        String path = intent.getStringExtra(EXTRA_OPEN_PATH);
+        if (path == null || !path.startsWith("/")) return;
+        intent.removeExtra(EXTRA_OPEN_PATH);
+        try {
+            if (getBridge() == null || getBridge().getWebView() == null) return;
+            String base = getBridge().getServerUrl();
+            String target = base + path;
+            getBridge().getWebView().postDelayed(() -> {
+                try { getBridge().getWebView().loadUrl(target); } catch (Exception ignored) {}
+            }, 250);
+        } catch (Exception ignored) {}
+    }
+
+    private void handleMicRequestIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)) return;
+        intent.removeExtra(EXTRA_REQUEST_MIC);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+        }
     }
 
     // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via an encrypted riffli://auth payload.

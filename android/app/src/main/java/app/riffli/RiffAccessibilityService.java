@@ -73,7 +73,11 @@ public class RiffAccessibilityService extends AccessibilityService {
         "com.vivo.gallery", "com.oneplus.gallery", "com.android.gallery3d",
         "com.google.android.apps.nbu.files", "com.instagram.barcelona", "com.zhiliaoapp.musically",
         "com.pinterest", "com.google.android.keep", "com.google.android.apps.docs",
-        "com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.spotify.music", "com.reddit.frontpage", "co.yellw.yellowapp"
+        "com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.spotify.music", "com.reddit.frontpage", "co.yellw.yellowapp",
+        "com.lemon.lvoverseas", "com.capcut.android", "com.canva.editor", "com.camerasideas.instashot",
+        "com.frontrow.vlog", "com.nexstreaming.app.kinemasterfree", "com.alightcreative.motion",
+        "com.picsart.studio", "com.adobe.lrmobile", "com.adobe.premiererush.videoeditor",
+        "com.chess", "org.lichess.mobileapp", "com.king.candycrushsaga", "com.ludo.king"
     ));
     private static final Set<String> NOISE_LABELS = new HashSet<>(Arrays.asList(
         "online", "typing...", "typing…", "today", "yesterday", "message", "type a message",
@@ -150,6 +154,18 @@ public class RiffAccessibilityService extends AccessibilityService {
         APP_ALIASES.put("clock", "com.google.android.deskclock");
         APP_ALIASES.put("calculator", "com.google.android.calculator");
         APP_ALIASES.put("calc", "com.google.android.calculator");
+        APP_ALIASES.put("capcut", "com.lemon.lvoverseas");
+        APP_ALIASES.put("canva", "com.canva.editor");
+        APP_ALIASES.put("inshot", "com.camerasideas.instashot");
+        APP_ALIASES.put("vn", "com.frontrow.vlog");
+        APP_ALIASES.put("vn editor", "com.frontrow.vlog");
+        APP_ALIASES.put("kinemaster", "com.nexstreaming.app.kinemasterfree");
+        APP_ALIASES.put("alight motion", "com.alightcreative.motion");
+        APP_ALIASES.put("picsart", "com.picsart.studio");
+        APP_ALIASES.put("lightroom", "com.adobe.lrmobile");
+        APP_ALIASES.put("chess", "com.chess");
+        APP_ALIASES.put("lichess", "org.lichess.mobileapp");
+        APP_ALIASES.put("ludo", "com.ludo.king");
     }
 
     public static final class ScreenScanResult {
@@ -163,9 +179,38 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static volatile long lastReviveAttemptMs = 0L;
+
+    private boolean hasAllRequiredSetup() {
+        SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
+        if (!pref.getBoolean("bubbleEnabled", false)) return false;
+        String token = pref.getString("accessToken", "");
+        String uid = pref.getString("userId", "");
+        if (token == null || token.isEmpty() || uid == null || uid.isEmpty()) return false;
+        if (!android.provider.Settings.canDrawOverlays(this)) return false;
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void reviveBubbleServiceIfNeeded(boolean visible, boolean assistantTheme) {
+        if (RiffBubbleService.running) return;
+        if (!hasAllRequiredSetup()) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastReviveAttemptMs < 8000L) return;
+        lastReviveAttemptMs = now;
+        try {
+            Intent svc = new Intent(this, RiffBubbleService.class);
+            svc.putExtra("visible", visible);
+            svc.putExtra("assistantTheme", assistantTheme);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+            else startService(svc);
+        } catch (Exception ignored) {}
+    }
+
     @Override protected void onServiceConnected() {
         instance = this;
         loadSavedPackages();
+        reviveBubbleServiceIfNeeded(false, false);
     }
 
     @Override public void onDestroy() {
@@ -266,6 +311,54 @@ public class RiffAccessibilityService extends AccessibilityService {
     }
 
     /** True only when user is inside a real messaging/email chat conversation with an editable reply box. */
+
+    private static final String[] ADULT_NSFW_MARKERS = new String[]{
+        "pornhub", "xvideos", "xnxx", "xhamster", "redtube", "youporn", "spankbang",
+        "onlyfans", "chaturbate", "stripchat", "brazzers", "bangbros", "naughtyamerica",
+        "cam4", "livejasmin", "myfreecams", "rule34", "hentai", "javhd", "eporner",
+        "pornography", "explicit adult", "18+ only", "adult video", "nsfw video",
+        "sex video", "xxx video", "nude video", "escort service"
+    };
+
+    private static final String[] SENSITIVE_PACKAGES = new String[]{
+        "com.google.android.apps.nbu.paisa.user", // Google Pay
+        "com.phonepe.app",
+        "net.one97.paytm",
+        "in.org.npci.upiapp", // BHIM
+        "com.sbi.lotusintouch",
+        "com.csam.icici.bank.imobile",
+        "com.snapwork.hdfc",
+        "com.axis.mobile",
+        "com.msf.kbank.mobile",
+        "com.agilebits.onepassword",
+        "com.x8bit.bitwarden",
+        "keepass2android.keepass2android",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller"
+    };
+
+    private static final String[] SENSITIVE_TEXT_MARKERS = new String[]{
+        "enter upi pin", "upi pin", "enter mpin", "enter cvv", "card number",
+        "netbanking password", "confirm payment", "pay securely", "verify you are human",
+        "i'm not a robot", "recaptcha", "hcaptcha"
+    };
+
+    /** Returns "18+" or "sensitive" if Riff Assistant must stay paused on this screen, or null if safe. */
+    public String checkRestrictedScreen(String screenText, String pkg) {
+        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        for (String sp : SENSITIVE_PACKAGES) {
+            if (p.equals(sp)) return "sensitive";
+        }
+        String t = screenText == null ? "" : screenText.toLowerCase(Locale.ROOT);
+        for (String m : ADULT_NSFW_MARKERS) {
+            if (p.contains(m) || t.contains(m)) return "18+";
+        }
+        for (String m : SENSITIVE_TEXT_MARKERS) {
+            if (t.contains(m)) return "sensitive";
+        }
+        return null;
+    }
+
     public boolean isChatContext() {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null || root.getPackageName() == null) return false;
@@ -276,7 +369,7 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
-        if (!getSharedPreferences("riff", MODE_PRIVATE).getBoolean("bubbleEnabled", false)) {
+        if (!hasAllRequiredSetup()) {
             RiffBubbleService.hideNow(this);
             return;
         }
@@ -309,6 +402,9 @@ public class RiffAccessibilityService extends AccessibilityService {
         int eventType = e.getEventType();
 
         if (supported) {
+            if (!RiffBubbleService.running) {
+                reviveBubbleServiceIfNeeded(true, !CHAT_APPS.contains(activePkg));
+            }
             if (!activePkg.equals(dismissedPackage)) {
                 dismissedPackage = "";
             } else {
@@ -542,13 +638,133 @@ public class RiffAccessibilityService extends AccessibilityService {
         boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
         if (ok && submit) {
             try { Thread.sleep(220); } catch (InterruptedException ignored) {}
-            if (!clickNodeByQuery("send")) {
-                if (!clickNodeByQuery("search")) {
+            boolean submitted = false;
+            if (Build.VERSION.SDK_INT >= 30) {
+                submitted = box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+            }
+            if (!submitted) {
+                if (!clickNodeByQuery("search") && !clickNodeByQuery("send")) {
                     clickNodeByQuery("post");
                 }
             }
         }
         return ok;
+    }
+
+    /** Universal fast on-device in-app search (works on Pinterest, Instagram, Amazon, Flipkart, Play Store, Settings, etc.). */
+    public boolean searchInCurrentApp(String query) {
+        if (query == null || query.trim().isEmpty()) return false;
+        String clean = query.trim();
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null) return false;
+        AccessibilityNodeInfo box = findEditable(root);
+        if (box == null) box = findAnyEditable(root);
+        if (box == null) {
+            // Try clicking Search bar / Search tab / Search icon on current app
+            boolean opened = clickNodeByQuery("search for ideas")
+                || clickNodeByQuery("search pinterest")
+                || clickNodeByQuery("search")
+                || clickNodeByQuery("find");
+            if (opened) {
+                try { Thread.sleep(450); } catch (InterruptedException ignored) {}
+                root = getActiveAppRoot();
+                if (root != null) {
+                    box = findEditable(root);
+                    if (box == null) box = findAnyEditable(root);
+                    // Some apps (like Pinterest) need a second tap on the top search bar after switching to Search tab
+                    if (box == null && (clickNodeByQuery("search for ideas") || clickNodeByQuery("search"))) {
+                        try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+                        root = getActiveAppRoot();
+                        if (root != null) {
+                            box = findEditable(root);
+                            if (box == null) box = findAnyEditable(root);
+                        }
+                    }
+                }
+            }
+        }
+        if (box == null) return false;
+        box.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, clean);
+        boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        if (ok) {
+            try { Thread.sleep(240); } catch (InterruptedException ignored) {}
+            boolean sentEnter = false;
+            if (Build.VERSION.SDK_INT >= 30) {
+                sentEnter = box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+            }
+            if (!sentEnter) {
+                if (!clickNodeByQuery(clean)) {
+                    clickNodeByQuery("search");
+                }
+            }
+        }
+        return ok;
+    }
+
+    /** Smooth drag gesture from (x1, y1) to (x2, y2) for Chess pieces, board/puzzle games, and sliders. */
+    public boolean dragFromTo(int x1, int y1, int x2, int y2, long durationMs) {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float sx = Math.max(10f, Math.min(dm.widthPixels - 10f, x1));
+        float sy = Math.max(10f, Math.min(dm.heightPixels - 10f, y1));
+        float ex = Math.max(10f, Math.min(dm.widthPixels - 10f, x2));
+        float ey = Math.max(10f, Math.min(dm.heightPixels - 10f, y2));
+        Path path = new Path();
+        path.moveTo(sx, sy);
+        path.lineTo(ex, ey);
+        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(180L, Math.min(900L, durationMs)));
+        GestureDescription gesture = new GestureDescription.Builder().addStroke(stroke).build();
+        return dispatchGesture(gesture, null, null);
+    }
+
+    /** Smart form-field filler: matches a visible input field by label/hint/desc/id and fills value (blocks sensitive password/OTP/card fields). */
+    public boolean fillFieldByLabel(String fieldLabel, String value) {
+        if (fieldLabel == null || value == null) return false;
+        String lbl = fieldLabel.trim().toLowerCase(Locale.ROOT);
+        if (lbl.contains("password") || lbl.contains("otp") || lbl.contains("pin") || lbl.contains("cvv") || lbl.contains("card")) {
+            return false;
+        }
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null) return false;
+        List<AccessibilityNodeInfo> edits = new ArrayList<>();
+        collectEditableNodes(root, edits);
+        AccessibilityNodeInfo best = null;
+        for (AccessibilityNodeInfo ed : edits) {
+            if (ed.isPassword()) continue;
+            String hint = Build.VERSION.SDK_INT >= 26 && ed.getHintText() != null ? ed.getHintText().toString().toLowerCase(Locale.ROOT) : "";
+            String desc = ed.getContentDescription() != null ? ed.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
+            String id = ed.getViewIdResourceName() != null ? ed.getViewIdResourceName().toLowerCase(Locale.ROOT) : "";
+            String txt = ed.getText() != null ? ed.getText().toString().toLowerCase(Locale.ROOT) : "";
+            if (hint.contains(lbl) || desc.contains(lbl) || id.contains(lbl) || txt.contains(lbl)) {
+                best = ed;
+                break;
+            }
+        }
+        if (best == null && !edits.isEmpty()) {
+            // Try clicking label text first to focus the adjacent input
+            if (clickNodeByQuery(lbl)) {
+                try { Thread.sleep(240); } catch (InterruptedException ignored) {}
+                root = getActiveAppRoot();
+                if (root != null) best = findEditable(root);
+            }
+        }
+        if (best == null || best.isPassword()) return false;
+        best.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        best.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+        return best.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    private void collectEditableNodes(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out) {
+        if (n == null || !n.isVisibleToUser()) return;
+        String cls = n.getClassName() == null ? "" : n.getClassName().toString();
+        if (n.isEditable() || cls.contains("EditText")) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) collectEditableNodes(n.getChild(i), out);
     }
 
     /** Launches any installed app by alias, display name, or Hinglish phrase. */

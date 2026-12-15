@@ -1,7 +1,12 @@
 package app.riffli;
 
+import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
@@ -22,6 +27,7 @@ public class RiffBubbleService extends Service {
     private static volatile RiffBubbleService activeInstance = null;
     private static final String DEFAULT_API_BASE = "https://riffli.lovable.app";
     public static String apiBase = DEFAULT_API_BASE, tone = "Auto", language = "Auto", accessToken = "", refreshToken = "", supabaseUrl = "", supabaseKey = "", customApiKey = "", userId = "";
+    public static boolean autoMemory = true;
 
     private WindowManager wm;
     private ImageView bubble;
@@ -36,6 +42,14 @@ public class RiffBubbleService extends Service {
     private boolean dismissHover = false;
     private volatile boolean autoScrolling = false;
     private volatile boolean taskInProgress = false;
+    private volatile boolean voiceListening = false;
+    private volatile boolean activeVoiceRun = false;
+    private String activeVoiceGoal = "";
+    private int activeLoopStep = 1;
+    private String activeLoopHistory = "";
+    private SpeechRecognizer speechRecognizer;
+    private long lastAssistantTapAt = 0L;
+    private Runnable singleTapVoiceRunnable = null;
     private int autoScrollIntervalMs = 6000;
     private Runnable autoScrollTask;
     private EditText customInput;
@@ -184,12 +198,37 @@ public class RiffBubbleService extends Service {
         } else {
             apiBase = pref.getString("apiBase", DEFAULT_API_BASE);
         }
-        if (accessToken == null || accessToken.isEmpty()) accessToken = pref.getString("accessToken", "");
-        if (refreshToken == null || refreshToken.isEmpty()) refreshToken = pref.getString("refreshToken", "");
-        if (supabaseUrl == null || supabaseUrl.isEmpty()) supabaseUrl = pref.getString("supabaseUrl", "");
-        if (supabaseKey == null || supabaseKey.isEmpty()) supabaseKey = pref.getString("supabaseKey", "");
-        if (customApiKey == null || customApiKey.isEmpty()) customApiKey = pref.getString("customApiKey", "");
-        if (userId == null || userId.isEmpty()) userId = pref.getString("userId", "");
+        SharedPreferences.Editor ed = pref.edit();
+        ed.putBoolean("bubbleEnabled", true);
+        if (tone != null && !tone.isEmpty()) ed.putString("tone", tone);
+        else tone = pref.getString("tone", "Auto");
+        if (language != null && !language.isEmpty()) ed.putString("language", language);
+        else language = pref.getString("language", "Auto");
+        if (accessToken != null && !accessToken.isEmpty()) ed.putString("accessToken", accessToken);
+        else accessToken = pref.getString("accessToken", "");
+        if (refreshToken != null && !refreshToken.isEmpty()) ed.putString("refreshToken", refreshToken);
+        else refreshToken = pref.getString("refreshToken", "");
+        if (supabaseUrl != null && !supabaseUrl.isEmpty()) ed.putString("supabaseUrl", supabaseUrl);
+        else supabaseUrl = pref.getString("supabaseUrl", "");
+        if (supabaseKey != null && !supabaseKey.isEmpty()) ed.putString("supabaseKey", supabaseKey);
+        else supabaseKey = pref.getString("supabaseKey", "");
+        if (customApiKey != null && !customApiKey.isEmpty()) ed.putString("customApiKey", customApiKey);
+        else customApiKey = pref.getString("customApiKey", "");
+        if (userId != null && !userId.isEmpty()) ed.putString("userId", userId);
+        else userId = pref.getString("userId", "");
+        autoMemory = pref.getBoolean("autoMemory", autoMemory);
+        ed.putBoolean("autoMemory", autoMemory);
+        ed.apply();
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        boolean bgOk = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        boolean authOk = accessToken != null && !accessToken.isEmpty() && userId != null && !userId.isEmpty();
+        if (!authOk || !Settings.canDrawOverlays(this) || !bgOk) {
+            pref.edit().putBoolean("bubbleEnabled", false).apply();
+            running = false;
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        running = true;
         boolean startVisible = intent != null && intent.getBooleanExtra("visible", false);
         boolean assistantTheme = intent != null && intent.getBooleanExtra("assistantTheme", false);
         if (bubble == null && Settings.canDrawOverlays(this)) showBubble(startVisible);
@@ -332,6 +371,7 @@ public class RiffBubbleService extends Service {
     // ==================== ENDLESS AUTO-SCROLL ENGINE ====================
 
     private void startAutoScroll(int intervalSec) {
+        stopVoiceListening(false);
         stopAutoScroll(false);
         autoScrollIntervalMs = Math.max(2500, Math.min(20000, intervalSec * 1000));
         autoScrolling = true;
@@ -430,7 +470,17 @@ public class RiffBubbleService extends Service {
             .addAction(new Notification.Action.Builder(null, "Open App", openPi).build())
             .addAction(new Notification.Action.Builder(null, "Turn Off", stopPi).build())
             .build();
-        if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (Build.VERSION.SDK_INT >= 34) {
+            boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            int fgsType = hasMic
+                ? (android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                : android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            try {
+                startForeground(7, n, fgsType);
+            } catch (Exception e) {
+                startForeground(7, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            }
+        }
         else startForeground(7, n);
     }
 
@@ -585,6 +635,20 @@ public class RiffBubbleService extends Service {
             stopAutoScroll(true);
             return;
         }
+        if (taskInProgress && panel == null) {
+            // Instant mid-task cancel on bubble tap
+            requestSeq++;
+            taskInProgress = false;
+            activeVoiceRun = false;
+            stopVoiceListening(false);
+            vibrateShort(25);
+            Toast.makeText(this, "Riff paused", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (voiceListening) {
+            stopVoiceListening(true);
+            return;
+        }
         if (panel != null) { closePanel(); return; }
         ui.removeCallbacks(pendingHide);
         visibility.show();
@@ -593,18 +657,164 @@ public class RiffBubbleService extends Service {
         capturedPackage = RiffAccessibilityService.lastPackage;
         lastCapturedChat = "";
         applyBubbleTheme(!isChat);
-        openPanel();
-        if (accessToken.isEmpty() || userId.isEmpty()) {
-            showLoading(false, null);
-            setStatus("Open Riffli and sign in with Google first.");
+
+        if ("reply".equals(activeMode)) {
+            openPanel();
+            if (accessToken.isEmpty() || userId.isEmpty()) {
+                showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
+                return;
+            }
+            triggerReplyGeneration("", "");
             return;
         }
-        if ("reply".equals(activeMode)) {
-            triggerReplyGeneration("", "");
-        } else {
-            showLoading(false, null);
-            setStatus("Ask anything or pick a quick action");
+
+        // Assistant mode: single-tap = clean bubble-only real-time voice, double-tap = open chat panel
+        long now = SystemClock.uptimeMillis();
+        if (now - lastAssistantTapAt < 340L) {
+            lastAssistantTapAt = 0L;
+            if (singleTapVoiceRunnable != null) ui.removeCallbacks(singleTapVoiceRunnable);
+            openAssistantPanelClean();
+            return;
         }
+        lastAssistantTapAt = now;
+        singleTapVoiceRunnable = () -> {
+            if (panel != null) return;
+            startBubbleVoiceSession();
+        };
+        ui.postDelayed(singleTapVoiceRunnable, 280L);
+    }
+
+    private void openAssistantPanelClean() {
+        openPanel();
+        if (accessToken.isEmpty() || userId.isEmpty()) {
+            showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
+            return;
+        }
+        showLoading(false, null);
+        setStatus("Tap bubble to speak, or type below");
+    }
+
+    private void startBubbleVoiceSession() {
+        if (accessToken.isEmpty() || userId.isEmpty()) {
+            openAssistantPanelClean();
+            return;
+        }
+        // On-device 18+ & sensitive screen check before even starting voice
+        RiffAccessibilityService reader = RiffAccessibilityService.instance;
+        if (reader != null) {
+            String quickText = reader.readVisibleChat();
+            String restricted = reader.checkRestrictedScreen(quickText, RiffAccessibilityService.lastPackage);
+            if (restricted != null) {
+                Toast.makeText(this, "Riff Assistant stays paused on 18+ or sensitive screens.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        // One-time Microphone permission check
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                Intent i = new Intent(this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                i.putExtra(MainActivity.EXTRA_REQUEST_MIC, true);
+                startActivity(i);
+                Toast.makeText(this, "Allow Microphone once to talk to Riff", Toast.LENGTH_SHORT).show();
+            } catch (Exception ignored) {
+                openAssistantPanelClean();
+            }
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            openAssistantPanelClean();
+            return;
+        }
+        // Refresh foreground service type with microphone now that permission is granted
+        startForegroundNote();
+        ui.post(() -> {
+            try {
+                stopVoiceListening(false);
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {
+                        voiceListening = true;
+                        vibrateShort(18);
+                        if (bubble != null) {
+                            bubble.animate().scaleX(1.09f).scaleY(1.09f).setDuration(180).start();
+                        }
+                    }
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() {
+                        if (bubble != null) bubble.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+                    }
+                    @Override public void onError(int error) {
+                        stopVoiceListening(false);
+                    }
+                    @Override public void onResults(Bundle results) {
+                        stopVoiceListening(false);
+                        ArrayList<String> matches = results != null
+                            ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                            ? matches.get(0).trim()
+                            : "";
+                        if (spoken.isEmpty()) return;
+                        String lower = spoken.toLowerCase(Locale.ROOT);
+                        if (lower.equals("stop") || lower.equals("ruko") || lower.equals("cancel") || lower.equals("band karo")) {
+                            requestSeq++;
+                            taskInProgress = false;
+                            activeVoiceRun = false;
+                            return;
+                        }
+                        // Instant 0-credit local device commands first
+                        if (tryExecuteLocalCommand(spoken)) return;
+                        // Execute hands-free on screen with zero floating text clutter!
+                        triggerAssistantCommandInternal(spoken, true, 1, "");
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) {}
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                String voiceLang = resolveVoiceLocale();
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLang);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
+                speechRecognizer.startListening(intent);
+            } catch (Exception e) {
+                stopVoiceListening(false);
+                openAssistantPanelClean();
+            }
+        });
+    }
+
+    private String resolveVoiceLocale() {
+        String lang = language == null ? "Auto" : language.trim().toLowerCase(Locale.ROOT);
+        if (lang.contains("hindi") && !lang.contains("hinglish")) return "hi-IN";
+        if (lang.contains("gujarati")) return "gu-IN";
+        if (lang.contains("marathi")) return "mr-IN";
+        if (lang.contains("tamil")) return "ta-IN";
+        if (lang.contains("telugu")) return "te-IN";
+        if (lang.contains("bengali")) return "bn-IN";
+        if (lang.contains("spanish")) return "es-ES";
+        if (lang.contains("french")) return "fr-FR";
+        if (lang.contains("hinglish") || lang.equals("auto") || lang.isEmpty()) return "en-IN";
+        return Locale.getDefault().toLanguageTag();
+    }
+
+    private void stopVoiceListening(boolean vibrate) {
+        voiceListening = false;
+        ui.post(() -> {
+            if (bubble != null) bubble.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            if (speechRecognizer != null) {
+                try { speechRecognizer.stopListening(); } catch (Exception ignored) {}
+                try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                speechRecognizer = null;
+            }
+        });
+        if (vibrate) vibrateShort(14);
     }
 
     private void switchMode(String nextMode) {
@@ -673,6 +883,7 @@ public class RiffBubbleService extends Service {
     // ==================== INSTANT LOCAL DEVICE COMMAND ROUTER (0 CREDITS) ====================
 
     private boolean tryExecuteLocalCommand(String rawCmd) {
+        if (accessToken.isEmpty() || userId.isEmpty()) return false;
         final String cmd = rawCmd.trim();
         final String p = cmd.toLowerCase(Locale.ROOT);
         RiffAccessibilityService reader = RiffAccessibilityService.instance;
@@ -726,6 +937,34 @@ public class RiffBubbleService extends Service {
                 ui.post(() -> Toast.makeText(this, ok ? "Added to cart ✓" : "Add to Cart button not found", Toast.LENGTH_SHORT).show());
             }).start();
             return true;
+        }
+
+        // 4b. Instant In-App Search on currently open app ("search bts", "bts search karo", "find shoes")
+        boolean isWebOrYtSearch = p.contains("yt") || p.contains("youtube") || p.contains("google") || p.contains("chrome") || p.contains("internet") || p.contains("web") || p.contains("competitor") || p.contains("research") || p.contains("idea");
+        if (!isWebOrYtSearch && (p.startsWith("search ") || p.startsWith("find ") || p.endsWith(" search") || p.endsWith(" search kar") || p.endsWith(" search karo") || p.endsWith(" search kardo") || p.endsWith(" dhundho") || p.endsWith(" dhund"))) {
+            String query = cmd
+                .replaceAll("(?i)^(?:please\s+|plz\s+)?(?:search|find|dhundho|dhund)\s+", "")
+                .replaceAll("(?i)\s+(?:search|kar|karo|kardo|dhundho|dhund|please|plz|here|yaha|yahan)$", "")
+                .replaceAll("(?i)\b(?:search\s+karo|search\s+kar|search\s+kardo)\b", "")
+                .replaceAll("\s+", " ").trim();
+            if (!query.isEmpty() && query.length() <= 80) {
+                final String finalQ = query;
+                hideKeyboardAndUnfocus();
+                closePanel();
+                Toast.makeText(this, "Searching: " + finalQ, Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                    boolean ok = reader.searchInCurrentApp(finalQ);
+                    if (!ok) {
+                        ui.post(() -> showDiagnosticErrorCard(
+                            "Search bar not found on screen",
+                            "I couldn't find a search bar on this screen for "" + finalQ + "". Tap the Search icon once or scroll to the top, then retry.",
+                            cmd
+                        ));
+                    }
+                }).start();
+                return true;
+            }
         }
 
         // 5. YouTube Search ("yt pe Arijit Singh search kar", "search X on youtube")
@@ -974,8 +1213,7 @@ public class RiffBubbleService extends Service {
 
     private void triggerReplyGeneration(String chat, String customInstruction) {
         if (accessToken.isEmpty() || userId.isEmpty()) {
-            showLoading(false, null);
-            setStatus("Open Riffli and sign in with Google first.");
+            showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
             return;
         }
         final int seq = ++requestSeq;
@@ -1008,28 +1246,41 @@ public class RiffBubbleService extends Service {
     }
 
     private void triggerAssistantCommand(String command) {
+        triggerAssistantCommandInternal(command, false, 1, "");
+    }
+
+    private void triggerAssistantCommandInternal(String command, boolean voiceMode, int stepNum, String prevSteps) {
         final String cmd = command == null ? "" : command.trim();
         if (cmd.isEmpty()) return;
         if (accessToken.isEmpty() || userId.isEmpty()) {
-            showLoading(false, null);
-            setStatus("Open Riffli and sign in with Google first.");
+            showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
             return;
         }
+        activeVoiceRun = voiceMode;
+        activeVoiceGoal = cmd;
+        activeLoopStep = stepNum;
+        activeLoopHistory = prevSteps == null ? "" : prevSteps;
         if (!"assistant".equals(activeMode)) {
             activeMode = "assistant";
             applyBubbleTheme(true);
-            styleModeTabs();
-            if (toneBar != null) toneBar.setVisibility(View.GONE);
-            if (quickBar != null) quickBar.setVisibility(View.VISIBLE);
+            if (panel != null) {
+                styleModeTabs();
+                if (toneBar != null) toneBar.setVisibility(View.GONE);
+                if (quickBar != null) quickBar.setVisibility(View.VISIBLE);
+            }
         }
-        hideKeyboardAndUnfocus();
-        final int seq = ++requestSeq;
+        if (panel != null) {
+            hideKeyboardAndUnfocus();
+            clearResultsCompact();
+        }
+        final int seq = (stepNum == 1) ? ++requestSeq : requestSeq;
         taskInProgress = true;
-        clearResultsCompact();
         final String selectedPackage = RiffAccessibilityService.lastPackage.isEmpty() ? capturedPackage : RiffAccessibilityService.lastPackage;
-        final boolean doScroll = shouldDeepScroll(cmd, selectedPackage);
-        setStatus("\"" + (cmd.length() > 38 ? cmd.substring(0, 38) + "…" : cmd) + "\"");
-        showLoading(true, doScroll ? "Scanning & scrolling screen…" : "Reading screen & planning…");
+        final boolean doScroll = (stepNum == 1) && shouldDeepScroll(cmd, selectedPackage);
+        if (panel != null) {
+            setStatus("\"" + (cmd.length() > 38 ? cmd.substring(0, 38) + "…" : cmd) + "\"");
+            showLoading(true, doScroll ? "Scanning & scrolling screen…" : "Reading screen & planning…");
+        }
 
         final String lowerCmd = cmd.toLowerCase(Locale.ROOT);
         final boolean asksOwnProfile = (lowerCmd.contains("meri profile") || lowerCmd.contains("my profile") || lowerCmd.contains("apni profile") || lowerCmd.contains("profile analy") || lowerCmd.contains("profile review"));
@@ -1049,9 +1300,39 @@ public class RiffBubbleService extends Service {
                     reader.expandYouTubeDescriptionIfVisible();
                 }
             }
+            if (reader != null) {
+                String quickTxt = reader.readVisibleChat();
+                String blockedKind = reader.checkRestrictedScreen(quickTxt, selectedPackage);
+                if (blockedKind != null) {
+                    setOverlayVisibleSync(true);
+                    taskInProgress = false;
+                    activeVoiceRun = false;
+                    ui.post(() -> {
+                        if (panel != null) {
+                            showLoading(false, null);
+                            setStatus("Paused on 18+ or sensitive screen.");
+                        }
+                        Toast.makeText(RiffBubbleService.this, "Riff Assistant stays paused on 18+ or sensitive screens.", Toast.LENGTH_SHORT).show();
+                    });
+                    return;
+                }
+            }
             RiffAccessibilityService.ScreenScanResult scan = reader != null
                 ? reader.deepScanScreen(doScroll, doScroll ? 4 : 1)
                 : new RiffAccessibilityService.ScreenScanResult("", new ArrayList<>(), "");
+            if (reader != null && reader.checkRestrictedScreen(scan.text, selectedPackage) != null) {
+                setOverlayVisibleSync(true);
+                taskInProgress = false;
+                activeVoiceRun = false;
+                ui.post(() -> {
+                    if (panel != null) {
+                        showLoading(false, null);
+                        setStatus("Paused on 18+ or sensitive screen.");
+                    }
+                    Toast.makeText(RiffBubbleService.this, "Riff Assistant stays paused on 18+ or sensitive screens.", Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
             setOverlayVisibleSync(true);
             ui.post(() -> {
                 if (seq == requestSeq && panel != null) {
@@ -1508,7 +1789,15 @@ public class RiffBubbleService extends Service {
                 .put("platform", selectedPackage == null ? "" : selectedPackage)
                 .put("goal", selectedGoal)
                 .put("custom", custom == null ? "" : custom)
+                .put("autoMemory", autoMemory)
                 .put("reference", userId + ":" + java.util.UUID.randomUUID().toString());
+            if ("assistant".equals(mode)) {
+                body.put("stepNumber", activeLoopStep);
+                body.put("isContinuation", activeLoopStep > 1);
+                if (activeLoopHistory != null && !activeLoopHistory.isEmpty()) {
+                    body.put("previousSteps", activeLoopHistory);
+                }
+            }
             if (interactiveElements != null && !interactiveElements.isEmpty()) {
                 body.put("interactiveElements", interactiveElements);
             }
@@ -1548,63 +1837,84 @@ public class RiffBubbleService extends Service {
                 fetchFromApiInternal(mode, text, images, interactiveElements, selectedTone, selectedPackage, selectedGoal, custom, seq, true);
                 return;
             }
-            if ("NO_CREDITS".equals(errCode)) {
-                final String finalErr = !errMsg.isEmpty() ? errMsg : "You're out of credits. Upgrade in Riffli.";
+            if ("NO_CREDITS".equals(errCode) || code == 402) {
+                final int reqCredits = j.optInt("requiredCredits", 0);
+                final String finalErr = !errMsg.isEmpty() ? errMsg : "You're out of credits. Top up a pack to continue.";
                 ui.post(() -> {
-                    if (seq == requestSeq && panel != null) {
+                    if (seq == requestSeq) {
                         taskInProgress = false;
-                        showLoading(false, null);
-                        setStatus(finalErr);
+                        activeVoiceRun = false;
+                        showTopUpCard(finalErr, reqCredits);
                         notifyCreditEmpty();
                     }
                 });
                 return;
             }
             if ("AUTH".equals(errCode) || code == 401) {
-                final String finalErr = !errMsg.isEmpty() ? errMsg : "Open Riffli and sign in with Google.";
+                final String finalErr = !errMsg.isEmpty() ? errMsg : "Sign in with Google inside Riffli to continue.";
                 ui.post(() -> {
-                    if (seq == requestSeq && panel != null) {
+                    if (seq == requestSeq) {
                         taskInProgress = false;
-                        showLoading(false, null);
-                        setStatus(finalErr);
+                        activeVoiceRun = false;
+                        showSignInCard(finalErr);
                     }
                 });
                 return;
             }
 
+            boolean blockedBySafety = j.optBoolean("blocked", false);
+            if (blockedBySafety) {
+                taskInProgress = false;
+                activeVoiceRun = false;
+                ui.post(() -> {
+                    if (panel != null) {
+                        showLoading(false, null);
+                        setStatus("Paused on 18+ or sensitive screen.");
+                    }
+                    Toast.makeText(RiffBubbleService.this, "Riff Assistant stays paused on 18+ or sensitive screens.", Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
+
+            boolean shouldContinue = j.optBoolean("continueLoop", false);
             // If server succeeded, deliver result directly!
             if (errMsg.isEmpty() && (hasSuggestions || hasActions)) {
-                deliverApiResult(mode, s, actions, j.optInt("creditsRemaining", -1), seq);
+                deliverApiResult(mode, s, actions, j.optInt("creditsRemaining", -1), seq, shouldContinue);
                 return;
             }
 
             // Server AI gateway unavailable or rate-limited -> seamlessly fall back to Direct Phone-IP Zero-Key AI!
             JSONObject directRes = callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
             if (directRes != null) {
-                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq);
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false);
                 return;
             }
 
-            final String finalErr = !errMsg.isEmpty() ? errMsg : "Couldn't reach AI right now—try again in a moment.";
+            final String finalErr = !errMsg.isEmpty() ? errMsg : ("AI server returned HTTP " + code + ". No credit was used.");
+            final String retryPrompt = custom;
             ui.post(() -> {
-                if (seq == requestSeq && panel != null) {
+                if (seq == requestSeq) {
                     taskInProgress = false;
-                    showLoading(false, null);
-                    setStatus(finalErr);
+                    activeVoiceRun = false;
+                    showDiagnosticErrorCard("Couldn't complete this step", finalErr + " (0 credits used)", retryPrompt);
                 }
             });
         } catch (Exception e) {
             // Network/timeout to primary server -> try Direct Phone-IP Zero-Key AI before giving up!
             JSONObject directRes = callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
             if (directRes != null) {
-                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq);
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false);
                 return;
             }
+            final String reason = e.getMessage() != null && e.getMessage().toLowerCase(Locale.ROOT).contains("timeout")
+                ? "The AI request timed out on a slow connection."
+                : "Could not reach Riffli server — check your internet connection.";
+            final String retryPrompt = custom;
             ui.post(() -> {
-                if (seq == requestSeq && panel != null) {
+                if (seq == requestSeq) {
                     taskInProgress = false;
-                    showLoading(false, null);
-                    setStatus("Couldn't connect right now—check internet & try again.");
+                    activeVoiceRun = false;
+                    showDiagnosticErrorCard("Connection issue", reason + " (0 credits used)", retryPrompt);
                 }
             });
         } finally {
@@ -1612,16 +1922,214 @@ public class RiffBubbleService extends Service {
         }
     }
 
-    private void deliverApiResult(String mode, JSONArray s, JSONArray actions, int creditsLeft, int seq) {
+    private void launchRiffliApp(String openPath) {
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if (openPath != null && !openPath.isEmpty()) {
+                i.putExtra(MainActivity.EXTRA_OPEN_PATH, openPath);
+            }
+            startActivity(i);
+            closePanel();
+        } catch (Exception ignored) {}
+    }
+
+    private void showTopUpCard(String message, int requiredCredits) {
+        if (panel == null) openPanel();
+        if (panel == null || resultsBox == null) return;
+        showLoading(false, null);
+        setStatus(requiredCredits > 1 ? ("Needs " + requiredCredits + " credits · Top up to continue") : "Out of credits · Top up to continue");
+        resultsBox.removeAllViews();
+        resultsScroll.setVisibility(View.VISIBLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(Color.parseColor("#FFF4EE"));
+        cbg.setCornerRadius(dp(16));
+        cbg.setStroke(dp(1), Color.parseColor("#F5C2AE"));
+        card.setBackground(cbg);
+
+        TextView title = new TextView(this);
+        title.setText(requiredCredits > 1 ? ("This task needs " + requiredCredits + " credits") : "You're out of credits");
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.parseColor("#24212B"));
+        card.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(message);
+        sub.setTextSize(11);
+        sub.setTextColor(Color.parseColor("#5B5463"));
+        sub.setPadding(0, dp(3), 0, dp(8));
+        card.addView(sub);
+
+        TextView plan1 = new TextView(this);
+        plan1.setText("Starter · 150 credits  —  ₹99 / $1.49");
+        plan1.setTextSize(11);
+        plan1.setTypeface(Typeface.DEFAULT_BOLD);
+        plan1.setTextColor(Color.parseColor("#24212B"));
+        plan1.setPadding(dp(10), dp(7), dp(10), dp(7));
+        GradientDrawable p1bg = new GradientDrawable();
+        p1bg.setColor(Color.WHITE);
+        p1bg.setCornerRadius(dp(10));
+        p1bg.setStroke(dp(1), Color.parseColor("#E6DDD3"));
+        plan1.setBackground(p1bg);
+        plan1.setOnClickListener(v -> launchRiffliApp("/pro"));
+        card.addView(plan1, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView plan2 = new TextView(this);
+        plan2.setText("Pro · 500 credits (Best Value)  —  ₹299 / $3.99");
+        plan2.setTextSize(11);
+        plan2.setTypeface(Typeface.DEFAULT_BOLD);
+        plan2.setTextColor(Color.parseColor("#C2410C"));
+        plan2.setPadding(dp(10), dp(7), dp(10), dp(7));
+        GradientDrawable p2bg = new GradientDrawable();
+        p2bg.setColor(Color.parseColor("#FFE985"));
+        p2bg.setCornerRadius(dp(10));
+        plan2.setBackground(p2bg);
+        plan2.setOnClickListener(v -> launchRiffliApp("/pro"));
+        LinearLayout.LayoutParams p2lp = new LinearLayout.LayoutParams(-1, -2);
+        p2lp.topMargin = dp(6);
+        card.addView(plan2, p2lp);
+
+        TextView cta = new TextView(this);
+        cta.setText("Top Up Credits");
+        cta.setGravity(Gravity.CENTER);
+        cta.setTextSize(12);
+        cta.setTypeface(Typeface.DEFAULT_BOLD);
+        cta.setTextColor(Color.WHITE);
+        cta.setPadding(dp(12), dp(9), dp(12), dp(9));
+        GradientDrawable ctaBg = new GradientDrawable();
+        ctaBg.setColor(Color.parseColor("#EE5336"));
+        ctaBg.setCornerRadius(dp(12));
+        cta.setBackground(ctaBg);
+        cta.setOnClickListener(v -> launchRiffliApp("/pro"));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = dp(9);
+        card.addView(cta, clp);
+
+        resultsBox.addView(card, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void showSignInCard(String message) {
+        if (panel == null) openPanel();
+        if (panel == null || resultsBox == null) return;
+        showLoading(false, null);
+        setStatus("Sign in required");
+        resultsBox.removeAllViews();
+        resultsScroll.setVisibility(View.VISIBLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(Color.parseColor("#FFF8EC"));
+        cbg.setCornerRadius(dp(16));
+        cbg.setStroke(dp(1), Color.parseColor("#EADCC8"));
+        card.setBackground(cbg);
+
+        TextView title = new TextView(this);
+        title.setText("Sign in to use Riffli");
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.parseColor("#24212B"));
+        card.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(message);
+        sub.setTextSize(11);
+        sub.setTextColor(Color.parseColor("#5B5463"));
+        sub.setPadding(0, dp(3), 0, dp(9));
+        card.addView(sub);
+
+        TextView cta = new TextView(this);
+        cta.setText("Open Riffli & Sign In");
+        cta.setGravity(Gravity.CENTER);
+        cta.setTextSize(12);
+        cta.setTypeface(Typeface.DEFAULT_BOLD);
+        cta.setTextColor(Color.WHITE);
+        cta.setPadding(dp(12), dp(9), dp(12), dp(9));
+        GradientDrawable ctaBg = new GradientDrawable();
+        ctaBg.setColor(Color.parseColor("#EE5336"));
+        ctaBg.setCornerRadius(dp(12));
+        cta.setBackground(ctaBg);
+        cta.setOnClickListener(v -> launchRiffliApp("/"));
+        card.addView(cta, new LinearLayout.LayoutParams(-1, -2));
+
+        resultsBox.addView(card, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void showDiagnosticErrorCard(String titleText, String detailText, String retryCmd) {
+        if (panel == null) openPanel();
+        if (panel == null || resultsBox == null) return;
+        showLoading(false, null);
+        setStatus(titleText);
+        resultsBox.removeAllViews();
+        resultsScroll.setVisibility(View.VISIBLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(Color.parseColor("#FFF5F2"));
+        cbg.setCornerRadius(dp(15));
+        cbg.setStroke(dp(1), Color.parseColor("#F5C4B4"));
+        card.setBackground(cbg);
+
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextSize(12);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.parseColor("#B42318"));
+        card.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText(detailText);
+        body.setTextSize(11);
+        body.setTextColor(Color.parseColor("#4B4552"));
+        body.setPadding(0, dp(4), 0, dp(8));
+        card.addView(body);
+
+        if (retryCmd != null && !retryCmd.trim().isEmpty()) {
+            TextView retry = new TextView(this);
+            retry.setText("Try again");
+            retry.setGravity(Gravity.CENTER);
+            retry.setTextSize(12);
+            retry.setTypeface(Typeface.DEFAULT_BOLD);
+            retry.setTextColor(Color.WHITE);
+            retry.setPadding(dp(12), dp(8), dp(12), dp(8));
+            GradientDrawable rbg = new GradientDrawable();
+            rbg.setColor(Color.parseColor("#EE5336"));
+            rbg.setCornerRadius(dp(11));
+            retry.setBackground(rbg);
+            retry.setOnClickListener(v -> triggerAssistantCommand(retryCmd));
+            card.addView(retry, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        resultsBox.addView(card, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void deliverApiResult(String mode, JSONArray s, JSONArray actions, int creditsLeft, int seq, boolean continueLoop) {
         boolean hasActions = actions != null && actions.length() > 0;
         boolean hasSuggestions = s != null && s.length() > 0;
         if ("assistant".equals(mode) && hasActions) {
             String summary = hasSuggestions && s.optJSONObject(0) != null ? s.optJSONObject(0).optString("text", "Done!") : "Done!";
-            executeAiActions(actions, summary, hasSuggestions ? s : null, creditsLeft, seq);
+            executeAiActions(actions, summary, hasSuggestions ? s : null, creditsLeft, seq, continueLoop);
             return;
         }
         if ("assistant".equals(mode)) {
-            ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
+            if (activeVoiceRun && panel == null && hasSuggestions) {
+                taskInProgress = false;
+                activeVoiceRun = false;
+                ui.post(() -> {
+                    openPanel();
+                    showAssistantAnswer(s, creditsLeft, seq);
+                });
+            } else {
+                ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
+            }
         } else {
             ui.post(() -> showReplySuggestions(s, creditsLeft, seq));
         }
@@ -1758,7 +2266,7 @@ public class RiffBubbleService extends Service {
     }
 
     /** Executes a sequence of AI-planned Android Accessibility actions on the live screen! */
-    private void executeAiActions(JSONArray actions, String summary, JSONArray suggestionsToKeep, int creditsLeft, int seq) {
+    private void executeAiActions(JSONArray actions, String summary, JSONArray suggestionsToKeep, int creditsLeft, int seq, boolean continueLoop) {
         boolean hasSelectionOrAnalysis = false;
         for (int i = 0; i < actions.length(); i++) {
             JSONObject act = actions.optJSONObject(i);
@@ -1804,6 +2312,27 @@ public class RiffBubbleService extends Service {
                 case "double_tap":
                     reader.doubleTapAt(x, y);
                     break;
+                case "drag": {
+                    int x2 = act.optInt("x2", x);
+                    int y2 = act.optInt("y2", y);
+                    reader.dragFromTo(x, y, x2, y2, 340L);
+                    try { Thread.sleep(360); } catch (InterruptedException ignored) {}
+                    break;
+                }
+                case "search_in_app":
+                    reader.searchInCurrentApp(text);
+                    try { Thread.sleep(420); } catch (InterruptedException ignored) {}
+                    break;
+                case "fill_field": {
+                    int eq = text.indexOf('=');
+                    if (eq > 0 && eq < text.length() - 1) {
+                        reader.fillFieldByLabel(text.substring(0, eq).trim(), text.substring(eq + 1).trim());
+                    } else {
+                        reader.typeText(text, false);
+                    }
+                    try { Thread.sleep(240); } catch (InterruptedException ignored) {}
+                    break;
+                }
                 case "click_text":
                     if (!reader.clickNodeByQuery(text) && x > 0 && y > 0) reader.tapAt(x, y);
                     break;
@@ -1886,12 +2415,31 @@ public class RiffBubbleService extends Service {
             }
             try { Thread.sleep(320); } catch (InterruptedException ignored) {}
         }
+        // Multi-step autonomous continuation (Skydive-style real-time loop, max 5 cycles per command)
+        if (continueLoop && activeLoopStep < 8 && seq == requestSeq && !activeVoiceGoal.isEmpty()) {
+            StringBuilder stepLog = new StringBuilder(activeLoopHistory);
+            if (stepLog.length() > 0) stepLog.append(" -> ");
+            stepLog.append("Step ").append(activeLoopStep).append(": ").append(summary);
+            final int nextStep = activeLoopStep + 1;
+            final String nextHistory = stepLog.toString();
+            final String goalToContinue = activeVoiceGoal;
+            final boolean wasVoice = activeVoiceRun;
+            try { Thread.sleep(750); } catch (InterruptedException ignored) {}
+            if (seq == requestSeq) {
+                triggerAssistantCommandInternal(goalToContinue, wasVoice, nextStep, nextHistory);
+                return;
+            }
+        }
         if (reopenWithSummary) {
             setOverlayVisibleSync(true);
             ui.post(() -> showAssistantAnswer(suggestionsToKeep, creditsLeft, seq));
         } else {
+            boolean wasVoiceRun = activeVoiceRun;
             taskInProgress = false;
-            ui.post(() -> Toast.makeText(this, summary, Toast.LENGTH_LONG).show());
+            activeVoiceRun = false;
+            if (!wasVoiceRun) {
+                ui.post(() -> Toast.makeText(this, summary, Toast.LENGTH_SHORT).show());
+            }
         }
     }
 
@@ -2195,6 +2743,27 @@ public class RiffBubbleService extends Service {
         }
         vibrateShort(20);
         closePanel();
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
+        if (pref.getBoolean("bubbleEnabled", false) && Settings.canDrawOverlays(this)) {
+            try {
+                Intent restart = new Intent(getApplicationContext(), RiffBubbleService.class);
+                restart.putExtra("visible", false);
+                PendingIntent pi = PendingIntent.getService(
+                    getApplicationContext(),
+                    77,
+                    restart,
+                    PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
+                );
+                AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                if (am != null) {
+                    am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 800L, pi);
+                }
+            } catch (Exception ignored) {}
+        }
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {

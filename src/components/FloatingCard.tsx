@@ -30,11 +30,13 @@ export function FloatingCard() {
         supabaseKey: supa.supabaseKey,
         customApiKey: getSavedGeminiKey(),
         userId,
+        autoMemory: s.autoMemory,
         apps: account.data?.apps ?? [],
       });
     }
     toast.success(st.running ? "Riff is resting" : "Riff is ready on your selected apps"); setTimeout(refresh, 500);
   };
-  const ready = st.overlay && st.reader;
-  return <div className="card-soft rounded-[18px] p-4"><div className="flex items-center gap-3"><Riff size={56} mood={st.running ? "happy" : "sleep"} /><div className="min-w-0 flex-1"><p className="font-display text-lg font-extrabold">Floating Riff</p><p className="text-xs font-bold text-muted-foreground">{st.running ? "On — tap Riff on a selected app" : ready ? "Ready to float" : "Needs 3 quick permissions"}</p></div>{ready ? <Button variant="ghost" onClick={toggle} className="btn-3d flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black"><Power className="size-4" />{st.running ? "Stop" : "Start"}</Button> : <Link to="/setup" className="btn-3d rounded-full px-4 py-2.5 text-sm font-black">Set up</Link>}</div></div>;
+  const loggedIn = Boolean(account.session?.access_token && account.session?.user.id);
+  const ready = loggedIn && Boolean(st.overlay && st.reader && st.background);
+  return <div className="card-soft rounded-[18px] p-4"><div className="flex items-center gap-3"><Riff size={56} mood={st.running ? "happy" : "sleep"} /><div className="min-w-0 flex-1"><p className="font-display text-lg font-extrabold">Floating Riff</p><p className="text-xs font-bold text-muted-foreground">{!loggedIn ? "Sign in first to enable Floating Riff" : st.running ? "On — tap Riff on a selected app" : ready ? "Ready to float" : "Complete all 3 setup permissions first"}</p></div>{ready ? <Button variant="ghost" onClick={toggle} className="btn-3d flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black"><Power className="size-4" />{st.running ? "Stop" : "Start"}</Button> : <Link to="/setup" className="btn-3d rounded-full px-4 py-2.5 text-sm font-black">Set up</Link>}</div></div>;
 }

@@ -49,6 +49,8 @@ export function ReplyScreen() {
   const [mood, setMood] = useState<Mood>("happy");
   const [insight, setInsight] = useState<"meaning" | "summary" | "next">("meaning");
   const [contactId, setContactId] = useState<string>("");
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpMessage, setTopUpMessage] = useState("You're out of credits. Top up a pack to keep using Reply & Assistant.");
   const fileRef = useRef<HTMLInputElement>(null);
   const profile = s.profiles[s.platform];
   const fn = useServerFn(getReplies);
@@ -70,9 +72,15 @@ export function ReplyScreen() {
     onMutate: () => { setMood("thinking"); setEditing(null); },
     onSuccess: (r) => {
       if (r.error) {
-        setMood("curious"); toast.error(r.error); refreshAccount();
-        if (r.errorCode === "NO_CREDITS") setResult(undefined);
-        else setResult({ ...offlineReplies(text, goal), offline: true });
+        setMood("curious"); refreshAccount();
+        if (r.errorCode === "NO_CREDITS") {
+          setResult(undefined);
+          setTopUpMessage(r.error || "Not enough credits for this task. Top up a pack to continue.");
+          setTopUpOpen(true);
+        } else {
+          toast.error(r.error);
+          setResult({ ...offlineReplies(text, goal), offline: true });
+        }
         return;
       }
       setResult(r); setMood("success"); haptic(20); refreshAccount();
@@ -84,8 +92,13 @@ export function ReplyScreen() {
     },
   });
   const run = (tweak?: string) => {
+    if (!account.session) { toast.error("Sign in with Google first"); return; }
     if (!text.trim() && !image) { toast("Paste text or add a screenshot first"); return; }
-    if (left <= 0) { toast("You're out of credits", { action: { label: "Top up", onClick: () => (location.href = "/pro") } }); return; }
+    if (left <= 0) {
+      setTopUpMessage("You're out of credits. Top up a pack to keep using Reply & Assistant.");
+      setTopUpOpen(true);
+      return;
+    }
     haptic(); m.mutate(tweak);
   };
   const paste = async () => { try { setText(await navigator.clipboard.readText()); haptic(); } catch { toast("Allow clipboard access, or long-press to paste"); } };
@@ -118,6 +131,52 @@ export function ReplyScreen() {
       {result.suggestions.map((r, i) => <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[18px] p-4"><span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold ${["bg-butter", "bg-secondary", "bg-accent"][i % 3]}`}>{r.label}</span>{editing === i ? <textarea autoFocus value={r.text} onChange={(e) => updateSuggestion(i, e.target.value)} onBlur={() => setEditing(null)} rows={3} className="mt-2 w-full resize-none rounded-2xl bg-muted p-3 text-[17px] font-semibold outline-hidden" /> : <p className="mt-2 whitespace-pre-wrap text-[17px] font-semibold leading-relaxed">{r.text}</p>}<div className="mt-3 flex items-center gap-1.5"><Button variant="ghost" onClick={() => copy(r.text)} className="press flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow-xs"><Copy className="size-4" />Copy</Button><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil className="size-4" /></IconBtn><IconBtn label="Save" onClick={() => save(r.text, r.label)}><Bookmark className="size-4" /></IconBtn>{"share" in navigator && <IconBtn label="Share" onClick={() => navigator.share({ text: r.text }).catch(() => {})}><Send className="size-4" /></IconBtn>}</div></article>)}
       {!result.offline && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />Regenerate · 1 credit</span></Chip>{TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div><div className="card-soft rounded-[18px] p-2"><div className="grid grid-cols-3 gap-1">{([{ id: "meaning", label: "Meaning", Icon: Lightbulb }, { id: "summary", label: "Summary", Icon: ListChecks }, { id: "next", label: "Next step", Icon: WandSparkles }] as const).map((x) => <button key={x.id} onClick={() => setInsight(x.id)} className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-extrabold ${insight === x.id ? "bg-[#FFF0EA] text-[#D94A27]" : "text-muted-foreground"}`}><x.Icon className="size-3.5" />{x.label}</button>)}</div><p className="anim-pop px-2 pb-2 pt-3 text-sm font-semibold leading-relaxed text-muted-foreground" key={insight}>{result[insight === "next" ? "nextStep" : insight]}</p></div></>}
     </section>}
+    {topUpOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/45 p-5 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="Top up credits">
+        <div className="anim-pop w-full max-w-sm rounded-[26px] border border-border bg-background p-5 shadow-2xl">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Riff size={48} mood="curious" />
+              <div>
+                <p className="font-display text-lg font-extrabold leading-tight">Need more credits</p>
+                <p className="text-xs font-bold text-muted-foreground">Balance: {left} credits</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setTopUpOpen(false)} aria-label="Close" className="grid size-8 place-items-center rounded-full bg-muted text-muted-foreground">
+              <X className="size-4" />
+            </button>
+          </div>
+          <p className="mt-3 text-sm font-semibold leading-relaxed text-muted-foreground">{topUpMessage}</p>
+          <div className="mt-4 space-y-2.5">
+            <Link to="/pro" onClick={() => setTopUpOpen(false)} className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 transition hover:border-[#EE5336]/50">
+              <div>
+                <p className="text-sm font-extrabold text-foreground">Starter · 150 credits</p>
+                <p className="text-xs font-semibold text-muted-foreground">One-time top-up · Never expires</p>
+              </div>
+              <span className="rounded-full bg-butter px-2.5 py-1 text-xs font-black text-warm-foreground">₹99 / $1.49</span>
+            </Link>
+            <Link to="/pro" onClick={() => setTopUpOpen(false)} className="flex items-center justify-between rounded-2xl border-2 border-[#EE5336] bg-[#FFF4EE] px-4 py-3">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-extrabold text-foreground">Pro · 500 credits</p>
+                  <span className="rounded-full bg-[#EE5336] px-2 py-0.5 text-[10px] font-black uppercase text-white">Best value</span>
+                </div>
+                <p className="text-xs font-semibold text-muted-foreground">Best for Voice & deep Assistant tasks</p>
+              </div>
+              <span className="rounded-full bg-[#EE5336] px-2.5 py-1 text-xs font-black text-white">₹299 / $3.99</span>
+            </Link>
+          </div>
+          <div className="mt-4 flex flex-col gap-2">
+            <Link to="/pro" onClick={() => setTopUpOpen(false)} className="btn-3d flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl text-sm font-extrabold">
+              <Coins className="size-4" />Top Up Credits
+            </Link>
+            <button type="button" onClick={() => setTopUpOpen(false)} className="h-9 w-full rounded-xl text-xs font-bold text-muted-foreground">
+              Maybe later
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
 

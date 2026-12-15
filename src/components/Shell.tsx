@@ -12,7 +12,7 @@ const tabs = [
 
 export function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto min-h-dvh max-w-md bg-background pb-28">
+    <div className="mx-auto min-h-dvh w-full max-w-md overflow-x-hidden bg-background pb-28">
       <div className="px-5 pt-[max(env(safe-area-inset-top),1.25rem)]">{children}</div>
       <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         <div className="nav-glass grid grid-cols-4 gap-1 rounded-[22px] p-1.5">

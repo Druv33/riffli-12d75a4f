@@ -44,6 +44,13 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PlayBillingPlugin.class);
         super.onCreate(savedInstanceState);
         styleSystemBars();
+        try {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null && wv.getSettings() != null) {
+                wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
+                wv.getSettings().setDomStorageEnabled(true);
+            }
+        } catch (Exception ignored) {}
         readShare(getIntent());
         readAuth(getIntent());
         handleMicRequestIntent(getIntent());

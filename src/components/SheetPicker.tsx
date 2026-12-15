@@ -37,13 +37,13 @@ export function SheetPicker({
           variant="ghost"
           aria-label={ariaLabel ?? `${title}: ${current}`}
           onClick={() => haptic()}
-          className={`press h-11 justify-between gap-2 rounded-2xl border px-3.5 text-sm font-bold transition-colors ${
+          className={`press h-11 min-w-0 max-w-full justify-between gap-2 overflow-hidden rounded-2xl border px-3.5 text-sm font-bold transition-colors ${
             hasSelection
               ? "border-[#F1C7B6] bg-[#FFF6F1] text-[#1C1917] shadow-[0_2px_6px_rgba(238,83,54,0.08)]"
               : "border-border bg-card text-foreground"
           } ${triggerClassName}`}
         >
-          <span className="truncate">{current}</span>
+          <span className="min-w-0 flex-1 truncate text-left">{current}</span>
           <ChevronDown className={`size-4 shrink-0 ${hasSelection ? "text-[#EE5336]" : "text-muted-foreground"}`} />
         </Button>
       </Drawer.Trigger>

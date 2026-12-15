@@ -43,7 +43,9 @@ public class RiffBubbleService extends Service {
     private volatile boolean autoScrolling = false;
     private volatile boolean taskInProgress = false;
     private volatile boolean voiceListening = false;
+    private volatile boolean continuousVoiceActive = false;
     private volatile boolean activeVoiceRun = false;
+    private final Runnable continuousVoiceRestartRunnable = this::startContinuousVoiceInternal;
     private String activeVoiceGoal = "";
     private int activeLoopStep = 1;
     private String activeLoopHistory = "";
@@ -55,6 +57,7 @@ public class RiffBubbleService extends Service {
     private Runnable autoScrollTask;
     private EditText customInput;
     private TextView sendBtn;
+    private TextView micBtn;
     private TextView tabReply;
     private TextView tabAssistant;
     private HorizontalScrollView toneBar;
@@ -167,7 +170,9 @@ public class RiffBubbleService extends Service {
                 bubble.setScaleX(1f);
                 bubble.setScaleY(1f);
             }
+            startContinuousVoiceLoop();
         } else {
+            stopContinuousVoiceLoop();
             closePanel();
             if (bubble.getVisibility() != View.GONE) {
                 bubble.animate().cancel();
@@ -466,7 +471,7 @@ public class RiffBubbleService extends Service {
             .setColor(Color.parseColor("#FF6B35"))
             .setOngoing(true)
             .setContentTitle("Riffli is ready")
-            .setContentText("Smart replies & instant help on any screen")
+            .setContentText("Hands-free voice & replies ready over your apps")
             .setContentIntent(openPi)
             .addAction(new Notification.Action.Builder(null, "Open App", openPi).build())
             .addAction(new Notification.Action.Builder(null, "Turn Off", stopPi).build())
@@ -607,6 +612,7 @@ public class RiffBubbleService extends Service {
             }
         });
         try { wm.addView(bubble, bp); } catch (Exception ignored) { bubble = null; return; }
+        if (startVisible) startContinuousVoiceLoop();
     }
 
     private TextView pill(String text, boolean primary) {
@@ -646,10 +652,6 @@ public class RiffBubbleService extends Service {
             Toast.makeText(this, "Riff paused", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (voiceListening) {
-            stopVoiceListening(true);
-            return;
-        }
         if (panel != null) { closePanel(); return; }
         ui.removeCallbacks(pendingHide);
         visibility.show();
@@ -659,18 +661,20 @@ public class RiffBubbleService extends Service {
         lastCapturedChat = "";
         applyBubbleTheme(!isChat);
 
-        if ("reply".equals(activeMode)) {
-            openPanel();
-            if (accessToken.isEmpty() || userId.isEmpty()) {
-                showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
-                return;
-            }
-            triggerReplyGeneration("", "");
+        // Pause background continuous voice while panel is open so user can type or tap Mic cleanly
+        stopVoiceListening(false);
+        openPanel();
+        if (accessToken.isEmpty() || userId.isEmpty()) {
+            showSignInCard("Sign in with Google inside Riffli to use Reply & Assistant.");
             return;
         }
-
-        // Assistant mode: instant 1-tap foreground voice capture (no double-tap panel bug!)
-        startBubbleVoiceSession();
+        if ("reply".equals(activeMode)) {
+            triggerReplyGeneration("", "");
+        } else {
+            showLoading(false, null);
+            boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            setStatus(hasMic ? "Hands-free voice ON · Speak anytime or type below" : "Type below or tap Mic to enable hands-free voice");
+        }
     }
 
     private void openAssistantPanelClean() {
@@ -851,6 +855,97 @@ public class RiffBubbleService extends Service {
         if (lang.contains("french")) return "fr-FR";
         if (lang.contains("hinglish") || lang.equals("auto") || lang.isEmpty()) return "en-IN";
         return Locale.getDefault().toLanguageTag();
+    }
+
+    private void startContinuousVoiceLoop() {
+        if (!running || bubble == null || bubble.getVisibility() != View.VISIBLE) return;
+        if (accessToken.isEmpty() || userId.isEmpty()) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        continuousVoiceActive = true;
+        ui.removeCallbacks(continuousVoiceRestartRunnable);
+        ui.postDelayed(continuousVoiceRestartRunnable, 450L);
+    }
+
+    private void stopContinuousVoiceLoop() {
+        continuousVoiceActive = false;
+        ui.removeCallbacks(continuousVoiceRestartRunnable);
+        stopVoiceListening(false);
+    }
+
+    private void scheduleContinuousVoiceRestart(long delayMs) {
+        ui.removeCallbacks(continuousVoiceRestartRunnable);
+        if (!continuousVoiceActive || !running || bubble == null || bubble.getVisibility() != View.VISIBLE) return;
+        ui.postDelayed(continuousVoiceRestartRunnable, delayMs);
+    }
+
+    private void startContinuousVoiceInternal() {
+        if (!continuousVoiceActive || !running || bubble == null || bubble.getVisibility() != View.VISIBLE) return;
+        if (panel != null || taskInProgress || autoScrolling || voiceListening) {
+            scheduleContinuousVoiceRestart(1400L);
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            continuousVoiceActive = false;
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        try {
+            stopVoiceListening(false);
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    voiceListening = true;
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    voiceListening = false;
+                }
+                @Override public void onError(int error) {
+                    stopVoiceListening(false);
+                    if (!continuousVoiceActive) return;
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        continuousVoiceActive = false;
+                        return;
+                    }
+                    long delay = (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 700L : 3500L;
+                    scheduleContinuousVoiceRestart(delay);
+                }
+                @Override public void onResults(Bundle results) {
+                    stopVoiceListening(false);
+                    ArrayList<String> matches = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        : null;
+                    String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                        ? matches.get(0).trim()
+                        : "";
+                    if (spoken.length() >= 2 && panel == null && !taskInProgress) {
+                        onVoiceCommandCaptured(spoken);
+                        scheduleContinuousVoiceRestart(1800L);
+                    } else {
+                        scheduleContinuousVoiceRestart(700L);
+                    }
+                }
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            String voiceLang = resolveVoiceLocale();
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLang);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            stopVoiceListening(false);
+            scheduleContinuousVoiceRestart(4000L);
+        }
     }
 
     private void stopVoiceListening(boolean vibrate) {
@@ -1688,8 +1783,25 @@ public class RiffBubbleService extends Service {
         });
         styleModeTabs();
 
+        micBtn = new TextView(this);
+        micBtn.setText("🎤");
+        micBtn.setGravity(Gravity.CENTER);
+        micBtn.setTextSize(15);
+        GradientDrawable micBg = new GradientDrawable();
+        micBg.setColor(Color.parseColor("#F1EEE7"));
+        micBg.setCornerRadius(dp(14));
+        micBtn.setBackground(micBg);
+        micBtn.setOnClickListener(v -> {
+            vibrateShort(18);
+            closePanel();
+            startBubbleVoiceSession();
+        });
+
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(38), 1f);
         inputRow.addView(customInput, ilp);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        mlp.leftMargin = dp(6);
+        inputRow.addView(micBtn, mlp);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(40), dp(38));
         slp.leftMargin = dp(6);
         inputRow.addView(sendBtn, slp);
@@ -1782,10 +1894,14 @@ public class RiffBubbleService extends Service {
             panelLp = null;
             customInput = null;
             sendBtn = null;
+            micBtn = null;
             tabReply = null;
             tabAssistant = null;
             toneBar = null;
             quickBar = null;
+        }
+        if (running && bubble != null && bubble.getVisibility() == View.VISIBLE && !autoScrolling) {
+            startContinuousVoiceLoop();
         }
     }
 
@@ -2890,6 +3006,7 @@ public class RiffBubbleService extends Service {
         running = false;
         activeInstance = null;
         ui.removeCallbacks(pendingHide);
+        stopContinuousVoiceLoop();
         stopAutoScroll(false);
         hideDismissZone();
         if (breatheAnim != null) { breatheAnim.cancel(); breatheAnim = null; }

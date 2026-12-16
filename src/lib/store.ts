@@ -42,7 +42,7 @@ const defaults = (): State => ({
   playfulness: 3,
   directness: 3,
   custom: "",
-  platform: "WhatsApp",
+  platform: "Tinder",
   autoMemory: false,
   saved: [],
   profiles: {},

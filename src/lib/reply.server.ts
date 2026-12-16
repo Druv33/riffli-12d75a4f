@@ -220,43 +220,49 @@ async function callGeminiDirect(
   brief: string,
   images: string[],
 ): Promise<string> {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || "").trim();
   if (!key) throw new Error("No GEMINI_API_KEY");
+  const jsonGuide = `Output ONLY valid JSON with this exact shape:
+{"language":"...","script":"...","meaning":"...","summary":"...","detectedTone":"...","detectedMood":"...","nextStep":"...","memoryNote":"","blocked":false,"suggestions":[{"label":"...","text":"..."}]}`;
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
-  > = [{ text: `${systemPrompt}
-
-Return valid JSON matching the exact schema.
-
-${brief}` }];
+  > = [{ text: `${systemPrompt}\n\n${jsonGuide}\n\n${brief}` }];
   for (const img of images) {
     const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(img || "");
     if (m) parts.push({ inlineData: { mimeType: m[1]!, data: m[2]! } });
   }
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(24000),
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.7,
+  for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash"] as const) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(22000),
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.7,
+            },
+          }),
         },
-      }),
-    },
-  );
-  if (!res.ok) throw Object.assign(new Error("Gemini failed"), { status: res.status });
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const txt = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      if (txt.trim()) return txt;
+    } catch {
+      // try next Gemini model
+    }
+  }
+  throw new Error("Gemini direct failed");
 }
 
 async function callLovableGateway(
-  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini" | "openai/gpt-6-astra" | "google/gemini-2.5-flash",
+  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini" | "openai/gpt-4o-mini" | "google/gemini-2.5-flash",
   systemPrompt: string,
   brief: string,
   images: string[],
@@ -277,10 +283,15 @@ async function callLovableGateway(
       input: [{ role: "user", content }],
       text: { format: { type: "json_schema", name: "riffli_smart_result", schema, strict: true } },
     },
-    { signal: AbortSignal.timeout(24000) },
+    { signal: AbortSignal.timeout(22000) },
   );
   let out = "";
-  for await (const ev of stream) if (ev.type === "response.output_text.delta") out += ev.delta;
+  for await (const ev of stream) {
+    if (ev.type === "response.output_text.delta" && typeof ev.delta === "string") out += ev.delta;
+    else if (ev.type === "response.output_text.done" && !out && typeof (ev as { text?: string }).text === "string") {
+      out = (ev as { text: string }).text;
+    }
+  }
   return out;
 }
 
@@ -336,10 +347,16 @@ export function normalizeParsedResult(
     return result;
   }
 
-  if (result.suggestions.length !== (isAssistant ? 1 : 3)) throw new Error("Incomplete answer");
+  if (result.suggestions.length === 0) {
+    const loose = parsed as Record<string, unknown>;
+    const fallbackText = String(loose.answer ?? loose.reply ?? loose.response ?? loose.text ?? "").trim();
+    if (fallbackText) {
+      result.suggestions = [{ label: isAssistant ? "Riff Answer" : "Natural", text: fallbackText }];
+    }
+  }
+  if (result.suggestions.length === 0) throw new Error("Incomplete answer");
   if (!isAssistant) {
     const texts = result.suggestions.map((s) => s.text.trim().toLowerCase());
-    if (new Set(texts).size !== 3) throw new Error("Repeated replies");
     if (
       !/screen\s*shot|attachment|स्क्रीनशॉट/i.test(evidence) &&
       texts.some((t) =>
@@ -410,12 +427,9 @@ ${i.contactContext ? `Known contact role, goal and memory: ${i.contactContext}` 
 ${i.text || (allImages.length ? "Use visible messages" : "No conversation available")}
 </screen_or_conversation>`;
 
-  const deep =
-    isAssistant &&
-    /\b(research|analyse|analyze|complex|strategy|audit|compare|deep)\b/i.test(i.custom || "");
   const models = [
-    deep ? "openai/gpt-6-astra" : "openai/gpt-5.4-mini",
     "google/gemini-2.5-flash",
+    "openai/gpt-4o-mini",
     "openai/gpt-5-mini",
     "gemini-direct",
   ] as const;

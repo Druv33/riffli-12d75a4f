@@ -39,8 +39,8 @@ const ok = (v: unknown) => Response.json(v, { headers: { "Cache-Control": "no-st
 export function bubbleProtocol() {
   return ok({
     product: "riffli",
-    protocol: 26,
-    version: "2.4.2",
+    protocol: 27,
+    version: "2.5.0",
     features: ["balance", "transcribe", "attachment", "post", "draft"],
   });
 }
@@ -257,16 +257,13 @@ export async function handleBubble(request: Request) {
         "Write three public comments about only the supplied post. No imaginary private chat.";
   }
   const spec = assistant ? analyzeImageRequest(command) : null;
-  if (
-    assistant &&
-    (/^\/edit\b/i.test(command) ||
-      /^(edit|retouch|restyle) (my |this |the )?(photo|image|picture|portrait)\b/i.test(command)) &&
-    !d.attachment
-  )
-    return fail(400, "Attach a photo before asking for an edit.");
-  const cost = spec?.isImageRequest
-    ? spec.credits
-    : computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
+  if (assistant && spec?.isImageRequest) {
+    return fail(
+      400,
+      "Image generation is turned off. Riff Assistant focuses on Profile/Dating analysis, Research, Q&A, Reels & Scroll.",
+    );
+  }
+  const cost = computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
   // The client may not grant a continuation, pick an old charge ID or dictate its price.
   const ref = userId + ":" + crypto.randomUUID();
   let balance: number;

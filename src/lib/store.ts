@@ -43,7 +43,7 @@ const defaults = (): State => ({
   directness: 3,
   custom: "",
   platform: "WhatsApp",
-  autoMemory: true,
+  autoMemory: false,
   saved: [],
   profiles: {},
   freeUsed: 0,

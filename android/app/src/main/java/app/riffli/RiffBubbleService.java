@@ -32,9 +32,17 @@ public class RiffBubbleService extends Service {
             supabaseUrl = "",
             supabaseKey = "",
             userId = "";
-    public static boolean autoMemory = true;
+    public static boolean autoMemory = false;
     public static volatile int cachedCredits = -1;
     private volatile long lastBalanceCheckMs = 0L;
+    private volatile boolean creditAlertSent = false;
+    private boolean waitingSecondTap = false;
+    private final Runnable singleTapTask =
+            () -> {
+                waitingSecondTap = false;
+                onBubbleTap(false);
+            };
+    private LinearLayout inputRow;
 
     private WindowManager wm;
     private ImageView bubble;
@@ -875,7 +883,14 @@ public class RiffBubbleService extends Service {
                                                     Toast.LENGTH_SHORT)
                                             .show();
                                 } else if (!moved) {
-                                    onBubbleTap();
+                                    if (waitingSecondTap) {
+                                        ui.removeCallbacks(singleTapTask);
+                                        waitingSecondTap = false;
+                                        onBubbleTap(true);
+                                    } else {
+                                        waitingSecondTap = true;
+                                        ui.postDelayed(singleTapTask, 230);
+                                    }
                                 } else {
                                     saveBubblePosition(bp.x, bp.y);
                                 }
@@ -944,6 +959,7 @@ public class RiffBubbleService extends Service {
     static void syncWallet(int n) {
         cachedCredits = n;
         RiffBubbleService s = activeInstance;
+        if (s != null && n > 0) s.creditAlertSent = false;
         if (n == 0 && s != null)
             s.ui.post(
                     () -> {
@@ -951,7 +967,45 @@ public class RiffBubbleService extends Service {
                         s.stopCounter();
                         s.stopAutoScroll(false);
                         s.stopService(new Intent(s, HandsFreeService.class));
+                        s.notifyCreditsFinished();
                     });
+    }
+
+    private void notifyCreditsFinished() {
+        if (creditAlertSent) return;
+        creditAlertSent = true;
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            String ch = "riffli_credits";
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                        new NotificationChannel(
+                                ch, "Riffli Credits", NotificationManager.IMPORTANCE_HIGH));
+            }
+            Intent open = new Intent(this, MainActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open.putExtra(MainActivity.EXTRA_OPEN_PATH, "/pro");
+            PendingIntent pi =
+                    PendingIntent.getActivity(
+                            this,
+                            402,
+                            open,
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b =
+                    Build.VERSION.SDK_INT >= 26
+                            ? new Notification.Builder(this, ch)
+                            : new Notification.Builder(this);
+            Notification n =
+                    b.setSmallIcon(getApplicationInfo().icon)
+                            .setContentTitle("Riffli credits finished")
+                            .setContentText("Top up credits to keep using Reply & Assistant.")
+                            .setAutoCancel(true)
+                            .setContentIntent(pi)
+                            .build();
+            nm.notify(4021, n);
+        } catch (Exception ignored) {
+        }
     }
 
     static void voiceState(String message) {
@@ -1179,7 +1233,8 @@ public class RiffBubbleService extends Service {
             return;
         }
         transcribing = true;
-        sayLine("You  ·  Transcribing…");
+        sayLine("");
+        showLoading(true, "Working…");
         int epoch = speechEpoch;
         workers.execute(
                 () -> {
@@ -1319,42 +1374,40 @@ public class RiffBubbleService extends Service {
         }
     }
 
-    private void onBubbleTap() {
+    private void onBubbleTap(boolean forceDoubleTap) {
         long now = SystemClock.uptimeMillis();
-        if (now - lastTapHandledAt < 190 || picking) return;
+        if (now - lastTapHandledAt < 160 || picking) return;
         lastTapHandledAt = now;
         ui.removeCallbacks(pendingHide);
         visibility.show();
         if (panel != null) {
             compactVoice = false;
             voiceOpened = false;
-            if ("assistant".equals(activeMode)) quickBar.setVisibility(View.VISIBLE);
-            if (!taskInProgress
-                    && voiceAllowed()
-                    && !HandsFreeService.active
-                    && activeMode.equals("assistant")
-                    && getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false))
-                offerVoice(false);
-            repositionPanelUnderBubble();
+            if (forceDoubleTap && !"assistant".equals(activeMode)) {
+                switchMode("assistant");
+                return;
+            }
+            if (!forceDoubleTap && "assistant".equals(activeMode)) {
+                switchMode("reply");
+                return;
+            }
+            closePanel();
             return;
         }
-        boolean chat = RiffAccessibilityService.lastDetectedChatMode;
-        activeMode = chat ? "reply" : "assistant";
+        boolean assistantMode = forceDoubleTap;
+        activeMode = assistantMode ? "assistant" : "reply";
         capturedPackage = RiffAccessibilityService.lastPackage;
         lastCapturedChat = "";
-        applyBubbleTheme(!chat);
+        applyBubbleTheme(assistantMode);
         openPanel();
         if (panel == null) return;
         if (cachedCredits == 0) {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
-        if (chat) triggerReplyGeneration("", "");
+        if (!assistantMode) triggerReplyGeneration("", "");
         else {
-            setStatus(
-                    HandsFreeService.active
-                            ? HandsFreeService.state
-                            : "Ask anything or pick a shortcut");
+            setStatus(HandsFreeService.active ? "● Listening" : "Speak or type below");
             offerVoice(false);
             if (!voiceReceipt.isEmpty() && SystemClock.elapsedRealtime() - receiptAt < 30000)
                 localResult(voiceReceipt, requestSeq);
@@ -1394,18 +1447,16 @@ public class RiffBubbleService extends Service {
         customInput.setText("");
         attachment = null;
         photoBtn.setText("＋ Photo");
-        toneBar.setVisibility(assistant ? View.GONE : View.VISIBLE);
-        quickBar.setVisibility(assistant ? View.VISIBLE : View.GONE);
+        if (toneBar != null) toneBar.setVisibility(View.GONE);
+        if (quickBar != null) quickBar.setVisibility(View.GONE);
+        if (inputRow != null) inputRow.setVisibility(assistant ? View.VISIBLE : View.GONE);
         if (cachedCredits == 0) {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
         if (!assistant) triggerReplyGeneration("", "");
         else {
-            setStatus(
-                    HandsFreeService.active
-                            ? HandsFreeService.state
-                            : "Choose a shortcut or ask a question");
+            setStatus(HandsFreeService.active ? "● Listening" : "Speak or type below");
             offerVoice(false);
         }
     }
@@ -1488,7 +1539,7 @@ public class RiffBubbleService extends Service {
             tab.setTextColor(Color.WHITE);
         } else {
             g.setColor(Color.TRANSPARENT);
-            tab.setTextColor(Color.parseColor("#6B6472"));
+            tab.setTextColor(0xCCFFFFFF);
         }
         tab.setBackground(g);
     }
@@ -2339,6 +2390,10 @@ public class RiffBubbleService extends Service {
                 return a.webSearch(q)
                         ? "Requested a web search for “" + q + "”."
                         : "No browser available.";
+            case UNMUTE:
+                return a.adjustMute(true) ? "Audio unmuted." : "Couldn’t change audio.";
+            case MUTE:
+                return a.adjustMute(false) ? "Audio muted." : "Couldn’t change audio.";
             case PAUSE:
             case RESUME:
                 return a.dispatchMediaKey(
@@ -2539,148 +2594,84 @@ public class RiffBubbleService extends Service {
         if (panel != null) return;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(10), dp(7), dp(10), dp(7));
-        GradientDrawable bg =
-                new GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        new int[] {0xCCFFFFFF, 0xB8F4F7FF, 0xC4FFF7F0});
-        bg.setCornerRadius(dp(26));
-        bg.setStroke(dp(1), 0xEBFFFFFF);
-        panel.setClipToOutline(true);
-        panel.setBackground(bg);
-        panel.setElevation(dp(16));
+        panel.setPadding(dp(4), dp(4), dp(4), dp(4));
+        panel.setBackground(null);
+        panel.setElevation(0f);
 
-        // Top row: Mascot + Mode Switcher (Reply | Assistant) + Close
+        // Compact floating frosted pill header (no bulky panel box)
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(4), dp(8), dp(4));
+        GradientDrawable topBg = new GradientDrawable();
+        topBg.setColor(0xD815151C);
+        topBg.setCornerRadius(dp(999));
+        topBg.setStroke(dp(1), 0x38FFFFFF);
+        top.setBackground(topBg);
+        top.setElevation(dp(8));
+
         panelMascot = new ImageView(this);
         panelMascot.setImageResource(
                 "assistant".equals(activeMode)
                         ? R.drawable.riff_devil_bubble
                         : R.drawable.riff_thinking);
-        top.addView(panelMascot, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        top.addView(panelMascot, new LinearLayout.LayoutParams(dp(20), dp(20)));
 
         LinearLayout modeWrap = new LinearLayout(this);
         modeWrap.setOrientation(LinearLayout.HORIZONTAL);
         modeWrap.setPadding(dp(2), dp(2), dp(2), dp(2));
         GradientDrawable mwBg = new GradientDrawable();
-        mwBg.setColor(0xA8E8E7ED);
-        mwBg.setCornerRadius(dp(18));
+        mwBg.setColor(0x33FFFFFF);
+        mwBg.setCornerRadius(dp(999));
         modeWrap.setBackground(mwBg);
 
         tabReply = new TextView(this);
         tabReply.setText("Reply");
-        tabReply.setTextSize(12);
+        tabReply.setTextSize(11);
         tabReply.setTypeface(Typeface.DEFAULT_BOLD);
-        tabReply.setPadding(dp(12), dp(5), dp(12), dp(5));
+        tabReply.setPadding(dp(10), dp(3), dp(10), dp(3));
         tabReply.setOnClickListener(v -> switchMode("reply"));
         modeWrap.addView(tabReply);
 
         tabAssistant = new TextView(this);
         tabAssistant.setText("Assistant");
-        tabAssistant.setTextSize(12);
+        tabAssistant.setTextSize(11);
         tabAssistant.setTypeface(Typeface.DEFAULT_BOLD);
-        tabAssistant.setPadding(dp(12), dp(5), dp(12), dp(5));
+        tabAssistant.setPadding(dp(10), dp(3), dp(10), dp(3));
         tabAssistant.setOnClickListener(v -> switchMode("assistant"));
         modeWrap.addView(tabAssistant);
 
         LinearLayout.LayoutParams mwLp = new LinearLayout.LayoutParams(-2, -2);
-        mwLp.leftMargin = dp(8);
+        mwLp.leftMargin = dp(6);
         top.addView(modeWrap, mwLp);
-
-        View spacer = new View(this);
-        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         liveDot = new TextView(this);
         liveDot.setTextSize(10);
         liveDot.setTypeface(Typeface.DEFAULT_BOLD);
-        top.addView(liveDot);
+        LinearLayout.LayoutParams ldLp = new LinearLayout.LayoutParams(-2, -2);
+        ldLp.leftMargin = dp(6);
+        top.addView(liveDot, ldLp);
         voiceBadge(HandsFreeService.state);
+
         TextView close = new TextView(this);
-        close.setContentDescription("Close panel and cancel pending tasks");
+        close.setContentDescription("Close and cancel pending tasks");
         close.setText("✕");
-        close.setTextSize(16);
-        close.setTextColor(Color.parseColor("#6B6472"));
-        close.setPadding(dp(8), dp(2), dp(4), dp(2));
+        close.setTextSize(14);
+        close.setTextColor(0xE6FFFFFF);
+        close.setPadding(dp(8), dp(2), dp(2), dp(2));
         close.setOnClickListener(v -> closePanel());
         top.addView(close);
-        panel.addView(top);
 
-        // Mode 1 Bar: Tone pills
+        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-2, -2);
+        topLp.gravity = Gravity.CENTER_HORIZONTAL;
+        panel.addView(top, topLp);
+
+        // Hidden placeholders (zero quick suggestion chips, zero image gen buttons)
         toneBar = new HorizontalScrollView(this);
-        toneBar.setHorizontalScrollBarEnabled(false);
-        LinearLayout toneRow = new LinearLayout(this);
-        String[] tones = {
-            "Auto", "Natural", "Funny", "Confident", "Polite", "Flirty", "Professional"
-        };
-        List<TextView> toneViews = new ArrayList<>();
-        for (String t : tones) {
-            TextView b = pill(t, t.equals(tone));
-            b.setTextSize(12);
-            b.setPadding(dp(11), dp(5), dp(11), dp(5));
-            toneViews.add(b);
-            b.setOnClickListener(
-                    v -> {
-                        tone = t;
-                        for (TextView tv : toneViews)
-                            styleTonePill(tv, tv.getText().toString().equals(tone));
-                        triggerReplyGeneration(lastCapturedChat, lastPrompt);
-                    });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(6);
-            toneRow.addView(b, lp);
-        }
-        toneBar.addView(toneRow);
-        LinearLayout.LayoutParams tbl = new LinearLayout.LayoutParams(-1, -2);
-        tbl.topMargin = dp(7);
-        toneBar.setVisibility("reply".equals(activeMode) ? View.VISIBLE : View.GONE);
-        panel.addView(toneBar, tbl);
-
-        // Mode 2 Bar: Context-aware Assistant quick action chips
+        toneBar.setVisibility(View.GONE);
         quickBar = new HorizontalScrollView(this);
-        quickBar.setHorizontalScrollBarEnabled(false);
-        LinearLayout quickRow = new LinearLayout(this);
-        photoBtn = pill("＋ Photo", false);
-        photoBtn.setOnClickListener(v -> choosePhoto());
-        TextView image = pill("Create image", false);
-        image.setOnClickListener(
-                v -> {
-                    if (taskInProgress) return;
-                    customInput.setText(attachment == null ? "/image " : "/edit ");
-                    customInput.setSelection(customInput.length());
-                    setStatus("Simple 1 · Standard 2 · Detailed 3 credits");
-                    setPanelFocusable(true);
-                    customInput.requestFocus();
-                    customInput.postDelayed(
-                            () -> {
-                                if (customInput != null)
-                                    getSystemService(InputMethodManager.class)
-                                            .showSoftInput(
-                                                    customInput, InputMethodManager.SHOW_IMPLICIT);
-                            },
-                            80);
-                });
-        String[][] qActions = quickActionsForPackage(capturedPackage);
-        int chipIndex = 0;
-        for (String[] qa : qActions) {
-            TextView b = pill(qa[0], false);
-            b.setTextSize(12);
-            b.setPadding(dp(11), dp(5), dp(11), dp(5));
-            final String promptToRun = qa[1];
-            b.setOnClickListener(v -> handlePromptSend(promptToRun));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(6);
-            quickRow.addView(b, lp);
-            if (++chipIndex == Math.min(2, qActions.length)) {
-                quickRow.addView(photoBtn, new LinearLayout.LayoutParams(lp));
-                quickRow.addView(image, new LinearLayout.LayoutParams(lp));
-            }
-        }
-        quickBar.addView(quickRow);
-        LinearLayout.LayoutParams qbl = new LinearLayout.LayoutParams(-1, -2);
-        qbl.topMargin = dp(7);
-        quickBar.setVisibility("assistant".equals(activeMode) ? View.VISIBLE : View.GONE);
-        panel.addView(quickBar, qbl);
+        quickBar.setVisibility(View.GONE);
+        photoBtn = new TextView(this);
+        photoBtn.setVisibility(View.GONE);
 
         transcript = new TextView(this);
         transcript.setTextSize(12);
@@ -2726,11 +2717,20 @@ public class RiffBubbleService extends Service {
 
         status = new TextView(this);
         status.setTextSize(11);
-        status.setTextColor(0xFF554E5E);
-        status.setPadding(0, dp(5), 0, dp(2));
+        status.setTextColor(0xF0FFFFFF);
+        status.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable stBg = new GradientDrawable();
+        stBg.setColor(0xC816161E);
+        stBg.setCornerRadius(dp(999));
+        stBg.setStroke(dp(1), 0x2EFFFFFF);
+        status.setBackground(stBg);
         status.setMaxLines(2);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        panel.addView(status);
+        status.setVisibility(View.GONE);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(-2, -2);
+        stLp.gravity = Gravity.CENTER_HORIZONTAL;
+        stLp.topMargin = dp(5);
+        panel.addView(status, stLp);
 
         // Results ScrollView starts GONE so empty/loading panel stays super compact!
         resultsScroll =
@@ -2749,10 +2749,11 @@ public class RiffBubbleService extends Service {
         resultsScroll.addView(resultsBox, new ScrollView.LayoutParams(-1, -2));
         panel.addView(resultsScroll, new LinearLayout.LayoutParams(-1, -2));
 
-        // Bottom prompt row: EditText + Send button
-        LinearLayout inputRow = new LinearLayout(this);
+        // Bottom prompt row: translucent Liquid Glass pill (Assistant mode only)
+        inputRow = new LinearLayout(this);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        inputRow.setVisibility("assistant".equals(activeMode) ? View.VISIBLE : View.GONE);
 
         customInput = new EditText(this);
         customInput.setHint("Ask or command Riff…");
@@ -2831,10 +2832,6 @@ public class RiffBubbleService extends Service {
                                 | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                         PixelFormat.TRANSLUCENT);
         panelLp.gravity = Gravity.TOP | Gravity.START;
-        if (Build.VERSION.SDK_INT >= 31) {
-            panelLp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-            panelLp.setBlurBehindRadius(dp(18));
-        }
 
         computePanelPosition(panelW);
         panel.setAlpha(1f);
@@ -2914,10 +2911,8 @@ public class RiffBubbleService extends Service {
                     sendBtn.setText("➤");
                     sendBtn.setContentDescription("Send command");
                 }
-                if (quickBar != null && "assistant".equals(activeMode) && !compactVoice)
-                    quickBar.setVisibility(View.VISIBLE);
-                if (toneBar != null && "reply".equals(activeMode))
-                    toneBar.setVisibility(View.VISIBLE);
+                if (quickBar != null) quickBar.setVisibility(View.GONE);
+                if (toneBar != null) toneBar.setVisibility(View.GONE);
             }
             refreshPanelLayout();
         }
@@ -2973,6 +2968,7 @@ public class RiffBubbleService extends Service {
             tabAssistant = null;
             toneBar = null;
             quickBar = null;
+            inputRow = null;
         }
         localAction = false;
         attachment = null;
@@ -3368,6 +3364,7 @@ public class RiffBubbleService extends Service {
     }
 
     private void showTopUpCard(String message, int requiredCredits) {
+        if (cachedCredits == 0) notifyCreditsFinished();
         if (panel == null || resultsBox == null) return;
         taskInProgress = false;
         showLoading(false, null);
@@ -3776,10 +3773,11 @@ public class RiffBubbleService extends Service {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xC6FFFFFF);
-        g.setCornerRadius(dp(15));
-        g.setStroke(dp(1), 0xDFFFFFFF);
+        g.setColor(0xEBFFFFFF);
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(1), 0xF5FFFFFF);
         card.setBackground(g);
+        card.setElevation(dp(8));
 
         if (generatedImageUrl != null && !generatedImageUrl.isEmpty()) {
             final ImageView imgView = new ImageView(this);

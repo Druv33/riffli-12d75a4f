@@ -198,6 +198,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         APP_ALIASES.put("maps", "com.google.android.apps.maps");
         APP_ALIASES.put("google maps", "com.google.android.apps.maps");
         APP_ALIASES.put("photos", "com.google.android.apps.photos");
+        APP_ALIASES.put("gallery", "com.google.android.apps.photos");
         APP_ALIASES.put("google photos", "com.google.android.apps.photos");
         APP_ALIASES.put("telegram", "org.telegram.messenger");
         APP_ALIASES.put("snapchat", "com.snapchat.android");
@@ -466,6 +467,24 @@ public class RiffAccessibilityService extends AccessibilityService {
             if (am == null) return false;
             am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
             am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public boolean adjustMute(boolean unmute) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return false;
+            am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    unmute ? AudioManager.ADJUST_UNMUTE : AudioManager.ADJUST_MUTE,
+                    AudioManager.FLAG_SHOW_UI);
+            if (unmute && am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(1, max / 2), AudioManager.FLAG_SHOW_UI);
+            }
             return true;
         } catch (Exception ignored) {
             return false;

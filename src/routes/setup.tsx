@@ -76,7 +76,7 @@ function Setup() {
   }, [native, refresh]);
 
   const done = { overlay: st.overlay, background: !!st.background, reader: st.reader };
-  const current = STEPS.find((x) => x.key !== "background" && !done[x.key])?.key ?? null;
+  const current = STEPS.find((x) => !done[x.key])?.key ?? null;
 
   const allow = (k: Key) => {
     haptic();
@@ -145,7 +145,7 @@ function Setup() {
         <div className="mt-8 space-y-1">
           {STEPS.map((x, i) => {
             const ok = done[x.key];
-            const locked = x.key !== "background" && !ok && current !== x.key;
+            const locked = !ok && current !== x.key;
             const checking = busy === x.key;
             return (
               <div key={x.key} style={{ animationDelay: `${i * 80}ms` }} className={`anim-pop flex items-center gap-3 py-3 transition-opacity ${locked ? "opacity-35" : ""}`}>

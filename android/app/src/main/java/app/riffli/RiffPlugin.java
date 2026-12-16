@@ -283,7 +283,7 @@ public class RiffPlugin extends Plugin {
         if (!sUrl.isEmpty()) RiffBubbleService.supabaseUrl = sUrl;
         if (!sKey.isEmpty()) RiffBubbleService.supabaseKey = sKey;
         RiffBubbleService.userId = userId;
-        boolean autoMem = call.getBoolean("autoMemory", true);
+        boolean autoMem = call.getBoolean("autoMemory", false);
         RiffBubbleService.autoMemory = autoMem;
         RiffAccessibilityService.dismissedPackage = "";
         RiffAccessibilityService.enabledApps.clear();

@@ -179,8 +179,11 @@ function Apps() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" aria-label="Search apps" className="min-w-0 flex-1 bg-transparent font-semibold outline-hidden" />
       </div>
 
-      <div className="mt-4 rounded-2xl border border-border bg-accent/80 p-3.5 text-xs font-bold leading-relaxed text-accent-foreground">
-        Choose where the bubble appears. From Home, try “Open Instagram” or “Open Blinkit and search for water bottle”. Turn off any screen you want to keep private.
+      <div className="mt-4 space-y-1.5 rounded-2xl border border-border bg-accent/80 p-3.5 text-xs font-semibold leading-relaxed text-accent-foreground">
+        <p className="font-black text-foreground">How Floating Riff works</p>
+        <p><b>1 Tap · Reply Mode:</b> 3 swipeable glass replies for chats, DMs, dating & comments.</p>
+        <p><b>2 Taps · Assistant Mode:</b> Voice/text Q&amp;A, Reels counter, scroll, profile &amp; dating analysis.</p>
+        <p className="text-muted-foreground">Auto-detect also switches automatically when a chat box is open.</p>
       </div>
 
       {visibleApps

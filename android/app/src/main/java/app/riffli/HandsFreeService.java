@@ -182,9 +182,12 @@ public final class HandsFreeService extends Service {
                     }
                     long start = SystemClock.elapsedRealtime();
                     try {
+                        int src = (failures % 2 == 0)
+                                ? MediaRecorder.AudioSource.VOICE_RECOGNITION
+                                : MediaRecorder.AudioSource.MIC;
                         AudioRecord mic =
                                 new AudioRecord(
-                                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                                        src,
                                         16000,
                                         AudioFormat.CHANNEL_IN_MONO,
                                         AudioFormat.ENCODING_PCM_16BIT,

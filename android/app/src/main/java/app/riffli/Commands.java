@@ -40,6 +40,8 @@ final class Commands {
         VIDEO,
         PAUSE,
         RESUME,
+        UNMUTE,
+        MUTE,
         TYPE,
         TIMER,
         ALARM,
@@ -198,7 +200,9 @@ final class Commands {
         if (q.matches("swipe left|swipe right"))
             return cmd(q.endsWith("left") ? Kind.LEFT : Kind.RIGHT);
         if (q.matches("(go )?back|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
-        if (q.matches("(go )?home|home screen")) return cmd(Kind.HOME);
+        if (q.matches("(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+ (?:close|band) (?:kar|karo|kar do)")) return cmd(Kind.HOME);
+        if (q.matches(".*\\b(unmute|sound on|volume on|awaz on|voice unmute)\\b.*")) return cmd(Kind.UNMUTE);
+        if (q.matches(".*\\b(mute|sound off|awaz band)\\b.*") && !q.contains("voice")) return cmd(Kind.MUTE);
         if (q.matches("recent apps|recents")) return cmd(Kind.RECENTS);
         if (q.matches("pause( (music|video|reel|playback))?")) return cmd(Kind.PAUSE);
         if (q.matches("resume( (music|video|reel|playback))?|play")) return cmd(Kind.RESUME);

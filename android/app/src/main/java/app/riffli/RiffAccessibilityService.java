@@ -651,34 +651,59 @@ public class RiffAccessibilityService extends AccessibilityService {
         return ok;
     }
 
-    /** Universal fast on-device in-app search (works on Pinterest, Instagram, Amazon, Flipkart, Play Store, Settings, etc.). */
+    private AccessibilityNodeInfo findSearchEditable(AccessibilityNodeInfo root) {
+        if (root == null) return null;
+        List<AccessibilityNodeInfo> edits = new ArrayList<>();
+        collectEditableNodes(root, edits);
+        AccessibilityNodeInfo topFallback = null;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        for (AccessibilityNodeInfo ed : edits) {
+            if (ed == null || ed.isPassword() || !ed.isVisibleToUser()) continue;
+            String hint = Build.VERSION.SDK_INT >= 26 && ed.getHintText() != null ? ed.getHintText().toString().toLowerCase(Locale.ROOT) : "";
+            String desc = ed.getContentDescription() != null ? ed.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
+            String id = ed.getViewIdResourceName() != null ? ed.getViewIdResourceName().toLowerCase(Locale.ROOT) : "";
+            String txt = ed.getText() != null ? ed.getText().toString().toLowerCase(Locale.ROOT) : "";
+            if (hint.contains("search") || hint.contains("meta ai") || hint.contains("find") || hint.contains("ask")
+                || desc.contains("search") || id.contains("search") || id.contains("query") || txt.contains("search")) {
+                return ed;
+            }
+            Rect r = new Rect();
+            ed.getBoundsInScreen(r);
+            if (topFallback == null && r.top >= 0 && r.top < sh * 0.40f) {
+                topFallback = ed;
+            }
+        }
+        return topFallback != null ? topFallback : findAnyEditable(root);
+    }
+
+    /** Universal fast on-device in-app search (works on Instagram Meta AI bar, Pinterest, Amazon, Flipkart, Play Store, Settings, etc.). */
     public boolean searchInCurrentApp(String query) {
         if (query == null || query.trim().isEmpty()) return false;
         String clean = query.trim();
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null) return false;
-        AccessibilityNodeInfo box = findEditable(root);
-        if (box == null) box = findAnyEditable(root);
+        AccessibilityNodeInfo box = findSearchEditable(root);
         if (box == null) {
-            // Try clicking Search bar / Search tab / Search icon on current app
-            boolean opened = clickNodeByQuery("search for ideas")
+            boolean opened = clickNodeByQuery("search with meta ai")
+                || clickNodeByQuery("search for ideas")
                 || clickNodeByQuery("search pinterest")
                 || clickNodeByQuery("search")
                 || clickNodeByQuery("find");
+            if (!opened) {
+                // Tap standard top search pill coordinate as smart fallback
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                tapAt(Math.round(dm.widthPixels * 0.50f), Math.round(dm.heightPixels * 0.085f));
+                opened = true;
+            }
             if (opened) {
-                try { Thread.sleep(450); } catch (InterruptedException ignored) {}
+                try { Thread.sleep(420); } catch (InterruptedException ignored) {}
                 root = getActiveAppRoot();
                 if (root != null) {
-                    box = findEditable(root);
-                    if (box == null) box = findAnyEditable(root);
-                    // Some apps (like Pinterest) need a second tap on the top search bar after switching to Search tab
-                    if (box == null && (clickNodeByQuery("search for ideas") || clickNodeByQuery("search"))) {
-                        try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+                    box = findSearchEditable(root);
+                    if (box == null && (clickNodeByQuery("search with meta ai") || clickNodeByQuery("search for ideas") || clickNodeByQuery("search"))) {
+                        try { Thread.sleep(380); } catch (InterruptedException ignored) {}
                         root = getActiveAppRoot();
-                        if (root != null) {
-                            box = findEditable(root);
-                            if (box == null) box = findAnyEditable(root);
-                        }
+                        if (root != null) box = findSearchEditable(root);
                     }
                 }
             }
@@ -690,6 +715,15 @@ public class RiffAccessibilityService extends AccessibilityService {
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, clean);
         boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        if (!ok) {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("RiffSearch", clean));
+                    ok = box.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                }
+            } catch (Exception ignored) {}
+        }
         if (ok) {
             try { Thread.sleep(240); } catch (InterruptedException ignored) {}
             boolean sentEnter = false;

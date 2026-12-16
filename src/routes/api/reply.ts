@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { computeAssistantCreditCost, generateReplies } from "@/lib/reply.server";
+import { analyzeImageRequest, generateAssistantImage } from "@/lib/image-gen.server";
 import { refundCredits, requireRequestUser, reserveCredits } from "@/lib/auth-api";
 
 // Native bubble: bearer-authenticated, task-based Assistant credit pricing (1–3 credits) & 1 credit for Reply mode.
@@ -104,6 +105,49 @@ export const Route = createFileRoute("/api/reply")({
                 { status: noCredits ? 402 : 503 },
               );
             }
+          }
+
+          const imgSpec = d.mode === "assistant" ? analyzeImageRequest(d.custom || d.text, d.goal) : null;
+          if (imgSpec?.isImageRequest) {
+            const generated = await generateAssistantImage({
+              prompt: imgSpec.cleanPrompt,
+              screenContext: d.text,
+              customApiKey: d.customApiKey,
+              width: imgSpec.width,
+              height: imgSpec.height,
+            });
+            if (!generated) {
+              if (creditCost > 0) await refundCredits(supabase, userId, d.reference, creditCost);
+              return Response.json(
+                { error: "Image generation failed — your credits were refunded.", errorCode: "GENERATION_FAILED" },
+                { status: 502 },
+              );
+            }
+            return Response.json({
+              language: d.language || "Auto",
+              script: "Latin",
+              meaning: `Generated ${imgSpec.tierLabel}`,
+              summary: generated.finalPrompt,
+              detectedTone: "creative",
+              detectedMood: "helpful",
+              nextStep: "Tap Save to download this image to your gallery.",
+              memoryNote: "",
+              continueLoop: false,
+              blocked: false,
+              generatedImageUrl: generated.imageUrl,
+              imagePrompt: generated.finalPrompt,
+              suggestions: [
+                {
+                  label: `${imgSpec.tierLabel} · ${creditCost} cr`,
+                  text: `Image ready! Tap Save below to keep it in your gallery.
+
+Prompt: ${generated.finalPrompt}`,
+                },
+              ],
+              actions: [],
+              creditsUsed: creditCost,
+              ...(creditsRemaining !== undefined ? { creditsRemaining } : {}),
+            });
           }
 
           const r = await generateReplies({

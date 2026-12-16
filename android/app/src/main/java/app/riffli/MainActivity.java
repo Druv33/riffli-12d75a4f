@@ -115,7 +115,28 @@ public class MainActivity extends BridgeActivity {
         intent.removeExtra(EXTRA_REQUEST_MIC);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+        } else {
+            notifyBubbleMicGranted();
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC && grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            notifyBubbleMicGranted();
+            android.widget.Toast.makeText(this, "Hands-free voice ON ✓", android.widget.Toast.LENGTH_SHORT).show();
+            moveTaskToBack(true);
+        }
+    }
+
+    private void notifyBubbleMicGranted() {
+        try {
+            Intent i = new Intent(this, RiffBubbleService.class);
+            i.setAction("ENABLE_MIC_FGS");
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+        } catch (Exception ignored) {}
     }
 
     // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via an encrypted riffli://auth payload.

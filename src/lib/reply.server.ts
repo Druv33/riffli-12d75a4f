@@ -1,5 +1,6 @@
 import { streamResponse, GatewayError } from "@lovable.dev/ai-gateway";
 import { runSilentBrainResearch } from "./brain-research.server";
+import { analyzeImageRequest } from "./image-gen.server";
 
 export type ReplyInput = {
   text: string;
@@ -79,6 +80,8 @@ export type ReplyResult = {
   blocked?: boolean;
   suggestions: { label: string; text: string }[];
   actions?: DeviceAction[];
+  generatedImageUrl?: string;
+  imagePrompt?: string;
   creditsUsed?: number;
   creditsRemaining?: number;
   error?: string;
@@ -155,6 +158,9 @@ AGI SILENT-BRAIN & SPECIALIST INTELLIGENCE (THINK IN YOUR BRAIN — NEVER CLUTTE
   * If Auto-Memory is relevant, ALWAYS output a concise "memoryNote" like: "Creator Profile (@handle) | Platform: Instagram · Niche: ... · Competitors: ... · Best formats: ..." so future requests automatically build on their account!
 - **Video Brain & Fast Summary (YouTube, Reels, Shorts, Playing Videos)**:
   * Combine visible title, captions/transcript in <silent_brain_research>, and screenshots to explain what the video covers, key steps/points, and the sharpest takeaway in seconds.
+- **ChatGPT / Gemini / Claude-Grade Universal Q&A, Coding, Writing & Research Brain**:
+  * Users can ask you ANYTHING — general knowledge, coding/debugging, business strategy, emails, essays, study/exam questions, tech troubleshooting, comparisons, or deep analysis — even if it has nothing to do with the current app on screen!
+  * Combine <silent_brain_research> (live web + Wikipedia + YouTube context) + saved user memory in contactContext + visible screen context to deliver clear, authoritative, structured, immediately useful answers in the user's exact language (English, Hinglish, Hindi, etc.) with actions: [] and continueLoop: false.
 - **Live Question & Problem Solver**:
   * When the user is stuck on any question, math/coding problem, quiz, form, or app error on screen, solve it directly with a clear, easy-to-follow answer in their exact language.
 - **In-App Editing Co-Pilot (CapCut, Canva, InShot, VN, KineMaster, PicsArt, Lightroom)**:
@@ -320,6 +326,8 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | nul
  */
 export function computeAssistantCreditCost(i: Pick<ReplyInput, "mode" | "goal" | "custom" | "images" | "length">): number {
   if (i.mode !== "assistant") return 1;
+  const imgCheck = analyzeImageRequest(i.custom || "", i.goal || "");
+  if (imgCheck.isImageRequest) return imgCheck.credits;
   const text = `${i.goal || ""} ${i.custom || ""}`.toLowerCase();
   const heavyPattern = /\b(research|analy[sz]|competitor|audit|scrap|extract|compar|strateg|content\s+idea|next\s+content|next\s+video|plan|report|build|create|make|setup|set up|configur|generate\s+full|deep|high|complete|full\s+guide|profile\s+review|gallery|delete)\b/;
   if (heavyPattern.test(text)) return 3;

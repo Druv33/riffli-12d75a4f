@@ -191,6 +191,14 @@ public class RiffBubbleService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && "ENABLE_MIC_FGS".equals(intent.getAction())) {
+            activeInstance = this;
+            startForegroundNote();
+            if (running) {
+                startContinuousVoiceLoop();
+            }
+            return START_STICKY;
+        }
         activeInstance = this;
         startForegroundNote();
         if (intent != null && "SHOW_SETUP_GUIDE".equals(intent.getAction())) {
@@ -784,7 +792,11 @@ public class RiffBubbleService extends Service {
         ui.post(() -> {
             try {
                 stopVoiceListening(false);
+                if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+            } else {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            }
                 // Temporarily request transient audio focus so playing Reels/Videos pause while you speak
                 try {
                     android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
@@ -1157,7 +1169,7 @@ public class RiffBubbleService extends Service {
 
         // 4b. Instant In-App Search on currently open app ("search bts", "bts search karo", "find shoes")
         boolean isWebOrYtSearch = p.contains("yt") || p.contains("youtube") || p.contains("google") || p.contains("chrome") || p.contains("internet") || p.contains("web") || p.contains("competitor") || p.contains("research") || p.contains("idea");
-        if (!isWebOrYtSearch && (p.startsWith("search ") || p.startsWith("find ") || p.endsWith(" search") || p.endsWith(" search kar") || p.endsWith(" search karo") || p.endsWith(" search kardo") || p.endsWith(" dhundho") || p.endsWith(" dhund"))) {
+        if (!isWebOrYtSearch && (p.startsWith("search ") || p.endsWith(" search") || p.endsWith(" search kar") || p.endsWith(" search karo") || p.endsWith(" search kardo") || p.endsWith(" dhundho") || p.endsWith(" dhund"))) {
             String query = cmd
                 .replaceAll("(?i)^(?:please\\s+|plz\\s+)?(?:search|find|dhundho|dhund)\\s+", "")
                 .replaceAll("(?i)\\s+(?:search|kar|karo|kardo|dhundho|dhund|please|plz|here|yaha|yahan)$", "")
@@ -1171,12 +1183,11 @@ public class RiffBubbleService extends Service {
                 new Thread(() -> {
                     try { Thread.sleep(160); } catch (InterruptedException ignored) {}
                     boolean ok = reader.searchInCurrentApp(finalQ);
-                    if (!ok) {
-                        ui.post(() -> showDiagnosticErrorCard(
-                            "Search bar not found on screen",
-                            "I couldn't find a search bar on this screen for \"" + finalQ + "\". Tap the Search icon once or scroll to the top, then retry.",
-                            cmd
-                        ));
+                    if (ok) {
+                        ui.post(() -> showCompletedTaskToastOrCard("Searched \"" + finalQ + "\" on screen ✓"));
+                    } else {
+                        // Seamless AI Vision + Interactive Elements fallback instead of dead-end error!
+                        ui.post(() -> triggerAssistantCommandInternal(cmd, false, 1, ""));
                     }
                 }).start();
                 return true;
@@ -1201,9 +1212,17 @@ public class RiffBubbleService extends Service {
             }
         }
 
-        // 6. Play Song / Video on YouTube
-        if (p.startsWith("play ") || p.equals("play song") || p.contains("play song")
-            || p.contains("gaana chalao") || p.contains("song chalao") || ((p.contains("yt") || p.contains("youtube")) && p.contains("chalao"))) {
+        // 6. Play Song / Video on YouTube (ONLY for music/video — NEVER hijack games like Chess, Ludo, 2048, or on-screen play!)
+        String curPkgLow = RiffAccessibilityService.lastPackage == null ? "" : RiffAccessibilityService.lastPackage.toLowerCase(Locale.ROOT);
+        boolean isGameContext = p.contains("chess") || p.contains("game") || p.contains("ludo") || p.contains("puzzle")
+            || p.contains("2048") || p.contains("sudoku") || p.contains("wordle") || p.contains("candy")
+            || p.contains("for me") || p.contains("move") || p.contains("win") || p.contains("this")
+            || curPkgLow.contains("chess") || curPkgLow.contains("lichess") || curPkgLow.contains("game");
+        boolean wantsMediaPlay = p.equals("play song") || p.contains("play song") || p.contains("play music")
+            || p.contains("gaana chalao") || p.contains("song chalao")
+            || ((p.contains("yt") || p.contains("youtube")) && (p.contains("play") || p.contains("chalao")))
+            || (p.startsWith("play ") && (p.contains("song") || p.contains("music") || p.contains("video") || p.contains("gaana") || p.contains("lofi") || p.contains("podcast") || p.contains("on youtube") || p.contains("on yt")));
+        if (!isGameContext && wantsMediaPlay) {
             String query = cmd.replaceAll("(?i)^(?:please\\s+)?play\\s*", "")
                 .replaceAll("(?i)\\b(on|in|pe|par|youtube|yt|gaana|song|chalao|chala|do|karo|kar)\\b", " ")
                 .replaceAll("\\s+", " ").trim();
@@ -1222,8 +1241,8 @@ public class RiffBubbleService extends Service {
         }
 
         // 7. Explicit Comment on Reel/Video (when user provides exact text, NOT "best comment karo" which uses AI!)
-        boolean wantsAiBestComment = p.contains("best comment") || p.contains("good comment") || p.contains("accha comment") || p.contains("acha comment") || p.contains("suggest comment") || p.contains("caption");
-        if (p.contains("comment") && !wantsAiBestComment && !p.equals("comments") && !p.contains("open comment")) {
+        boolean wantsAiBestComment = p.contains("best comment") || p.contains("good comment") || p.contains("accha comment") || p.contains("acha comment") || p.contains("suggest comment") || p.contains("caption") || p.contains("read ") || p.contains("what ") || p.contains("kya ") || p.contains("summar") || p.contains("analy");
+        if ((p.startsWith("comment ") || p.endsWith(" comment karo") || p.endsWith(" comment kar")) && !wantsAiBestComment) {
             String commentText = cmd
                 .replaceAll("(?i)\\b(es|is|iss|this|ye|yeh|reel|video|post|short|shorts|pe|par|per|me|mai|mein|on|in|yai|ye|yeh|comment|kar|karo|kardo|likh|likho|post|do|please|plz)\\b", " ")
                 .replaceAll("\\s+", " ").trim();
@@ -1245,7 +1264,7 @@ public class RiffBubbleService extends Service {
         }
 
         // 8. Like Reel / Video / Post
-        if (p.equals("like") || p.startsWith("like ") || p.contains("like reel") || p.contains("like video")
+        if (p.equals("like") || p.equals("like this") || p.contains("like reel") || p.contains("like video")
             || p.contains("like post") || p.contains("like this") || p.contains("like karo") || p.contains("like kar") || p.contains("heart this")) {
             hideKeyboardAndUnfocus();
             closePanel();
@@ -2122,7 +2141,8 @@ public class RiffBubbleService extends Service {
                     cachedCredits = rem;
                     getSharedPreferences("riff", MODE_PRIVATE).edit().putInt("cachedCredits", rem).apply();
                 }
-                deliverApiResult(mode, s, actions, rem, seq, shouldContinue);
+                String genImgUrl = j.optString("generatedImageUrl", "");
+                deliverApiResult(mode, s, actions, rem, seq, shouldContinue, genImgUrl);
                 return;
             }
 
@@ -2130,7 +2150,7 @@ public class RiffBubbleService extends Service {
             boolean isCreditError = code == 503 || errMsg.toLowerCase(Locale.ROOT).contains("credit") || cachedCredits == 0;
             JSONObject directRes = isCreditError ? null : callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
             if (directRes != null) {
-                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false);
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false, "");
                 return;
             }
 
@@ -2147,7 +2167,7 @@ public class RiffBubbleService extends Service {
             // Network/timeout to primary server -> only use direct fallback if user has verified credits (> 0)
             JSONObject directRes = (cachedCredits == 0) ? null : callDirectFreeAiFallback(mode, text, images, interactiveElements, selectedTone, selectedPackage, custom);
             if (directRes != null) {
-                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false);
+                deliverApiResult(mode, directRes.optJSONArray("suggestions"), directRes.optJSONArray("actions"), -1, seq, false, "");
                 return;
             }
             final String reason = e.getMessage() != null && e.getMessage().toLowerCase(Locale.ROOT).contains("timeout")
@@ -2355,7 +2375,21 @@ public class RiffBubbleService extends Service {
         resultsBox.addView(card, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void deliverApiResult(String mode, JSONArray s, JSONArray actions, int creditsLeft, int seq, boolean continueLoop) {
+    private void showCompletedTaskToastOrCard(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        if (panel != null && resultsBox != null && "assistant".equals(activeMode)) {
+            try {
+                JSONArray arr = new JSONArray();
+                JSONObject o = new JSONObject();
+                o.put("label", "Done");
+                o.put("text", message);
+                arr.put(o);
+                showAssistantAnswer(arr, cachedCredits, requestSeq, "");
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void deliverApiResult(String mode, JSONArray s, JSONArray actions, int creditsLeft, int seq, boolean continueLoop, String generatedImageUrl) {
         boolean hasActions = actions != null && actions.length() > 0;
         boolean hasSuggestions = s != null && s.length() > 0;
         if ("assistant".equals(mode) && hasActions) {
@@ -2364,15 +2398,15 @@ public class RiffBubbleService extends Service {
             return;
         }
         if ("assistant".equals(mode)) {
-            if (activeVoiceRun && panel == null && hasSuggestions) {
+            if ((activeVoiceRun || (generatedImageUrl != null && !generatedImageUrl.isEmpty())) && panel == null && hasSuggestions) {
                 taskInProgress = false;
                 activeVoiceRun = false;
                 ui.post(() -> {
                     openPanel();
-                    showAssistantAnswer(s, creditsLeft, seq);
+                    showAssistantAnswer(s, creditsLeft, seq, generatedImageUrl);
                 });
             } else {
-                ui.post(() -> showAssistantAnswer(s, creditsLeft, seq));
+                ui.post(() -> showAssistantAnswer(s, creditsLeft, seq, generatedImageUrl));
             }
         } else {
             ui.post(() -> showReplySuggestions(s, creditsLeft, seq));
@@ -2870,8 +2904,63 @@ public class RiffBubbleService extends Service {
         }).start();
     }
 
-    /** Mode 2: Renders ONE rich, adaptive best answer card with crisp Copy & Save icons (no text!). */
+    private Bitmap decodeImageFromUrlOrDataUrl(String src) {
+        if (src == null || src.isEmpty()) return null;
+        try {
+            if (src.startsWith("data:image/")) {
+                int comma = src.indexOf(',');
+                if (comma > 0) {
+                    byte[] bytes = android.util.Base64.decode(src.substring(comma + 1), android.util.Base64.DEFAULT);
+                    return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                }
+            } else if (src.startsWith("http://") || src.startsWith("https://")) {
+                HttpURLConnection conn = (HttpURLConnection) new URL(src).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(15000);
+                try (InputStream is = conn.getInputStream()) {
+                    return BitmapFactory.decodeStream(is);
+                } finally {
+                    conn.disconnect();
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private boolean saveBitmapToGallery(Bitmap bmp) {
+        if (bmp == null) return false;
+        try {
+            String filename = "Riffli_" + System.currentTimeMillis() + ".png";
+            ContentValues values = new ContentValues();
+            values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, filename);
+            values.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+            if (Build.VERSION.SDK_INT >= 29) {
+                values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Riffli");
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
+            }
+            android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return false;
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) return false;
+                bmp.compress(Bitmap.CompressFormat.PNG, 95, out);
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues done = new ContentValues();
+                done.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(uri, done, null, null);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Mode 2: Renders ONE rich, adaptive best answer card (with optional generated image preview + Save to Gallery). */
     private void showAssistantAnswer(JSONArray s, int creditsLeft, int seq) {
+        showAssistantAnswer(s, creditsLeft, seq, "");
+    }
+
+    private void showAssistantAnswer(JSONArray s, int creditsLeft, int seq, String generatedImageUrl) {
         taskInProgress = false;
         if (panel == null || resultsBox == null || seq != requestSeq || !"assistant".equals(activeMode)) return;
         showLoading(false, null);
@@ -2891,6 +2980,48 @@ public class RiffBubbleService extends Service {
         g.setCornerRadius(dp(16));
         g.setStroke(dp(2), Color.parseColor("#F5B7B1"));
         card.setBackground(g);
+
+        if (generatedImageUrl != null && !generatedImageUrl.isEmpty()) {
+            final ImageView imgView = new ImageView(this);
+            imgView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            imgView.setAdjustViewBounds(true);
+            imgView.setMaxHeight(dp(200));
+            LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(-1, dp(180));
+            imgLp.bottomMargin = dp(8);
+            card.addView(imgView, imgLp);
+
+            final TextView saveImgBtn = new TextView(this);
+            saveImgBtn.setText("⬇  Save Image to Gallery");
+            saveImgBtn.setGravity(Gravity.CENTER);
+            saveImgBtn.setTextSize(12);
+            saveImgBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            saveImgBtn.setTextColor(Color.WHITE);
+            saveImgBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+            GradientDrawable sibg = new GradientDrawable();
+            sibg.setColor(Color.parseColor("#EE5336"));
+            sibg.setCornerRadius(dp(12));
+            saveImgBtn.setBackground(sibg);
+            LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(-1, -2);
+            sblp.bottomMargin = dp(8);
+            card.addView(saveImgBtn, sblp);
+
+            new Thread(() -> {
+                final Bitmap bmp = decodeImageFromUrlOrDataUrl(generatedImageUrl);
+                if (bmp != null) {
+                    ui.post(() -> {
+                        imgView.setImageBitmap(bmp);
+                        saveImgBtn.setOnClickListener(v -> {
+                            vibrateShort(18);
+                            new Thread(() -> {
+                                boolean saved = saveBitmapToGallery(bmp);
+                                ui.post(() -> Toast.makeText(RiffBubbleService.this, saved ? "Saved to Pictures/Riffli ✓" : "Couldn't save image", Toast.LENGTH_SHORT).show());
+                            }).start();
+                        });
+                        refreshPanelLayout();
+                    });
+                }
+            }).start();
+        }
 
         TextView body = new TextView(this);
         body.setText(answerText);

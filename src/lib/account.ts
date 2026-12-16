@@ -141,7 +141,7 @@ export function useAccount() {
         onboarded: profile.data?.onboarded ?? false,
         displayName: profile.data?.display_name || session?.user.user_metadata?.["full_name"] || "Riffli friend",
         avatarUrl: profile.data?.avatar_url || session?.user.user_metadata?.["avatar_url"] || null,
-        balance: wallet.data?.balance ?? ensuredBalance ?? STARTER_CREDITS,
+        balance: wallet.data?.balance ?? ensuredBalance ?? 0,
         saved: (saved.data ?? []).map((r) => ({ id: r.id, text: r.text, label: r.label, at: Date.parse(r.created_at) })),
         contacts: (contacts.data ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, goal: c.goal, notes: c.notes })),
         apps: (apps.data ?? []).map((a) => ({ ...a, preferences: (a.preferences ?? {}) as AppProfile })),

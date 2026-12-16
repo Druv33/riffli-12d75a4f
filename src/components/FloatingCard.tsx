@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Power } from "lucide-react";
-import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { Riff } from "./Riff";
 import { useAccount } from "@/lib/account";
@@ -28,7 +28,6 @@ export function FloatingCard() {
         refreshToken: account.session?.refresh_token || "",
         supabaseUrl: supa.supabaseUrl,
         supabaseKey: supa.supabaseKey,
-        customApiKey: getSavedGeminiKey(),
         userId,
         autoMemory: s.autoMemory,
         apps: account.data?.apps ?? [],
@@ -37,6 +36,6 @@ export function FloatingCard() {
     toast.success(st.running ? "Riff is resting" : "Riff is ready on your selected apps"); setTimeout(refresh, 500);
   };
   const loggedIn = Boolean(account.session?.access_token && account.session?.user.id);
-  const ready = loggedIn && Boolean(st.overlay && st.reader && st.background);
+  const ready = loggedIn && Boolean(st.overlay && st.reader);
   return <div className="card-soft rounded-[18px] p-4"><div className="flex items-center gap-3"><Riff size={56} mood={st.running ? "happy" : "sleep"} /><div className="min-w-0 flex-1"><p className="font-display text-lg font-extrabold">Floating Riff</p><p className="text-xs font-bold text-muted-foreground">{!loggedIn ? "Sign in first to enable Floating Riff" : st.running ? "On — tap Riff on a selected app" : ready ? "Ready to float" : "Complete all 3 setup permissions first"}</p></div>{ready ? <Button variant="ghost" onClick={toggle} className="btn-3d flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black"><Power className="size-4" />{st.running ? "Stop" : "Start"}</Button> : <Link to="/setup" className="btn-3d rounded-full px-4 py-2.5 text-sm font-black">Set up</Link>}</div></div>;
 }

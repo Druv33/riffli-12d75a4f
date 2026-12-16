@@ -224,13 +224,15 @@ public class RiffPlugin extends Plugin {
     }
 
     @PluginMethod public void clearAuthTokens(PluginCall call) {
+        getContext().getSharedPreferences("riff-shortcuts",Context.MODE_PRIVATE).edit().clear().apply();
         RiffBubbleService.accessToken = "";
         RiffBubbleService.refreshToken = "";
         RiffBubbleService.userId = "";
+        RiffBubbleService.syncWallet(-1);
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
             .remove("accessToken")
             .remove("refreshToken")
-            .remove("userId")
+            .remove("userId").remove("voiceConsent2").remove("voiceConsent3").remove("cachedCredits").remove("customApiKey")
             .putBoolean("bubbleEnabled", false)
             .apply();
         try {
@@ -239,13 +241,6 @@ public class RiffPlugin extends Plugin {
             stop.setAction("STOP");
             getContext().startService(stop);
         } catch (Exception ignored) {}
-        call.resolve();
-    }
-
-    @PluginMethod public void requestMicrophone(PluginCall call) {
-        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && getActivity() != null) {
-            getActivity().requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
-        }
         call.resolve();
     }
 
@@ -268,28 +263,25 @@ public class RiffPlugin extends Plugin {
     }
 
     @PluginMethod public void start(PluginCall call) {
-        RiffBubbleService.apiBase = call.getString("apiBase", "");
+
         RiffBubbleService.tone = call.getString("tone", "Auto");
         RiffBubbleService.language = call.getString("language", "Auto");
         String token = call.getString("accessToken", "");
         String rToken = call.getString("refreshToken", "");
         String sUrl = call.getString("supabaseUrl", "");
         String sKey = call.getString("supabaseKey", "");
-        String cApiKey = call.getString("customApiKey", "");
         String userId = call.getString("userId", "");
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-        boolean bgOk = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
         boolean overlayOk = Settings.canDrawOverlays(getContext());
         boolean readerOk = RiffAccessibilityService.instance != null;
-        if (token.isEmpty() || userId.isEmpty() || !overlayOk || !readerOk || !bgOk) {
-            call.reject("Sign in and complete all 3 setup permissions first.");
+        if (token.isEmpty() || userId.isEmpty() || !overlayOk || !readerOk) {
+            call.reject("Sign in and allow overlay and Accessibility first.");
             return;
         }
         RiffBubbleService.accessToken = token;
         if (!rToken.isEmpty()) RiffBubbleService.refreshToken = rToken;
         if (!sUrl.isEmpty()) RiffBubbleService.supabaseUrl = sUrl;
         if (!sKey.isEmpty()) RiffBubbleService.supabaseKey = sKey;
-        RiffBubbleService.customApiKey = cApiKey;
         RiffBubbleService.userId = userId;
         boolean autoMem = call.getBoolean("autoMemory", true);
         RiffBubbleService.autoMemory = autoMem;
@@ -322,7 +314,7 @@ public class RiffPlugin extends Plugin {
         } catch (Exception ignored) {}
         SharedPreferences.Editor ed = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
             .putString("accessToken", token)
-            .putString("customApiKey", cApiKey)
+            .remove("customApiKey")
             .putString("userId", userId)
             .putBoolean("autoMemory", autoMem)
             .putBoolean("bubbleEnabled", true)
@@ -354,7 +346,7 @@ public class RiffPlugin extends Plugin {
     @PluginMethod public void syncCredits(PluginCall call) {
         Integer bal = call.getInt("balance");
         if (bal != null) {
-            RiffBubbleService.cachedCredits = bal;
+            RiffBubbleService.syncWallet(bal);
             getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
                 .putInt("cachedCredits", bal)
                 .apply();

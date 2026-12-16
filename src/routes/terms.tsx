@@ -51,7 +51,7 @@ function Terms() {
 
         <h2>Prominent Accessibility &amp; Microphone disclosure</h2>
         <p>
-          If you enable Accessibility, Riffli&apos;s Android Accessibility Service reads only the visible screen when you explicitly activate the floating Riff bubble. It uses that visible content to draft replies, insert your selected reply, or execute hands-free Assistant steps you request. If you grant optional Microphone permission, Riffli listens only when you tap the Assistant bubble to convert your spoken command into text on-device. Riffli never sends messages automatically, never reads password fields, never captures continuous background screen recordings, and never stores raw voice audio.
+          Riffli checks the current app and available controls to display the floating assistant. User requests can read visible text, capture the current app window, insert drafts or trigger specific gestures. The optional Reel counter observes local feed changes. In hands-free mode the microphone listens locally for “Hey Riff” on enabled screens, even with the panel closed. After detection, a command clip may be sent for transcription. Use the notification or say “Hey Riff, stop listening” to stop voice. Review your drafts before sending.
         </p>
 
         <h2>Third-party apps</h2>

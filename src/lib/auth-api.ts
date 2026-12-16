@@ -3,9 +3,12 @@ import type { Database } from "@/integrations/supabase/types";
 
 function apiFetch(key: string): typeof fetch {
   return (input, init) => {
-    const headers = new Headers(typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined);
+    const headers = new Headers(
+      typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
+    );
     if (init?.headers) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
-    if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) headers.delete("Authorization");
+    if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`)
+      headers.delete("Authorization");
     headers.set("apikey", key);
     return fetch(input, { ...init, headers });
   };
@@ -13,7 +16,8 @@ function apiFetch(key: string): typeof fetch {
 
 export async function requireRequestUser(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token || token.split(".").length !== 3) throw new Error("Sign in with Google inside Riffli first");
+  if (!token || token.split(".").length !== 3)
+    throw new Error("Sign in with Google inside Riffli first");
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
   const url = process.env["SUPABASE_URL"];
   if (!key || !url) throw new Error("Account service is unavailable");
@@ -26,19 +30,60 @@ export async function requireRequestUser(request: Request) {
   return { supabase, userId: data.claims.sub };
 }
 
-export async function reserveCredit(supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"], userId: string, reference: string) {
+// Reject empty or unreadable wallets before a paid call. The RPC remains the
+// authority for concurrent spends and the resulting balance after each unit.
+async function requirePositiveWallet(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+) {
+  const { data, error } = await supabase
+    .from("credit_wallets")
+    .select("balance")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data || !Number.isSafeInteger(data.balance)) throw new Error("INVALID_BALANCE");
+  if (data.balance <= 0) throw new Error("NO_CREDITS");
+}
+
+export async function reserveCredit(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+  reference: string,
+) {
+  await requirePositiveWallet(supabase, userId);
+  return spendUnit(supabase, userId, reference);
+}
+
+async function spendUnit(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+  reference: string,
+) {
   const { data, error } = await supabase.rpc("spend_riffli_credit", { p_reference: reference });
   if (error) throw error;
+  if (!Number.isInteger(data)) throw new Error("INVALID_BALANCE");
+  if (data < 0) throw new Error("NO_CREDITS");
   return { supabase, userId, balance: data };
 }
 
-export async function refundCredit(supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"], userId: string, reference: string) {
-  const { error } = await supabase.rpc("refund_riffli_credit", { p_reference: reference });
-  if (error) console.error("Credit refund failed", reference, error.message);
+export async function refundCredit(
+  supabase: Awaited<ReturnType<typeof requireRequestUser>>["supabase"],
+  userId: string,
+  reference: string,
+) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { error } = await supabase.rpc("refund_riffli_credit", { p_reference: reference });
+      if (!error) return;
+    } catch {
+      /* retry the same unit */
+    }
+  }
+  console.error("Credit refund needs reconciliation", reference);
 }
 
 /**
- * Reserves `count` credits (1..4) atomically using unique unit references.
+ * Reserves `count` credits (1..4) using unique unit references.
  * If any unit fails (e.g. NO_CREDITS), rolls back all previously reserved units.
  */
 export async function reserveCredits(
@@ -51,12 +96,13 @@ export async function reserveCredits(
   if (total === 1) {
     return reserveCredit(supabase, userId, reference);
   }
+  await requirePositiveWallet(supabase, userId);
   const reservedRefs: string[] = [];
   let latestBalance = 0;
   for (let idx = 1; idx <= total; idx++) {
     const unitRef = `${reference}#${idx}`;
     try {
-      const res = await reserveCredit(supabase, userId, unitRef);
+      const res = await spendUnit(supabase, userId, unitRef);
       reservedRefs.push(unitRef);
       latestBalance = res.balance;
     } catch (err) {

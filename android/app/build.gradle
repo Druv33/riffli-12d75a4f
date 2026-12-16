@@ -13,13 +13,20 @@ android {
     defaultConfig {
         applicationId "com.savageselfe.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 29
-        versionName "2.2.8"
+        versionCode 32
+        versionName "2.4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    packaging {
+        jniLibs {
+            // Compress the universal APK. Play splits a bundle by ABI.
+            useLegacyPackaging = true
+            excludes += ["**/armeabi/*.so","**/mips/*.so","**/mips64/*.so"]
         }
     }
     signingConfigs {
@@ -49,7 +56,9 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation "androidx.browser:browser:1.8.0"
+    implementation "androidx.browser:browser:1.9.0"
+    implementation "com.alphacephei:vosk-android:0.3.75@aar"
+    implementation "net.java.dev.jna:jna:5.18.1@aar"
     implementation "com.android.billingclient:billing:8.0.0"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
@@ -67,3 +76,37 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Bundle at build time. No first-run network fetch or external storage permission.
+def voiceDir = layout.buildDirectory.dir("generated/riff-voice")
+def archive = new File(gradle.gradleUserHomeDir, "vosk-model-small-en-us-0.15.zip")
+def prepareVoice = tasks.register("prepareVoice") {
+    outputs.dir(voiceDir)
+    doLast {
+        def expected = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+        if (!archive.isFile()) {
+            def tmp = new File(archive.path + ".part")
+            def connection = new URI("https://alphacephei.com/vosk/models/" + archive.name).toURL().openConnection()
+            connection.connectTimeout = 20000
+            connection.readTimeout = 90000
+            connection.inputStream.withCloseable { input -> tmp.withOutputStream { it << input } }
+            java.nio.file.Files.move(tmp.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+        if (java.security.MessageDigest.getInstance("SHA-256").digest(archive.bytes).encodeHex().toString() != expected) {
+            archive.delete()
+            throw new GradleException("Voice model checksum mismatch")
+        }
+        def dest = voiceDir.get().asFile
+        new java.util.zip.ZipFile(archive).withCloseable { zip ->
+            zip.entries().each { e ->
+                if (!e.isDirectory() && e.name.startsWith("vosk-model-small-en-us-0.15/") && !e.name.contains("..")) {
+                    def file = new File(dest, "voice-model/" + e.name.substring(e.name.indexOf("/") + 1))
+                    file.parentFile.mkdirs()
+                    zip.getInputStream(e).withCloseable { input -> file.withOutputStream { it << input } }
+                }
+            }
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir(voiceDir.get().asFile)
+tasks.named("preBuild").configure { dependsOn prepareVoice }

@@ -24,7 +24,7 @@ function Privacy() {
         </span>
         <div>
           <h1 className="font-display text-2xl font-black">Privacy Policy</h1>
-          <p className="text-xs font-bold text-muted-foreground">Updated 15 December 2026</p>
+          <p className="text-xs font-bold text-muted-foreground">Updated 16 December 2026</p>
         </div>
       </div>
 
@@ -50,28 +50,28 @@ function Privacy() {
         <section>
           <h2 className="text-base font-extrabold text-foreground">Chats, screenshots and screen text</h2>
           <p className="mt-1">
-            Text or screenshots you submit in the app—and visible screen text captured only after you tap the Android bubble or speak a command—are sent transiently to Riffli's AI service to produce your requested result. Riffli does not retain raw screen recordings, screenshots, or voice audio.
+            On a request for screen help, Riffli can send visible text or a snapshot of the current app window, your selected photo and a short follow-up context to the hosted AI service. Explicit research requests may share a search query with external search services. Avoid sharing private information. Riffli keeps the current conversation context in memory and saves content when you choose Save or ask it to remember a preference. You can edit or delete preferences under Saved → People &amp; memory → Riff Memory.
           </p>
         </section>
 
         <section>
           <h2 className="text-base font-extrabold text-foreground">Microphone and voice commands</h2>
           <p className="mt-1">
-            If you grant optional Microphone permission for Assistant Mode, Riffli listens only when you tap the floating Assistant bubble to convert your spoken command into text on-device. Raw audio is never uploaded, stored, or used for advertising.
+            If you choose hands-free mode, an Android microphone foreground service listens for “Hey Riff” locally while your floating assistant is active on enabled screens. A short command clip after detection may be sent for transcription through our AI gateway. The microphone buffer is held in memory. Nearby voices can trigger a match. Locking or leaving enabled screens pauses audio capture. It can resume after unlocking on enabled screens, including your Home screen. Stop from the voice notification, type “stop listening” or turn off the bubble. An explicit shopping request can open an app, search and show matching items. An Add action requires a selection. Checkout and payment stay with you. Navigation shortcuts you explicitly teach are kept locally until forgotten, signed out or app data is cleared.
           </p>
         </section>
 
         <section>
           <h2 className="text-base font-extrabold text-foreground">Android Accessibility &amp; safety filters</h2>
           <p className="mt-1">
-            Accessibility is used only for user-requested visible-screen understanding, inserting a reply you select into an editable field, or executing hands-free steps you command. Riffli never sends messages automatically, never bypasses CAPTCHAs, and automatically pauses on 18+/adult content, banking/UPI apps, password fields, and OTP screens. You can revoke Accessibility, overlay, microphone, and notification permissions anytime in Android Settings.
+            Riffli checks the foreground app and controls to choose a bubble mode. It uses Accessibility for your requests to read messages, inspect supported screens, insert a draft, search, scroll and navigate. While counting, local scroll events and visible labels help distinguish short videos. Riffli does not press Send on your behalf. Sensitive-screen detection is imperfect. Disable access in Android Settings at any time.
           </p>
         </section>
 
         <section>
           <h2 className="text-base font-extrabold text-foreground">Credits and Google Play purchases</h2>
           <p className="mt-1">
-            Reply Mode uses 1 credit per generation, while Assistant Mode uses 1 to 3 credits depending on task complexity (quick action vs. post/email/search vs. deep research/analysis/creation). Failed or safety-paused generations are automatically refunded. Optional one-time credit top-ups are processed securely through Google Play Billing; Riffli never sees or stores your card or UPI details.
+            Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on the task. Local actions and command transcription require a positive balance without a separate deduction. Failed generations trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>
         </section>
 

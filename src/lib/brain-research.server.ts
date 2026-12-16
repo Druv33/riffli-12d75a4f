@@ -1,27 +1,32 @@
-/**
- * Silent Brain Research Engine (100% Free, Zero Extra Paid APIs).
- * Runs silently in Riffli's backend brain ONLY for heavy/research/creator/video/editing/how-to tasks,
- * using free public endpoints (DuckDuckGo HTML, Wikipedia REST, YouTube oEmbed/timedtext) with strict timeouts
- * so fast real-time phone actions remain 0ms-overhead instant.
- */
-
+/** Optional public search for explicit research requests. Results are untrusted evidence. */
 export type BrainResearchContext = {
-  category: "creator_research" | "video_analysis" | "editing_copilot" | "self_learning_howto" | "none";
+  category:
+    "creator_research" | "video_analysis" | "editing_copilot" | "self_learning_howto" | "none";
   brief: string;
 };
 
 const FETCH_TIMEOUT_MS = 2600;
-const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+const UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 
-const EDITING_APPS_RE = /\b(capcut|canva|inshot|vn\b|kinemaster|alight\s*motion|picsart|lightroom|premiere|filmora|vita|editor|timeline|silence|cut\s+part|trim|split|caption|subtitle|b-?roll|transition|keyframe|chroma|overlay|export)\b/i;
-const CREATOR_RE = /\b(instagram|insta|\big\b|reel|reels|youtube|\byt\b|shorts|linkedin|twitter|\bx\b|threads|tiktok|content\s+idea|competitor|niche|viral|hook|creator|influencer|channel|account\s+analy|profile\s+analy|grow\s+my|next\s+video|next\s+post|script)\b/i;
-const VIDEO_RE = /\b(video\s+summary|summarize\s+(this\s+)?video|is\s+video|ye\s+video|video\s+me\s+kya|transcript|caption|kaise\s+kar\s+raha|explain\s+this\s+video|what\s+is\s+this\s+video|yt\s+video)\b/i;
-const HOWTO_SOLVE_RE = /\b(how\s+to|kaise\s+kar|solve|solution|answer\s+this|question|homework|math|code|debug|error|fix\s+this|research|analy[sz]|audit|compare|strategy|plan|explain|find\s+out|kya\s+hai|kyu|why\s+is)\b/i;
+const EDITING_APPS_RE =
+  /\b(capcut|canva|inshot|vn\b|kinemaster|alight\s*motion|picsart|lightroom|premiere|filmora|vita|editor|timeline|silence|cut\s+part|trim|split|caption|subtitle|b-?roll|transition|keyframe|chroma|overlay|export)\b/i;
+const CREATOR_RE =
+  /\b(instagram|insta|\big\b|reel|reels|youtube|\byt\b|shorts|linkedin|twitter|\bx\b|threads|tiktok|content\s+idea|competitor|niche|viral|hook|creator|influencer|channel|account\s+analy|profile\s+analy|grow\s+my|next\s+video|next\s+post|script)\b/i;
+const VIDEO_RE =
+  /\b(video\s+summary|summarize\s+(this\s+)?video|is\s+video|ye\s+video|video\s+me\s+kya|transcript|caption|kaise\s+kar\s+raha|explain\s+this\s+video|what\s+is\s+this\s+video|yt\s+video)\b/i;
+const HOWTO_SOLVE_RE =
+  /\b(how\s+to|kaise\s+kar|solve|solution|answer\s+this|question|homework|math|code|debug|error|fix\s+this|research|analy[sz]|audit|compare|strategy|plan|explain|find\s+out|kya\s+hai|kyu|why\s+is)\b/i;
 
 function isSimpleLiveAction(cmd: string): boolean {
   const c = cmd.trim().toLowerCase();
   if (!c) return true;
-  if (c.length < 28 && /^(open|scroll|swipe|tap|click|back|home|play|pause|stop|next|prev|like|volume|call|dial|close)\b/.test(c)) {
+  if (
+    c.length < 28 &&
+    /^(open|scroll|swipe|tap|click|back|home|play|pause|stop|next|prev|like|volume|call|dial|close)\b/.test(
+      c,
+    )
+  ) {
     return true;
   }
   return false;
@@ -64,7 +69,9 @@ async function searchWebFree(query: string): Promise<string[]> {
   const q = query.trim().slice(0, 140);
   if (!q) return [];
   try {
-    const resp = await fetchWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`);
+    const resp = await fetchWithTimeout(
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
+    );
     if (!resp.ok) return [];
     const html = await resp.text();
     const results: string[] = [];
@@ -76,8 +83,18 @@ async function searchWebFree(query: string): Promise<string[]> {
       const rawSnip = snippetMatches[i]?.[1];
       const title = rawTitle ? stripHtml(rawTitle) : "";
       const snip = rawSnip ? stripHtml(rawSnip) : "";
+      const href = titleMatches[i]?.[0]?.match(/href="([^"]+)"/i)?.[1] || "";
+      let source = "";
+      try {
+        const u = new URL(href.replace(/&amp;/g, "&"), "https://duckduckgo.com");
+        const link = new URL(u.searchParams.get("uddg") || u.href);
+        if (link.protocol === "https:" && !link.hostname.endsWith("duckduckgo.com"))
+          source = link.origin + link.pathname;
+      } catch {
+        /* Ignore malformed sources */
+      }
       const line = [title, snip].filter(Boolean).join(" — ").slice(0, 260);
-      if (line.length > 18) results.push(line);
+      if (line.length > 18) results.push(source ? line + "\n" + source : line);
     }
     return results;
   } catch {
@@ -90,11 +107,20 @@ async function fetchWikiSummary(topic: string): Promise<string> {
   const clean = topic.trim().replace(/\s+/g, "_").slice(0, 80);
   if (!clean) return "";
   try {
-    const resp = await fetchWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean)}`, 1800);
+    const resp = await fetchWithTimeout(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean)}`,
+      1800,
+    );
     if (!resp.ok) return "";
     const data = (await resp.json()) as { title?: string; extract?: string };
     if (data.extract && data.extract.length > 40) {
-      return `${data.title || topic}: ${data.extract.slice(0, 340)}`;
+      return (
+        (data.title || topic) +
+        " — " +
+        data.extract.slice(0, 340) +
+        "\nhttps://en.wikipedia.org/wiki/" +
+        encodeURIComponent(clean)
+      );
     }
     return "";
   } catch {
@@ -103,7 +129,9 @@ async function fetchWikiSummary(topic: string): Promise<string> {
 }
 
 function extractYouTubeVideoId(text: string): string | null {
-  const m = text.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  const m = text.match(
+    /(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+  );
   return m?.[1] ?? null;
 }
 
@@ -117,7 +145,8 @@ async function fetchYouTubeContext(videoId: string): Promise<string> {
     );
     if (oembedResp.ok) {
       const meta = (await oembedResp.json()) as { title?: string; author_name?: string };
-      if (meta.title) parts.push(`YouTube Title: ${meta.title} (Channel: ${meta.author_name || "Unknown"})`);
+      if (meta.title)
+        parts.push(`YouTube Title: ${meta.title} (Channel: ${meta.author_name || "Unknown"})`);
     }
   } catch {
     // non-fatal
@@ -182,6 +211,8 @@ export async function runSilentBrainResearch(params: {
   if ((params.stepNumber ?? 1) > 1) return { category: "none", brief: "" };
 
   const cmd = params.command.trim();
+  if (/@|https?:|\d{6}|password|passcode|\botp\b|token|private/i.test(cmd))
+    return { category: "none", brief: "" };
   if (isSimpleLiveAction(cmd)) return { category: "none", brief: "" };
 
   const combined = `${cmd}\n${params.platform}\n${params.screenText.slice(0, 600)}`;
@@ -207,7 +238,7 @@ export async function runSilentBrainResearch(params: {
       queries.push(`${handle} ${activePlatform} profile content niche`);
       queries.push(`${activePlatform} viral content ideas competitors similar to ${handle}`);
     } else {
-      queries.push(`${activePlatform} viral content ideas strategy 2026 ${cmd.slice(0, 60)}`);
+      queries.push(`${activePlatform} current content ideas strategy ${cmd.slice(0, 60)}`);
       queries.push(`${activePlatform} top competitor content formats hooks ${cmd.slice(0, 50)}`);
     }
     const batches = await Promise.all(queries.map((q) => searchWebFree(q)));
@@ -221,15 +252,25 @@ export async function runSilentBrainResearch(params: {
 
   // 3. Video Analysis & Fast Summary (YouTube / Reels / Shorts)
   const ytId = extractYouTubeVideoId(`${cmd} ${params.screenText}`);
-  if (ytId || VIDEO_RE.test(cmd) || (activePlatform === "YouTube" && /summar|explain|kya|what|about|kaise/i.test(cmd))) {
+  if (
+    ytId ||
+    VIDEO_RE.test(cmd) ||
+    (activePlatform === "YouTube" && /summar|explain|kya|what|about|kaise/i.test(cmd))
+  ) {
     const tasks: Promise<string>[] = [];
     if (ytId) tasks.push(fetchYouTubeContext(ytId));
     const titleHint = params.screenText
       .split("\n")
       .map((l) => l.trim())
-      .find((l) => l.length > 14 && l.length < 120 && !/^(\d|subscribe|like|share|comments?)/i.test(l));
+      .find(
+        (l) => l.length > 14 && l.length < 120 && !/^(\d|subscribe|like|share|comments?)/i.test(l),
+      );
     if (titleHint) {
-      tasks.push(searchWebFree(`${titleHint} summary explanation`).then((arr) => arr.map((s) => `- ${s}`).join("\n")));
+      tasks.push(
+        searchWebFree(`${titleHint} summary explanation`).then((arr) =>
+          arr.map((s) => `- ${s}`).join("\n"),
+        ),
+      );
     }
     const parts = (await Promise.all(tasks)).filter(Boolean);
     if (!parts.length) return { category: "video_analysis", brief: "" };
@@ -240,7 +281,10 @@ export async function runSilentBrainResearch(params: {
   }
 
   // 4. General Self-Learning Problem Solver & How-To Brain
-  if (HOWTO_SOLVE_RE.test(cmd)) {
+  if (
+    HOWTO_SOLVE_RE.test(cmd) ||
+    /latest|research|today|online|web|jobs?|sources|trending/i.test(cmd)
+  ) {
     const query = cmd.length > 12 ? cmd.slice(0, 110) : `${activePlatform} ${cmd}`;
     const [webSnips, wiki] = await Promise.all([
       searchWebFree(query),

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Drawer } from "vaul";
-import { Search, ChevronRight, Plus, X, Trash2 } from "lucide-react";
+import { House, ShoppingBag, Search, ChevronRight, Plus, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PlatformIcon, saveCustomAppIcon } from "@/components/PlatformIcon";
 import { SheetPicker } from "@/components/SheetPicker";
@@ -22,6 +22,8 @@ export const Route = createFileRoute("/apps")({
 function AppsPage() { return <AppGate><Shell><Apps /></Shell></AppGate>; }
 
 const DEFAULT_PACKAGES: Record<string, string> = {
+  "Home screen": "riffli.device.home",
+  Blinkit: "com.grofers.customerapp",
   WhatsApp: "com.whatsapp",
   "WhatsApp Business": "com.whatsapp.w4b",
   Telegram: "org.telegram.messenger",
@@ -106,7 +108,7 @@ function Apps() {
       await saveAppControl(
         app,
         enabled,
-        account.data?.apps.find((a) => a.app_name === app)?.mode || "reply",
+        account.data?.apps.find((a) => a.app_name === app)?.mode || (app === "Home screen" || app === "Blinkit" ? "assistant" : "reply"),
         existingPkg || inferPackageForName(app),
       );
       refresh();
@@ -178,7 +180,7 @@ function Apps() {
       </div>
 
       <div className="mt-4 rounded-2xl border border-border bg-accent/80 p-3.5 text-xs font-bold leading-relaxed text-accent-foreground">
-        Everything is on by default. In Spotify, Chrome, YouTube, Gallery or any dating app, tap Riff for instant replies, comments, profile tips, or hands-free tasks.
+        Choose where the bubble appears. From Home, try “Open Instagram” or “Open Blinkit and search for water bottle”. Turn off any screen you want to keep private.
       </div>
 
       {visibleApps
@@ -186,11 +188,15 @@ function Apps() {
         .map((app) => (
           <div key={app} className="flex min-h-[74px] items-center gap-3 border-b border-border py-3">
             <button onClick={() => setOpen(app)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <PlatformIcon name={app} className="size-11" />
+              {app === "Home screen" || app === "Blinkit" ? (
+                <span className={"grid size-11 shrink-0 place-items-center rounded-2xl " + (app==="Blinkit" ? "bg-[#FFE76A] text-[#382703]" : "bg-[#FFE2D4] text-[#A23518]")}>
+                  {app==="Blinkit" ? <ShoppingBag className="size-5"/> : <House className="size-5"/>}
+                </span>
+              ) : <PlatformIcon name={app} className="size-11" />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{app}</span>
                 <span className="text-xs font-semibold text-muted-foreground">
-                  {s.profiles[app]
+                  {app==="Home screen"?"Ask or launch apps from Home":app==="Blinkit"?"Search and review products":s.profiles[app]
                     ? `${toneLabel(s.profiles[app].tone)} · ${s.profiles[app].language}`
                     : account.data?.apps.find((a) => a.app_name === app)?.mode === "assistant"
                       ? "Smart screen assistant"
@@ -370,7 +376,7 @@ function ProfileSheet({
             <SheetPicker
               title="Default mode"
               description="You can change it in the popup anytime"
-              value={account.data?.apps.find((a) => a.app_name === app)?.mode || "reply"}
+              value={account.data?.apps.find((a) => a.app_name === app)?.mode || (app === "Home screen" || app === "Blinkit" ? "assistant" : "reply")}
               options={[
                 { value: "reply", label: "Reply to chats" },
                 { value: "assistant", label: "Smart screen assistant" },

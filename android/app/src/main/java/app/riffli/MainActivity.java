@@ -13,10 +13,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    public static boolean foreground = false;
-    public static final String EXTRA_REQUEST_MIC = "riffli_request_mic";
+    public static volatile boolean foreground = false;
     public static final String EXTRA_OPEN_PATH = "riffli_open_path";
-    private static final int REQ_MIC = 11;
 
     @Override public void onResume() {
         super.onResume();
@@ -53,7 +51,6 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
         readShare(getIntent());
         readAuth(getIntent());
-        handleMicRequestIntent(getIntent());
         handleOpenPathIntent(getIntent());
 
         // Navigate back inside the app's tabs/pages instead of immediately exiting to phone home screen
@@ -91,7 +88,6 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         readShare(intent);
         readAuth(intent);
-        handleMicRequestIntent(intent);
         handleOpenPathIntent(intent);
     }
 
@@ -107,35 +103,6 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().postDelayed(() -> {
                 try { getBridge().getWebView().loadUrl(target); } catch (Exception ignored) {}
             }, 250);
-        } catch (Exception ignored) {}
-    }
-
-    private void handleMicRequestIntent(Intent intent) {
-        if (intent == null || !intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)) return;
-        intent.removeExtra(EXTRA_REQUEST_MIC);
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-        } else {
-            notifyBubbleMicGranted();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_MIC && grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            notifyBubbleMicGranted();
-            android.widget.Toast.makeText(this, "Hands-free voice ON ✓", android.widget.Toast.LENGTH_SHORT).show();
-            moveTaskToBack(true);
-        }
-    }
-
-    private void notifyBubbleMicGranted() {
-        try {
-            Intent i = new Intent(this, RiffBubbleService.class);
-            i.setAction("ENABLE_MIC_FGS");
-            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-            else startService(i);
         } catch (Exception ignored) {}
     }
 

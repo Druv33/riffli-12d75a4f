@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { PlatformPicker } from "./PlatformPicker";
 import { SheetPicker } from "./SheetPicker";
-import { Riff as RiffNative, getSavedGeminiKey, isAndroidApp } from "@/lib/native";
+import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -15,7 +15,6 @@ import { getReplies } from "@/lib/reply.functions";
 import type { ReplyResult } from "@/lib/reply.server";
 import { TONES, LANGUAGES, GOALS, TWEAKS, toneLabel } from "@/lib/catalog";
 import { useStore, setState } from "@/lib/store";
-import { offlineReplies } from "@/lib/offline";
 import { saveCloudReply, savePersonalisation, useAccount, useNativeCreditAlert, useRefreshAccount } from "@/lib/account";
 import { generationReference } from "@/lib/credits";
 
@@ -61,7 +60,7 @@ export function ReplyScreen() {
       if (!account.session) throw new Error("Sign in again");
       const contactContext = contact ? `Contact: ${contact.name}; Role: ${contact.role}; Goal: ${contact.goal || "None"}; Memory: ${contact.notes || "None"}` : undefined;
       return fn({ data: {
-        text, image, customApiKey: getSavedGeminiKey() || undefined, platform: s.platform, goal, tone: profile?.tone ?? s.style,
+        text, image, platform: s.platform, goal, tone: profile?.tone ?? s.style,
         language: profile?.language ?? s.language, length: profile?.length ?? s.length, emoji: profile?.emoji ?? s.emoji,
         formality: s.formality, playfulness: s.playfulness, directness: s.directness, contactContext,
         custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n") || undefined,
@@ -78,7 +77,7 @@ export function ReplyScreen() {
           setTopUpOpen(true);
         } else {
           toast.error(r.error);
-          setResult({ ...offlineReplies(text, goal), offline: true });
+          setResult(undefined);
         }
         return;
       }
@@ -87,7 +86,7 @@ export function ReplyScreen() {
     },
     onError: (e) => {
       setMood("curious"); toast.error(e instanceof Error ? e.message : "Something went wrong—no credit used");
-      if (!navigator.onLine) setResult({ ...offlineReplies(text, goal), offline: true });
+      setResult(undefined);
     },
   });
   const run = (tweak?: string) => {
@@ -98,7 +97,7 @@ export function ReplyScreen() {
       setTopUpOpen(true);
       return;
     }
-    haptic(); m.mutate(tweak);
+    if (!m.isPending) { haptic(); m.mutate(tweak); }
   };
   const paste = async () => { try { setText(await navigator.clipboard.readText()); haptic(); } catch { toast("Allow clipboard access, or long-press to paste"); } };
   const copy = async (t: string) => { await navigator.clipboard.writeText(t); haptic(25); setMood("wink"); toast.success("Copied! Make it yours."); };
@@ -137,65 +136,30 @@ export function ReplyScreen() {
       {!result.offline && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />Regenerate · 1 credit</span></Chip>{TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div>{result.nextStep && result.nextStep.trim().length > 0 && <div className="flex items-start gap-2 rounded-2xl border border-[#F3D5C8] bg-[#FFF8F4] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-foreground/85"><Lightbulb className="mt-0.5 size-3.5 shrink-0 text-[#EE5336]" /><span><strong className="font-extrabold text-[#D94A27]">Riff Tip: </strong>{result.nextStep}</span></div>}</>}
     </section>}
     {topUpOpen && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Top up credits">
-        <div className="anim-pop relative w-full max-w-[360px] overflow-hidden rounded-[28px] border border-[#F2DCD0] bg-gradient-to-b from-[#FFFBF8] to-[#FFF5EE] shadow-[0_24px_60px_rgba(24,18,14,0.28)]">
-          <div className="relative px-5 pb-4 pt-5">
-            <button type="button" onClick={() => setTopUpOpen(false)} aria-label="Close" className="press absolute right-4 top-4 grid size-8 place-items-center rounded-full bg-black/5 text-muted-foreground hover:bg-black/10">
-              <X className="size-4" />
-            </button>
-            <div className="flex items-center gap-3.5 pr-8">
-              <div className="grid size-13 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#FFF0D8] to-[#FFD8BE] shadow-inner">
-                <Riff size={44} mood="curious" />
-              </div>
-              <div className="min-w-0">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFE8DF] px-2.5 py-0.5 text-[11px] font-black text-[#D94A27]">
-                  <Coins className="size-3" />{left} credits left
-                </span>
-                <p className="mt-1 font-display text-[20px] font-extrabold leading-tight text-[#1C1917]">Refill your Riff</p>
-              </div>
-            </div>
-            <p className="mt-3 text-[13px] font-semibold leading-relaxed text-[#57534E]">{topUpMessage}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {["Instant Replies", "Hands-Free Voice", "Live Screen Agent"].map((tag) => (
-                <span key={tag} className="rounded-full border border-[#F0E1D7] bg-white/85 px-2.5 py-1 text-[11px] font-bold text-[#57534E]">{tag}</span>
-              ))}
-            </div>
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#231b27]/45 backdrop-blur-[3px] sm:items-center sm:p-5"
+        onClick={() => setTopUpOpen(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="wallet-title" onClick={e=>e.stopPropagation()}
+          className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[32px] bg-[#fffaf3] px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-[32px]">
+          <button type="button" aria-label="Close" className="absolute right-5 top-5 grid size-10 place-items-center rounded-full border bg-white" onClick={()=>setTopUpOpen(false)}><X className="size-4"/></button>
+          <div className="mb-5 flex items-center gap-3">
+            <Riff size={52} mood="curious"/>
+            <span className="flex items-center gap-1.5 rounded-full bg-[#ffe9cc] px-3 py-1.5 text-sm font-bold text-[#873912]"><Coins className="size-4"/>{left} credits left</span>
           </div>
-
-          <div className="space-y-3 px-5 pb-5">
-            <Link to="/pro" onClick={() => setTopUpOpen(false)} className="press flex items-center justify-between gap-3 rounded-2xl border border-[#EAE0D7] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(28,25,23,0.04)] transition hover:border-[#EE5336]/50">
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-extrabold text-[#1C1917]">Starter · 150 credits</p>
-                <p className="mt-0.5 text-xs font-semibold text-[#78716C]">One-time pack · Never expires</p>
+          <h2 id="wallet-title" className="font-display text-[28px] font-black leading-tight tracking-tight">Keep the conversation going</h2>
+          <p className="mt-2 text-sm font-medium leading-relaxed text-[#665e58]">{topUpMessage}</p>
+          <div className="my-5 grid grid-cols-2 gap-3">
+            {[["Starter",150,"Everyday replies"],["Pro",500,"More room to create"]].map(([name,count,note])=>(
+              <div key={name} className="rounded-2xl border border-[#ebdfd1] bg-white p-4">
+                <p className="text-sm font-extrabold text-[#b93b23]">{name}</p>
+                <p className="my-2 text-xs font-semibold"><span className="block text-4xl font-black tracking-tight">{count}</span>credits</p>
+                <p className="text-xs text-[#68584f]">{note}</p>
               </div>
-              <div className="shrink-0 whitespace-nowrap rounded-xl bg-[#FEF3C7] px-3 py-1.5 text-right">
-                <p className="text-[14px] font-black leading-none text-[#92400E]">₹99</p>
-                <p className="mt-0.5 text-[10px] font-bold leading-none text-[#B45309]">$1.49</p>
-              </div>
-            </Link>
-
-            <Link to="/pro" onClick={() => setTopUpOpen(false)} className="press relative flex items-center justify-between gap-3 rounded-2xl border-2 border-[#EE5336] bg-gradient-to-r from-[#FFF4EE] to-[#FFF9F5] px-4 pb-3.5 pt-4 shadow-[0_8px_22px_rgba(238,83,54,0.14)]">
-              <span className="absolute -top-2.5 right-4 rounded-full bg-gradient-to-r from-[#FF6E4A] to-[#EE5336] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white shadow-sm">Best Value · Save 40%</span>
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-extrabold text-[#1C1917]">Pro · 500 credits</p>
-                <p className="mt-0.5 text-xs font-semibold text-[#78716C]">Built for Voice &amp; deep Assistant</p>
-              </div>
-              <div className="shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#FF6E4A] to-[#EE5336] px-3 py-1.5 text-right text-white shadow-xs">
-                <p className="text-[14px] font-black leading-none">₹299</p>
-                <p className="mt-0.5 text-[10px] font-bold leading-none text-white/85">$3.99</p>
-              </div>
-            </Link>
-
-            <div className="pt-1">
-              <Link to="/pro" onClick={() => setTopUpOpen(false)} className="btn-3d flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-extrabold">
-                <Coins className="size-4" />Top Up Now
-              </Link>
-              <button type="button" onClick={() => setTopUpOpen(false)} className="mt-1.5 h-9 w-full rounded-xl text-xs font-bold text-[#78716C] hover:text-[#1C1917]">
-                Maybe later
-              </button>
-            </div>
+            ))}
           </div>
-        </div>
+          <p className="mb-4 text-center text-xs font-semibold text-muted-foreground">One-time purchase · No subscription</p>
+          <Link to="/pro" className="btn-3d flex h-14 items-center justify-center gap-2 rounded-2xl font-extrabold" onClick={()=>setTopUpOpen(false)}>View packs and prices →</Link>
+          <button type="button" className="mt-2 h-11 w-full text-sm font-bold" onClick={()=>setTopUpOpen(false)}>Maybe later</button>
+        </section>
       </div>
     )}
   </div>;

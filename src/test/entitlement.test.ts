@@ -6,8 +6,8 @@ describe("credit wallet offer", () => {
   it("gives each new Google account 20 welcome credits", () => {
     expect(STARTER_CREDITS).toBe(20);
   });
-  it("has no subscription and offers exactly three non-expiring top-up packs", () => {
-    expect(CREDIT_PACKS.map((p) => [p.price, p.credits])).toEqual([[29, 100], [59, 400], [99, 1000]]);
-    expect(CREDIT_PACKS).toHaveLength(3);
+  it("has no subscription and offers exactly two non-expiring top-up packs", () => {
+    expect(CREDIT_PACKS.map((p) => [p.price, p.credits])).toEqual([[99, 150], [299, 500]]);
+    expect(CREDIT_PACKS).toHaveLength(2);
   });
 });

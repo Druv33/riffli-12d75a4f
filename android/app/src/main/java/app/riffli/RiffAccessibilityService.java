@@ -2,20 +2,16 @@ package app.riffli;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.media.AudioManager;
-import android.view.KeyEvent;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
-import android.graphics.ColorSpace;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,9 +19,11 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.view.Display;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
+
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,51 +41,146 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Reads visible content on explicit bubble tap/command, captures visual frames, maps interactive UI, and executes user-requested device actions. */
+/**
+ * Reads visible content on explicit bubble tap/command, captures visual frames, maps interactive
+ * UI, and executes user-requested device actions.
+ */
 public class RiffAccessibilityService extends AccessibilityService {
-    public static RiffAccessibilityService instance;
-    public static String lastPackage = "";
+    public static volatile RiffAccessibilityService instance;
+    public static volatile String lastPackage = "";
     public static volatile String dismissedPackage = "";
     public static volatile boolean lastDetectedChatMode = false;
-    public static final Set<String> enabledApps = new HashSet<>();
-    public static final Set<String> enabledPackages = new HashSet<>();
-    public static final Set<String> disabledPackages = new HashSet<>();
+    public static final Set<String> enabledApps =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final Set<String> enabledPackages =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final Set<String> disabledPackages =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Pattern NOISE_TIME = Pattern.compile("^\\d{1,2}:\\d{2}(\\s?[AaPp][Mm])?$");
-    private static final Set<String> CHAT_APPS = new HashSet<>(Arrays.asList(
-        "com.whatsapp", "com.whatsapp.w4b", "com.instagram.android", "com.tinder",
-        "com.bumble.app", "co.hinge.app", "org.telegram.messenger", "org.thoughtcrime.securesms",
-        "com.snapchat.android", "com.facebook.orca", "com.facebook.katana", "com.discord",
-        "com.google.android.apps.messaging", "com.linkedin.android", "com.twitter.android",
-        "com.Slack", "com.microsoft.teams", "com.google.android.gm",
-        "co.yellw.yellowapp", "com.aisle.app", "com.ftw_and_co.happn", "enterprises.dating.boo",
-        "com.okcupid.okcupid", "com.dilmil.app", "com.trulymadly.android.app", "com.quackquack",
-        "com.badoo.mobile", "com.schmooze.app", "com.grindrapp.android", "com.tantan.app",
-        "com.pof.android", "com.match.android.matchmobile", "com.coffeemeetsbagel", "com.pure.app"
-    ));
-    private static final Set<String> COMMENT_APPS = new HashSet<>(Arrays.asList(
-        "com.google.android.youtube", "com.instagram.android", "com.instagram.barcelona",
-        "com.zhiliaoapp.musically", "com.reddit.frontpage", "com.facebook.katana", "com.twitter.android"
-    ));
-    private static final Set<String> ASSISTANT_APPS = new HashSet<>(Arrays.asList(
-        "com.android.chrome", "com.openai.chatgpt", "com.google.android.apps.bard",
-        "com.anthropic.claude", "com.google.android.apps.photos", "com.google.android.youtube",
-        "com.miui.gallery", "com.sec.android.gallery3d", "com.coloros.gallery3d",
-        "com.vivo.gallery", "com.oneplus.gallery", "com.android.gallery3d",
-        "com.google.android.apps.nbu.files", "com.instagram.barcelona", "com.zhiliaoapp.musically",
-        "com.pinterest", "com.google.android.keep", "com.google.android.apps.docs",
-        "com.amazon.mShop.android.shopping", "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.spotify.music", "com.reddit.frontpage", "co.yellw.yellowapp",
-        "com.lemon.lvoverseas", "com.capcut.android", "com.canva.editor", "com.camerasideas.instashot",
-        "com.frontrow.vlog", "com.nexstreaming.app.kinemasterfree", "com.alightcreative.motion",
-        "com.picsart.studio", "com.adobe.lrmobile", "com.adobe.premiererush.videoeditor",
-        "com.chess", "org.lichess.mobileapp", "com.king.candycrushsaga", "com.ludo.king"
-    ));
-    private static final Set<String> NOISE_LABELS = new HashSet<>(Arrays.asList(
-        "online", "typing...", "typing…", "today", "yesterday", "message", "type a message",
-        "active now", "seen", "delivered", "sent", "unread", "audio call", "video call",
-        "search", "camera", "gallery", "send", "reply", "forward", "copy"
-    ));
+    private static final Set<String> CHAT_APPS =
+            new HashSet<>(
+                    Arrays.asList(
+                            "com.whatsapp",
+                            "com.whatsapp.w4b",
+                            "com.instagram.android",
+                            "com.tinder",
+                            "com.bumble.app",
+                            "co.hinge.app",
+                            "org.telegram.messenger",
+                            "org.thoughtcrime.securesms",
+                            "com.snapchat.android",
+                            "com.facebook.orca",
+                            "com.facebook.katana",
+                            "com.discord",
+                            "com.google.android.apps.messaging",
+                            "com.linkedin.android",
+                            "com.twitter.android",
+                            "com.Slack",
+                            "com.microsoft.teams",
+                            "com.google.android.gm",
+                            "co.yellw.yellowapp",
+                            "com.aisle.app",
+                            "com.ftw_and_co.happn",
+                            "enterprises.dating.boo",
+                            "com.okcupid.okcupid",
+                            "com.dilmil.app",
+                            "com.trulymadly.android.app",
+                            "com.quackquack",
+                            "com.badoo.mobile",
+                            "com.schmooze.app",
+                            "com.grindrapp.android",
+                            "com.tantan.app",
+                            "com.pof.android",
+                            "com.match.android.matchmobile",
+                            "com.coffeemeetsbagel",
+                            "com.pure.app"));
+    private static final Set<String> COMMENT_APPS =
+            new HashSet<>(
+                    Arrays.asList(
+                            "com.google.android.youtube",
+                            "com.instagram.android",
+                            "com.instagram.barcelona",
+                            "com.zhiliaoapp.musically",
+                            "com.reddit.frontpage",
+                            "com.facebook.katana",
+                            "com.twitter.android"));
+    private static final Set<String> ASSISTANT_APPS =
+            new HashSet<>(
+                    Arrays.asList(
+                            "com.android.chrome",
+                            "com.openai.chatgpt",
+                            "com.google.android.apps.bard",
+                            "com.anthropic.claude",
+                            "com.google.android.apps.photos",
+                            "com.google.android.youtube",
+                            "com.miui.gallery",
+                            "com.sec.android.gallery3d",
+                            "com.coloros.gallery3d",
+                            "com.vivo.gallery",
+                            "com.oneplus.gallery",
+                            "com.android.gallery3d",
+                            "com.google.android.apps.nbu.files",
+                            "com.instagram.barcelona",
+                            "com.zhiliaoapp.musically",
+                            "com.pinterest",
+                            "com.google.android.keep",
+                            "com.google.android.apps.docs",
+                            "com.amazon.mShop.android.shopping",
+                            "in.amazon.mShop.android.shopping",
+                            "com.flipkart.android",
+                            "com.grofers.customerapp",
+                            "com.zeptoconsumerapp",
+                            "in.swiggy.android",
+                            "com.application.zomato",
+                            "com.myntra.android",
+                            "com.meesho.supply",
+                            "com.spotify.music",
+                            "com.reddit.frontpage",
+                            "co.yellw.yellowapp",
+                            "com.lemon.lvoverseas",
+                            "com.capcut.android",
+                            "com.canva.editor",
+                            "com.camerasideas.instashot",
+                            "com.frontrow.vlog",
+                            "com.nexstreaming.app.kinemasterfree",
+                            "com.alightcreative.motion",
+                            "com.picsart.studio",
+                            "com.adobe.lrmobile",
+                            "com.adobe.premiererush.videoeditor",
+                            "naukriApp.appModules.login",
+                            "com.indeed.android.jobsearch",
+                            "com.apnatime",
+                            "com.chess",
+                            "org.lichess.mobileapp",
+                            "com.king.candycrushsaga",
+                            "com.ludo.king"));
+    private static final Set<String> NOISE_LABELS =
+            new HashSet<>(
+                    Arrays.asList(
+                            "online",
+                            "typing...",
+                            "typing…",
+                            "today",
+                            "yesterday",
+                            "message",
+                            "type a message",
+                            "active now",
+                            "seen",
+                            "delivered",
+                            "sent",
+                            "unread",
+                            "audio call",
+                            "video call",
+                            "search",
+                            "camera",
+                            "gallery",
+                            "send",
+                            "reply",
+                            "forward",
+                            "copy"));
 
     private static final Map<String, String> APP_ALIASES = new HashMap<>();
+
     static {
         APP_ALIASES.put("youtube", "com.google.android.youtube");
         APP_ALIASES.put("yt", "com.google.android.youtube");
@@ -174,6 +267,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         public final String text;
         public final List<String> images;
         public final String interactiveElements;
+
         public ScreenScanResult(String text, List<String> images, String interactiveElements) {
             this.text = text;
             this.images = images;
@@ -191,14 +285,14 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (token == null || token.isEmpty() || uid == null || uid.isEmpty()) return false;
         if (!android.provider.Settings.canDrawOverlays(this)) return false;
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        return true;
     }
 
     private void reviveBubbleServiceIfNeeded(boolean visible, boolean assistantTheme) {
         if (RiffBubbleService.running) return;
         if (!hasAllRequiredSetup()) return;
         long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastReviveAttemptMs < 8000L) return;
+        if (now - lastReviveAttemptMs < 1500L) return;
         lastReviveAttemptMs = now;
         try {
             Intent svc = new Intent(this, RiffBubbleService.class);
@@ -206,22 +300,30 @@ public class RiffAccessibilityService extends AccessibilityService {
             svc.putExtra("assistantTheme", assistantTheme);
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
             else startService(svc);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
-    @Override protected void onServiceConnected() {
+    @Override
+    protected void onServiceConnected() {
         instance = this;
         loadSavedPackages();
+        homePackage();
         reviveBubbleServiceIfNeeded(false, false);
     }
 
-    @Override public void onDestroy() {
+    @Override
+    public void onDestroy() {
         instance = null;
+        enabledWindow = false;
+        monitor.shutdownNow();
+        ui.removeCallbacksAndMessages(null);
         RiffBubbleService.setChatVisible(this, false);
         super.onDestroy();
     }
 
-    @Override public void onInterrupt() {}
+    @Override
+    public void onInterrupt() {}
 
     public void loadSavedPackages() {
         SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
@@ -246,36 +348,94 @@ public class RiffAccessibilityService extends AccessibilityService {
         try {
             PackageManager pm = getPackageManager();
             ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
-            String label = String.valueOf(pm.getApplicationLabel(ai)).trim().toLowerCase(Locale.ROOT);
+            String label =
+                    String.valueOf(pm.getApplicationLabel(ai)).trim().toLowerCase(Locale.ROOT);
             for (String name : enabledApps) {
                 if (name == null) continue;
                 String n = name.trim().toLowerCase(Locale.ROOT);
-                if (!n.isEmpty() && (label.equals(n) || label.contains(n) || pkg.toLowerCase(Locale.ROOT).contains(n))) {
+                if (!n.isEmpty()
+                        && (label.equals(n) || (n.length() >= 4 && label.startsWith(n + " ")))) {
                     return true;
                 }
             }
-            boolean otherDatingOn = enabledApps.isEmpty() || enabledApps.contains("Other dating") || enabledApps.contains("Other dating apps");
-            if (otherDatingOn && Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_SOCIAL) {
+            boolean otherDatingOn =
+                    enabledApps.isEmpty()
+                            || enabledApps.contains("Other dating")
+                            || enabledApps.contains("Other dating apps");
+            if (otherDatingOn
+                    && Build.VERSION.SDK_INT >= 26
+                    && ai.category == ApplicationInfo.CATEGORY_SOCIAL) {
                 return true;
             }
             if (otherDatingOn) {
                 String combined = (pkg + " " + label).toLowerCase(Locale.ROOT);
-                if (combined.contains("dating") || combined.contains("match") || combined.contains("swipe") || combined.contains("yubo") || combined.contains("flirt") || combined.contains("meet")) {
+                if (combined.contains("dating")
+                        || combined.contains("match")
+                        || combined.contains("swipe")
+                        || combined.contains("yubo")
+                        || combined.contains("flirt")
+                        || combined.contains("meet")) {
                     return true;
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return false;
+    }
+
+    private final Set<String> homePackages = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile long launcherUpdated = -60000;
+
+    private Set<String> homePackage() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - launcherUpdated > 30000) {
+            Set<String> found = new HashSet<>();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+                ResolveInfo def = pm.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
+                if (def != null && def.activityInfo != null && !"android".equals(def.activityInfo.packageName)) {
+                    found.add(def.activityInfo.packageName);
+                }
+                List<ResolveInfo> all = pm.queryIntentActivities(homeIntent, 0);
+                if (all != null) {
+                    for (ResolveInfo ri : all) {
+                        if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) {
+                            found.add(ri.activityInfo.packageName);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            homePackages.clear();
+            homePackages.addAll(found);
+            launcherUpdated = now;
+        }
+        return homePackages;
+    }
+
+    boolean home(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        if (homePackage().contains(pkg)) return true;
+        String low = pkg.toLowerCase(Locale.ROOT);
+        return low.contains("launcher")
+                || low.equals("com.miui.home")
+                || low.equals("com.oppo.launcher")
+                || low.equals("com.bbk.launcher2")
+                || low.equals("com.huawei.android.launcher");
     }
 
     private boolean allowed(String pkg) {
         if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) return false;
         if (disabledPackages.contains(pkg)) return false;
-        return enabledPackages.contains(pkg)
-            || CHAT_APPS.contains(pkg)
-            || ASSISTANT_APPS.contains(pkg)
-            || pkg.contains("gallery")
-            || matchesEnabledAppLabel(pkg);
+        if (home(pkg)) return !disabledPackages.contains("riffli.device.home");
+        return pkg.equals("com.grofers.customerapp")
+                || enabledPackages.contains(pkg)
+                || CHAT_APPS.contains(pkg)
+                || ASSISTANT_APPS.contains(pkg)
+                || pkg.contains("gallery")
+                || pkg.toLowerCase(Locale.ROOT).contains("chess")
+                || matchesEnabledAppLabel(pkg);
     }
 
     public String getInstalledAppsSummary() {
@@ -312,40 +472,81 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** True only when user is inside a real messaging/email chat conversation with an editable reply box. */
+    /**
+     * True only when user is inside a real messaging/email chat conversation with an editable reply
+     * box.
+     */
+    private static final String[] ADULT_NSFW_MARKERS =
+            new String[] {
+                "pornhub",
+                "xvideos",
+                "xnxx",
+                "xhamster",
+                "redtube",
+                "youporn",
+                "spankbang",
+                "onlyfans",
+                "chaturbate",
+                "stripchat",
+                "brazzers",
+                "bangbros",
+                "naughtyamerica",
+                "cam4",
+                "livejasmin",
+                "myfreecams",
+                "rule34",
+                "hentai",
+                "javhd",
+                "eporner",
+                "pornography",
+                "explicit adult",
+                "18+ only",
+                "adult video",
+                "nsfw video",
+                "sex video",
+                "xxx video",
+                "nude video",
+                "escort service"
+            };
 
-    private static final String[] ADULT_NSFW_MARKERS = new String[]{
-        "pornhub", "xvideos", "xnxx", "xhamster", "redtube", "youporn", "spankbang",
-        "onlyfans", "chaturbate", "stripchat", "brazzers", "bangbros", "naughtyamerica",
-        "cam4", "livejasmin", "myfreecams", "rule34", "hentai", "javhd", "eporner",
-        "pornography", "explicit adult", "18+ only", "adult video", "nsfw video",
-        "sex video", "xxx video", "nude video", "escort service"
-    };
+    private static final String[] SENSITIVE_PACKAGES =
+            new String[] {
+                "com.google.android.apps.nbu.paisa.user", // Google Pay
+                "com.phonepe.app",
+                "net.one97.paytm",
+                "in.org.npci.upiapp", // BHIM
+                "com.sbi.lotusintouch",
+                "com.csam.icici.bank.imobile",
+                "com.snapwork.hdfc",
+                "com.axis.mobile",
+                "com.msf.kbank.mobile",
+                "com.agilebits.onepassword",
+                "com.x8bit.bitwarden",
+                "keepass2android.keepass2android",
+                "com.android.packageinstaller",
+                "com.google.android.packageinstaller"
+            };
 
-    private static final String[] SENSITIVE_PACKAGES = new String[]{
-        "com.google.android.apps.nbu.paisa.user", // Google Pay
-        "com.phonepe.app",
-        "net.one97.paytm",
-        "in.org.npci.upiapp", // BHIM
-        "com.sbi.lotusintouch",
-        "com.csam.icici.bank.imobile",
-        "com.snapwork.hdfc",
-        "com.axis.mobile",
-        "com.msf.kbank.mobile",
-        "com.agilebits.onepassword",
-        "com.x8bit.bitwarden",
-        "keepass2android.keepass2android",
-        "com.android.packageinstaller",
-        "com.google.android.packageinstaller"
-    };
+    private static final String[] SENSITIVE_TEXT_MARKERS =
+            new String[] {
+                "enter upi pin",
+                "upi pin",
+                "enter mpin",
+                "enter cvv",
+                "card number",
+                "netbanking password",
+                "confirm payment",
+                "pay securely",
+                "verify you are human",
+                "i'm not a robot",
+                "recaptcha",
+                "hcaptcha"
+            };
 
-    private static final String[] SENSITIVE_TEXT_MARKERS = new String[]{
-        "enter upi pin", "upi pin", "enter mpin", "enter cvv", "card number",
-        "netbanking password", "confirm payment", "pay securely", "verify you are human",
-        "i'm not a robot", "recaptcha", "hcaptcha"
-    };
-
-    /** Returns "18+" or "sensitive" if Riff Assistant must stay paused on this screen, or null if safe. */
+    /**
+     * Returns "18+" or "sensitive" if Riff Assistant must stay paused on this screen, or null if
+     * safe.
+     */
     public String checkRestrictedScreen(String screenText, String pkg) {
         String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
         for (String sp : SENSITIVE_PACKAGES) {
@@ -369,102 +570,204 @@ public class RiffAccessibilityService extends AccessibilityService {
         return findEditable(root) != null;
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e == null || e.getPackageName() == null) return;
-        if (!hasAllRequiredSetup()) {
-            RiffBubbleService.hideNow(this);
-            return;
-        }
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService monitor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final AtomicBoolean scheduled = new AtomicBoolean(false);
+    private volatile String candidate = "";
+    private volatile long lastCheck;
+    public static volatile boolean enabledWindow;
 
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e == null || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         if (BubbleVisibility.isTransientPackage(pkg)) return;
-
         if (pkg.equals(getPackageName())) {
-            if (BubbleVisibility.shouldHideOwnWindow(MainActivity.foreground)) {
+            if (MainActivity.foreground && enabledWindow) {
+                enabledWindow = false;
+                candidate = "";
                 RiffBubbleService.hideNow(this);
             }
             return;
         }
-
-        AccessibilityNodeInfo appRoot = getActiveAppRoot();
-        String activePkg = appRoot != null && appRoot.getPackageName() != null
-            ? appRoot.getPackageName().toString()
-            : pkg;
-
-        if (BubbleVisibility.isTransientPackage(activePkg)) return;
-
-        if (activePkg.equals(getPackageName())) {
-            if (BubbleVisibility.shouldHideOwnWindow(MainActivity.foreground)) {
-                RiffBubbleService.hideNow(this);
-            }
-            return;
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED
+                && enabledWindow
+                && pkg.equals(lastPackage)) {
+            String cls = String.valueOf(e.getClassName()).toLowerCase(Locale.ROOT);
+            if (Build.VERSION.SDK_INT < 28
+                    || e.getScrollDeltaX() == 0
+                    || Math.abs(e.getScrollDeltaY()) > Math.abs(e.getScrollDeltaX()))
+                RiffBubbleService.feedScrolled(
+                        pkg,
+                        cls.contains("pager") || e.getFromIndex() == e.getToIndex()
+                                ? e.getFromIndex()
+                                : -1);
         }
+        boolean change = !candidate.equals(pkg);
+        candidate = pkg;
+        if (!scheduled.compareAndSet(false, true)) return;
+        long wait =
+                change ? 0 : Math.max(0, 180 - (android.os.SystemClock.uptimeMillis() - lastCheck));
+        ui.postDelayed(
+                () -> {
+                    String target = candidate;
+                    if (!monitor.isShutdown())
+                        monitor.execute(
+                                () -> {
+                                    try {
+                                        updateWindow();
+                                    } finally {
+                                        scheduled.set(false);
+                                        if (!target.equals(candidate) && !monitor.isShutdown())
+                                            ui.post(
+                                                    () -> {
+                                                        if (!monitor.isShutdown())
+                                                            monitor.execute(this::updateWindow);
+                                                    });
+                                    }
+                                });
+                },
+                wait);
+    }
 
-        boolean supported = allowed(activePkg);
-        int eventType = e.getEventType();
+    void refreshActiveApp() {
+        ui.post(
+                () -> {
+                    if (instance == this && !monitor.isShutdown())
+                        monitor.execute(this::updateWindow);
+                });
+    }
 
-        if (supported) {
-            if (!RiffBubbleService.running) {
-                reviveBubbleServiceIfNeeded(true, !CHAT_APPS.contains(activePkg));
-            }
-            if (!activePkg.equals(dismissedPackage)) {
-                dismissedPackage = "";
-            } else {
-                lastPackage = activePkg;
+    private void updateWindow() {
+        lastCheck = android.os.SystemClock.uptimeMillis();
+        try {
+            if (!hasAllRequiredSetup()) {
+                if (enabledWindow) RiffBubbleService.hideNow(this);
+                enabledWindow = false;
                 return;
             }
-            lastPackage = activePkg;
-            boolean chatMode = (CHAT_APPS.contains(activePkg) || COMMENT_APPS.contains(activePkg) || matchesEnabledAppLabel(activePkg)) && appRoot != null && findEditable(appRoot) != null;
-            lastDetectedChatMode = chatMode;
-            if (!RiffBubbleService.running && Settings.canDrawOverlays(this)) {
-                try {
-                    Intent i = new Intent(this, RiffBubbleService.class);
-                    i.putExtra("visible", true);
-                    i.putExtra("assistantTheme", !chatMode);
-                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-                    else startService(i);
-                } catch (Exception ignored) {}
-            } else {
-                RiffBubbleService.setChatVisible(this, true);
-                if (!RiffBubbleService.isBusyOrOpen()) {
-                    RiffBubbleService.setAssistantBubbleMode(!chatMode);
-                }
+            AccessibilityNodeInfo root = getActiveAppRoot();
+            if (root == null || root.getPackageName() == null) return;
+            String p = root.getPackageName().toString();
+            if (BubbleVisibility.isTransientPackage(p) || p.equals(getPackageName())) return;
+            boolean same = p.equals(lastPackage), previous = enabledWindow;
+            if (!same && !p.equals(dismissedPackage)) dismissedPackage = "";
+            boolean can =
+                    allowed(p)
+                            && !p.equals(dismissedPackage)
+                            && checkRestrictedScreen("", p) == null
+                            && !getSystemService(android.app.KeyguardManager.class)
+                                    .isKeyguardLocked();
+            if (can && isSecret(root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT))) can = false;
+            boolean chat = false;
+            if (can
+                    && !home(p)
+                    && !"com.grofers.customerapp".equals(p)
+                    && (CHAT_APPS.contains(p)
+                            || COMMENT_APPS.contains(p)
+                            || (!ASSISTANT_APPS.contains(p) && matchesEnabledAppLabel(p)))) {
+                AccessibilityNodeInfo editor = findEditable(root);
+                chat = editor != null && !searchLabel(editor);
             }
-            return;
+            if (instance != this || MainActivity.foreground) return;
+            lastPackage = p;
+            enabledWindow = can;
+            boolean modeChanged = lastDetectedChatMode != chat;
+            lastDetectedChatMode = chat;
+            if (!same) RiffBubbleService.windowChanged(p, can);
+            if (same && previous && !can) RiffBubbleService.hideNow(this);
+            if (!can) {
+                if (previous || !same) RiffBubbleService.setChatVisible(this, false);
+                return;
+            }
+            if (!RiffBubbleService.running) reviveBubbleServiceIfNeeded(true, !chat);
+            else {
+                if (!previous || !same || !RiffBubbleService.bubbleShown())
+                    RiffBubbleService.setChatVisible(this, true);
+                if ((!previous || modeChanged || !same) && !RiffBubbleService.isBusyOrOpen())
+                    RiffBubbleService.setAssistantBubbleMode(!chat);
+            }
+        } catch (RuntimeException ignored) {
+            /* A stale node is retried on the next event. */
         }
-
-        if (RiffBubbleService.isBusyOrOpen()) return;
-        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-
-        if (!activePkg.equals(dismissedPackage)) dismissedPackage = "";
-        lastPackage = activePkg;
-        RiffBubbleService.setChatVisible(this, false);
     }
 
     private AccessibilityNodeInfo getActiveAppRoot() {
-        AccessibilityNodeInfo active = getRootInActiveWindow();
-        if (active != null && active.getPackageName() != null) {
-            String p = active.getPackageName().toString();
-            if (allowed(p)) return active;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root != null && root.getPackageName() != null) {
+            String pkg = root.getPackageName().toString();
+            if (!pkg.equals(getPackageName()) && !BubbleVisibility.isTransientPackage(pkg))
+                return root;
         }
-        AccessibilityNodeInfo fallbackAllowed = null;
-        AccessibilityNodeInfo fallbackApp = null;
         for (AccessibilityWindowInfo w : getWindows()) {
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-            AccessibilityNodeInfo r = w.getRoot();
-            if (r == null || r.getPackageName() == null) continue;
-            String p = r.getPackageName().toString();
-            if (p.equals(getPackageName()) || BubbleVisibility.isTransientPackage(p)) continue;
-            if (allowed(p)) {
-                if (w.isActive()) return r;
-                if (fallbackAllowed == null) fallbackAllowed = r;
-            } else if (w.isActive() && fallbackApp == null) {
-                fallbackApp = r;
-            }
+            AccessibilityNodeInfo app = w.getRoot();
+            if (app == null || app.getPackageName() == null) continue;
+            String pkg = app.getPackageName().toString();
+            if (!pkg.equals(getPackageName()) && !BubbleVisibility.isTransientPackage(pkg))
+                return app;
         }
-        if (fallbackAllowed != null) return fallbackAllowed;
-        if (fallbackApp != null) return fallbackApp;
-        return active;
+        return null;
+    }
+
+    boolean matches(String pkg) {
+        if (!enabledWindow
+                || pkg == null
+                || !pkg.equals(lastPackage)
+                || pkg.equals(dismissedPackage)
+                || !allowed(pkg)
+                || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
+            return false;
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        return root != null
+                && root.getPackageName() != null
+                && pkg.contentEquals(root.getPackageName())
+                && !isSecret(root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT));
+    }
+
+    private static boolean isSecret(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        String label = (n.getViewIdResourceName() + " " + n.getHintText()).toLowerCase(Locale.ROOT);
+        return n.isPassword()
+                || label.matches(
+                        ".*(password|passcode|one.time.code|\\botp\\b|card.number|security.code|\\bpin\\b|\\bcvv\\b).*");
+    }
+
+    private static String label(AccessibilityNodeInfo n) {
+        return (n.getViewIdResourceName()
+                        + " "
+                        + n.getContentDescription()
+                        + " "
+                        + n.getHintText()
+                        + " "
+                        + (n.isShowingHintText() || !n.isEditable() ? n.getText() : ""))
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean searchLabel(AccessibilityNodeInfo n) {
+        String s = label(n);
+        return s.matches(
+                "(?s).*(search|query_input|find jobs|job title|खोज|શોધ|buscar|recherch|بحث|搜索).*");
+    }
+
+    String visibleLabels() {
+        StringBuilder out = new StringBuilder();
+        appendLabels(getActiveAppRoot(), out, new int[] {260}, 0);
+        return out.substring(0, Math.min(out.length(), 5900)).trim();
+    }
+
+    private void appendLabels(AccessibilityNodeInfo n, StringBuilder out, int[] budget, int depth) {
+        if (n == null || budget[0]-- <= 0 || depth >= 30 || isSecret(n) || out.length() > 5900)
+            return;
+        if (n.isVisibleToUser() && !n.isEditable()) {
+            CharSequence value = n.getText();
+            if (value == null || value.length() == 0) value = n.getContentDescription();
+            if (value != null && value.length() > 0)
+                out.append(value, 0, Math.min(1600, value.length())).append('\n');
+        }
+        for (int i = 0; i < n.getChildCount() && budget[0] > 0; i++)
+            appendLabels(n.getChild(i), out, budget, depth + 1);
     }
 
     // ==================== DEVICE ACTION ENGINE ====================
@@ -475,7 +778,8 @@ public class RiffAccessibilityService extends AccessibilityService {
         float cy = Math.max(2f, Math.min(dm.heightPixels - 2f, y));
         Path p = new Path();
         p.moveTo(cx, cy);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(p, 0, 75);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(p, 0, 75);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
@@ -484,7 +788,10 @@ public class RiffAccessibilityService extends AccessibilityService {
         int tx = x > 0 ? x : Math.round(dm.widthPixels * 0.5f);
         int ty = y > 0 ? y : Math.round(dm.heightPixels * 0.48f);
         boolean first = tapAt(tx, ty);
-        try { Thread.sleep(85); } catch (InterruptedException ignored) {}
+        try {
+            Thread.sleep(85);
+        } catch (InterruptedException ignored) {
+        }
         boolean second = tapAt(tx, ty);
         return first || second;
     }
@@ -496,9 +803,10 @@ public class RiffAccessibilityService extends AccessibilityService {
         float cy = Math.max(2f, Math.min(dm.heightPixels - 2f, y));
         Path p = new Path();
         p.moveTo(cx, cy);
-        GestureDescription g = new GestureDescription.Builder()
-            .addStroke(new GestureDescription.StrokeDescription(p, 0, 650))
-            .build();
+        GestureDescription g =
+                new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(p, 0, 650))
+                        .build();
         return dispatchGestureSync(g);
     }
 
@@ -511,7 +819,8 @@ public class RiffAccessibilityService extends AccessibilityService {
         Path path = new Path();
         path.moveTo(x, startY);
         path.lineTo(x, endY);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 270);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 270);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
@@ -523,27 +832,54 @@ public class RiffAccessibilityService extends AccessibilityService {
         Path path = new Path();
         path.moveTo(startX, y);
         path.lineTo(endX, y);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 260);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 260);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
     private boolean dispatchGestureSync(GestureDescription gesture) {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean ok = new AtomicBoolean(false);
-        boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription gd) { ok.set(true); latch.countDown(); }
-            @Override public void onCancelled(GestureDescription gd) { latch.countDown(); }
-        }, null);
+        boolean dispatched =
+                dispatchGesture(
+                        gesture,
+                        new GestureResultCallback() {
+                            @Override
+                            public void onCompleted(GestureDescription gd) {
+                                ok.set(true);
+                                latch.countDown();
+                            }
+
+                            @Override
+                            public void onCancelled(GestureDescription gd) {
+                                latch.countDown();
+                            }
+                        },
+                        null);
         if (!dispatched) return false;
-        try { latch.await(1200, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+        try {
+            latch.await(1200, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+        }
         return ok.get();
     }
 
-    public boolean performBack() { return performGlobalAction(GLOBAL_ACTION_BACK); }
-    public boolean performHome() { return performGlobalAction(GLOBAL_ACTION_HOME); }
-    public boolean performRecents() { return performGlobalAction(GLOBAL_ACTION_RECENTS); }
+    public boolean performBack() {
+        return performGlobalAction(GLOBAL_ACTION_BACK);
+    }
 
-    /** Finds and clicks any visible node matching text/contentDescription, with coordinate tap fallback. */
+    public boolean performHome() {
+        return performGlobalAction(GLOBAL_ACTION_HOME);
+    }
+
+    public boolean performRecents() {
+        return performGlobalAction(GLOBAL_ACTION_RECENTS);
+    }
+
+    /**
+     * Finds and clicks any visible node matching text/contentDescription, with coordinate tap
+     * fallback.
+     */
     public boolean clickNodeByQuery(String query) {
         if (query == null || query.trim().isEmpty()) return false;
         AccessibilityNodeInfo root = getActiveAppRoot();
@@ -555,13 +891,20 @@ public class RiffAccessibilityService extends AccessibilityService {
         return clickNodeOrCenter(match);
     }
 
-    private AccessibilityNodeInfo findNodeMatching(AccessibilityNodeInfo n, String q, boolean exact) {
+    private AccessibilityNodeInfo findNodeMatching(
+            AccessibilityNodeInfo n, String q, boolean exact) {
         if (n == null || !n.isVisibleToUser()) return null;
-        String txt = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
-        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
-        boolean hit = exact
-            ? (txt.equals(q) || desc.equals(q))
-            : ((!txt.isEmpty() && txt.contains(q)) || (!desc.isEmpty() && desc.contains(q)));
+        String txt =
+                n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String desc =
+                n.getContentDescription() == null
+                        ? ""
+                        : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        boolean hit =
+                exact
+                        ? (txt.equals(q) || desc.equals(q))
+                        : ((!txt.isEmpty() && txt.contains(q))
+                                || (!desc.isEmpty() && desc.contains(q)));
         if (hit) return n;
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo found = findNodeMatching(n.getChild(i), q, exact);
@@ -602,10 +945,24 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     private AccessibilityNodeInfo findLikeNode(AccessibilityNodeInfo n) {
         if (n == null || !n.isVisibleToUser()) return null;
-        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
-        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
-        boolean looksLike = (desc.equals("like") || desc.startsWith("like ") || desc.contains("like this video") || desc.contains("like video") || id.contains("like_button") || id.contains("row_feed_button_like"))
-            && !desc.contains("unlike") && !desc.contains("dislike") && !desc.contains("liked");
+        String desc =
+                n.getContentDescription() == null
+                        ? ""
+                        : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        String id =
+                n.getViewIdResourceName() == null
+                        ? ""
+                        : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+        boolean looksLike =
+                (desc.equals("like")
+                                || desc.startsWith("like ")
+                                || desc.contains("like this video")
+                                || desc.contains("like video")
+                                || id.contains("like_button")
+                                || id.contains("row_feed_button_like"))
+                        && !desc.contains("unlike")
+                        && !desc.contains("dislike")
+                        && !desc.contains("liked");
         if (looksLike) return n;
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo f = findLikeNode(n.getChild(i));
@@ -615,133 +972,326 @@ public class RiffAccessibilityService extends AccessibilityService {
     }
 
     /** Types text into active chat/search input box; optionally clicks Send/Search/Submit. */
-    public boolean typeText(String text, boolean submit) {
-        if (text == null) return false;
-        AccessibilityNodeInfo root = getActiveAppRoot();
-        if (root == null) return false;
-        AccessibilityNodeInfo box = findEditable(root);
-        if (box == null) box = findAnyEditable(root);
-        if (box == null) {
-            // Try clicking a Search or Message prompt first
-            if (clickNodeByQuery("message") || clickNodeByQuery("search") || clickNodeByQuery("add a comment")) {
-                try { Thread.sleep(320); } catch (InterruptedException ignored) {}
-                root = getActiveAppRoot();
-                if (root != null) {
-                    box = findEditable(root);
-                    if (box == null) box = findAnyEditable(root);
-                }
-            }
-        }
-        if (box == null) return false;
+    public boolean typeText(String text, boolean unused) {
+        AccessibilityNodeInfo box = findEditable(getActiveAppRoot());
+        if (box == null || isSecret(box) || searchLabel(box) || !box.isEnabled() || text == null)
+            return false;
+        if (!box.isShowingHintText() && box.getText() != null && box.getText().length() > 0)
+            return false;
+        return putText(box, text);
+    }
+
+    private boolean putText(AccessibilityNodeInfo box, String text) {
+        if (!matches(lastPackage)
+                || !lastPackage.contentEquals(box.getPackageName())
+                || isSecret(box)) return false;
+        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        box.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-        boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-        if (ok && submit) {
-            try { Thread.sleep(220); } catch (InterruptedException ignored) {}
-            boolean submitted = false;
-            if (Build.VERSION.SDK_INT >= 30) {
-                submitted = box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
-            }
-            if (!submitted) {
-                if (!clickNodeByQuery("search") && !clickNodeByQuery("send")) {
-                    clickNodeByQuery("post");
-                }
-            }
+        if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false;
+        for (int i = 0; i < 4; i++) {
+            android.os.SystemClock.sleep(75);
+            if (box.refresh() && text.contentEquals(String.valueOf(box.getText()))) return true;
         }
-        return ok;
+        return false;
     }
 
-    private AccessibilityNodeInfo findSearchEditable(AccessibilityNodeInfo root) {
-        if (root == null) return null;
-        List<AccessibilityNodeInfo> edits = new ArrayList<>();
-        collectEditableNodes(root, edits);
-        AccessibilityNodeInfo topFallback = null;
-        int sh = getResources().getDisplayMetrics().heightPixels;
-        for (AccessibilityNodeInfo ed : edits) {
-            if (ed == null || ed.isPassword() || !ed.isVisibleToUser()) continue;
-            String hint = Build.VERSION.SDK_INT >= 26 && ed.getHintText() != null ? ed.getHintText().toString().toLowerCase(Locale.ROOT) : "";
-            String desc = ed.getContentDescription() != null ? ed.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
-            String id = ed.getViewIdResourceName() != null ? ed.getViewIdResourceName().toLowerCase(Locale.ROOT) : "";
-            String txt = ed.getText() != null ? ed.getText().toString().toLowerCase(Locale.ROOT) : "";
-            if (hint.contains("search") || hint.contains("meta ai") || hint.contains("find") || hint.contains("ask")
-                || desc.contains("search") || id.contains("search") || id.contains("query") || txt.contains("search")) {
-                return ed;
-            }
-            Rect r = new Rect();
-            ed.getBoundsInScreen(r);
-            if (topFallback == null && r.top >= 0 && r.top < sh * 0.40f) {
-                topFallback = ed;
-            }
+    private AccessibilityNodeInfo searchNode(
+            AccessibilityNodeInfo n, boolean editor, int[] budget) {
+        if (n == null || budget[0]-- < 0 || isSecret(n)) return null;
+        if (n.isVisibleToUser() && n.isEnabled() && searchLabel(n)) {
+            boolean writable =
+                    n.isEditable()
+                            || n.getActionList()
+                                    .contains(
+                                            AccessibilityNodeInfo.AccessibilityAction
+                                                    .ACTION_SET_TEXT);
+            if (writable == editor
+                    && (editor
+                            || n.isClickable()
+                            || String.valueOf(n.getText())
+                                    .matches("(?i)search( with Meta AI)?|search jobs|खोजें")))
+                return n;
         }
-        return topFallback != null ? topFallback : findAnyEditable(root);
+        for (int i = 0; i < n.getChildCount() && budget[0] > 0; i++) {
+            AccessibilityNodeInfo res = searchNode(n.getChild(i), editor, budget);
+            if (res != null) return res;
+        }
+        return null;
     }
 
-    /** Universal fast on-device in-app search (works on Instagram Meta AI bar, Pinterest, Amazon, Flipkart, Play Store, Settings, etc.). */
-    public boolean searchInCurrentApp(String query) {
-        if (query == null || query.trim().isEmpty()) return false;
-        String clean = query.trim();
+    String targetApp(String label) {
+        if (label.isEmpty()) return lastPackage;
+        String known = APP_ALIASES.get(label);
+        if (known != null) return known;
+        String match = null;
+        PackageManager pm = getPackageManager();
+        for (ResolveInfo row :
+                pm.queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+            if (row.activityInfo == null
+                    || !label.equalsIgnoreCase(String.valueOf(row.loadLabel(pm)).trim())) continue;
+            if (match != null && !match.equals(row.activityInfo.packageName)) return null;
+            match = row.activityInfo.packageName;
+        }
+        return match;
+    }
+
+    boolean launchTarget(String pkg) {
+        if (pkg == null || home(pkg) || !allowed(pkg) || checkRestrictedScreen("", pkg) != null)
+            return false;
+        try {
+            Intent action = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (action == null) return false;
+            startActivity(action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static String plain(AccessibilityNodeInfo n) {
+        CharSequence t = n.getText();
+        if (t == null || t.length() == 0) t = n.getContentDescription();
+        return t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    private void collectControls(
+            AccessibilityNodeInfo n,
+            String query,
+            int[] remaining,
+            List<AccessibilityNodeInfo> found) {
+        if (n == null || remaining[0]-- <= 0 || isSecret(n) || found.size() > 10) return;
+        if (n.isVisibleToUser() && n.isEnabled() && query.equalsIgnoreCase(plain(n))) found.add(n);
+        for (int i = 0; i < n.getChildCount() && remaining[0] > 0; i++)
+            collectControls(n.getChild(i), query, remaining, found);
+    }
+
+    String navigate(String pkg, String name, java.util.function.BooleanSupplier live) {
+        if (!matches(pkg) || home(pkg) || !live.getAsBoolean()) return "Open an enabled app first.";
+        List<AccessibilityNodeInfo> hits = new ArrayList<>();
+        collectControls(getActiveAppRoot(), name, new int[] {340}, hits);
+        if (hits.size() != 1) return "I need one visible “" + name + "” control. No tap sent.";
+        AccessibilityNodeInfo n = hits.get(0);
+        for (int i = 0; i < 3 && n != null; i++, n = n.getParent()) {
+            if (!n.isClickable()) continue;
+            String desc = plain(n);
+            if (!desc.equalsIgnoreCase(name) && !desc.isEmpty()) break;
+            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            if (id.matches(
+                    ".*(cart|checkout|confirm|send|post_button|subscribe_button|payment|pay_button|delete|order|permission).*"))
+                break;
+            if (!pkg.contentEquals(n.getPackageName())
+                    || !n.isEnabled()
+                    || !n.isVisibleToUser()
+                    || isSecret(n)) break;
+            if (live.getAsBoolean()
+                    && matches(pkg)
+                    && n.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                return "Tapped “" + name + "”. Check the selected tab.";
+            break;
+        }
+        return "That label has no separate button. I didn’t tap.";
+    }
+
+    Rect pointTo(String pkg, String name) {
+        if (name.isEmpty() || !matches(pkg)) return null;
+        List<AccessibilityNodeInfo> hit = new ArrayList<>();
+        collectControls(getActiveAppRoot(), name, new int[] {350}, hit);
+        if (hit.size() != 1 || !pkg.contentEquals(hit.get(0).getPackageName())) return null;
+        Rect bounds = new Rect();
+        hit.get(0).getBoundsInScreen(bounds);
+        return bounds.isEmpty() ? null : bounds;
+    }
+
+    // No arbitrary taps. Only the exact, enabled Add control inside one bounded priced product
+    // card.
+    private static final class Product {
+        final String details;
+        final AccessibilityNodeInfo button;
+
+        Product(String text, AccessibilityNodeInfo node) {
+            details = text;
+            button = node;
+        }
+    }
+
+    private List<Product> products(String query) {
+        List<Product> out = new ArrayList<>();
+        if (!matches(TaskPlan.BLINKIT)) return out;
         AccessibilityNodeInfo root = getActiveAppRoot();
-        if (root == null) return false;
-        AccessibilityNodeInfo box = findSearchEditable(root);
-        if (box == null) {
-            boolean opened = clickNodeByQuery("search with meta ai")
-                || clickNodeByQuery("search for ideas")
-                || clickNodeByQuery("search pinterest")
-                || clickNodeByQuery("search")
-                || clickNodeByQuery("find");
-            if (!opened) {
-                // Tap standard top search pill coordinate as smart fallback
-                DisplayMetrics dm = getResources().getDisplayMetrics();
-                tapAt(Math.round(dm.widthPixels * 0.50f), Math.round(dm.heightPixels * 0.085f));
-                opened = true;
+        if (root == null) return out;
+        Rect screen = new Rect();
+        root.getBoundsInScreen(screen);
+        List<AccessibilityNodeInfo> buttons = new ArrayList<>();
+        collectControls(root, "add", new int[] {440}, buttons);
+        for (AccessibilityNodeInfo child : buttons) {
+            AccessibilityNodeInfo button = null;
+            AccessibilityNodeInfo row = child;
+            for (int i = 0; i < 7 && row != null; i++, row = row.getParent()) {
+                if (!TaskPlan.BLINKIT.contentEquals(row.getPackageName())
+                        || isSecret(row)
+                        || !row.isVisibleToUser()
+                        || !row.isEnabled()) break;
+                Rect r = new Rect();
+                row.getBoundsInScreen(r);
+                if (r.isEmpty() || r.height() > screen.height() * .56) break;
+                if (button == null
+                        && i < 3
+                        && row.isClickable()
+                        && r.width() < screen.width() * .54
+                        && r.height() < screen.height() * .15) button = row;
+                if (button == null) continue;
+                StringBuilder raw = new StringBuilder();
+                int[] limit = {60};
+                appendLabels(row, raw, limit, 0);
+                if (limit[0] <= 0) break;
+                String info = raw.toString().replaceAll("\\s+", " ").trim();
+                if (info.length() > 200) break;
+                if (!TaskPlan.matchesProduct(query, info)) continue;
+                List<AccessibilityNodeInfo> verify = new ArrayList<>();
+                collectControls(row, "add", new int[] {65}, verify);
+                if (verify.size() != 1) break;
+                if (button != child
+                        && !plain(button).isEmpty()
+                        && !"add".equalsIgnoreCase(plain(button))) break;
+                out.add(new Product(info, button));
+                break;
             }
-            if (opened) {
-                try { Thread.sleep(420); } catch (InterruptedException ignored) {}
-                root = getActiveAppRoot();
-                if (root != null) {
-                    box = findSearchEditable(root);
-                    if (box == null && (clickNodeByQuery("search with meta ai") || clickNodeByQuery("search for ideas") || clickNodeByQuery("search"))) {
-                        try { Thread.sleep(380); } catch (InterruptedException ignored) {}
-                        root = getActiveAppRoot();
-                        if (root != null) box = findSearchEditable(root);
+        }
+        return out;
+    }
+
+    List<String> reviewProducts(String query) {
+        List<String> cards = new ArrayList<>();
+        Set<String> duplicates = new HashSet<>();
+        for (Product item : products(query)) {
+            if (cards.contains(item.details)) duplicates.add(item.details);
+            else cards.add(item.details);
+        }
+        cards.removeAll(duplicates);
+        return new ArrayList<>(cards.subList(0, Math.min(cards.size(), 4)));
+    }
+
+    String addReviewed(String query, String choice, java.util.function.BooleanSupplier live) {
+        String pkg = TaskPlan.BLINKIT;
+        if (!live.getAsBoolean()
+                || !matches(pkg)
+                || checkRestrictedScreen(visibleLabels(), pkg) != null)
+            return "Screen changed. Nothing added.";
+        Product match = null;
+        for (Product item : products(query)) {
+            if (!item.details.equals(choice)) continue;
+            if (match != null) return "More than one match. Please select the product in Blinkit.";
+            match = item;
+        }
+        if (match == null
+                || !live.getAsBoolean()
+                || !matches(pkg)
+                || !match.button.refresh()
+                || !match.button.isVisibleToUser()
+                || !match.button.isEnabled()
+                || !match.button.isClickable()
+                || (!plain(match.button).isEmpty() && !"add".equalsIgnoreCase(plain(match.button))))
+            return "The item or price changed. Nothing added.";
+        if (!live.getAsBoolean() || !match.button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            return "Add was unavailable. Review the item in Blinkit.";
+        // Quantity sheets and replacements are not proof an item reached the cart. Do not retry.
+        for (int i = 0; i < 6 && live.getAsBoolean() && matches(pkg); i++) {
+            android.os.SystemClock.sleep(200);
+            if (!matches(pkg)) break;
+            String current = visibleLabels().toLowerCase(Locale.ROOT);
+            if (current.contains("added to cart") || current.contains("item added to bag"))
+                return "Blinkit reported an item added. Review your cart. No order placed.";
+        }
+        return "Tapped Add once. Check quantity or variant in Blinkit. Cart change unconfirmed. No"
+                + " order placed.";
+    }
+
+    String search(String query, String pkg) {
+        return search(query, pkg, () -> true);
+    }
+
+    String search(String query, String pkg, java.util.function.BooleanSupplier live) {
+        if (query.isEmpty() || query.length() > 220) return "Enter a short query.";
+        boolean clicked = false;
+        for (int i = 0; i < 16 && live.getAsBoolean() && matches(pkg); i++) {
+            AccessibilityNodeInfo root = getActiveAppRoot();
+            AccessibilityNodeInfo box = searchNode(root, true, new int[] {220});
+            if (box != null) {
+                if (checkRestrictedScreen(visibleLabels(), pkg) != null)
+                    return "Search paused on a sensitive screen.";
+                if (!live.getAsBoolean() || !matches(pkg) || !putText(box, query))
+                    return "I couldn’t verify the search text. Check the field before submitting.";
+                boolean sent =
+                        Build.VERSION.SDK_INT >= 30
+                                && matches(pkg)
+                                && live.getAsBoolean()
+                                && box.performAction(
+                                        AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER
+                                                .getId());
+                return sent
+                        ? "Submitted search for “" + query + "”."
+                        : "Entered “" + query + "”. Review the suggestions or press Search.";
+            }
+            if (!clicked) {
+                AccessibilityNodeInfo hint = searchNode(root, false, new int[] {220});
+                if (hint != null && live.getAsBoolean() && matches(pkg)) {
+                    AccessibilityNodeInfo target = hint;
+                    for (int k = 0; k < 3 && target != null; k++, target = target.getParent()) {
+                        if (!target.isClickable()) continue;
+                        if (target.isEnabled()
+                                && target.isVisibleToUser()
+                                && pkg.contentEquals(target.getPackageName())
+                                && (target == hint
+                                        || plain(target).isEmpty()
+                                        || searchLabel(target)))
+                            clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        break;
                     }
                 }
             }
+            android.os.SystemClock.sleep(140);
         }
-        if (box == null) return false;
-        box.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, clean);
-        boolean ok = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-        if (!ok) {
-            try {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("RiffSearch", clean));
-                    ok = box.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-                }
-            } catch (Exception ignored) {}
-        }
-        if (ok) {
-            try { Thread.sleep(240); } catch (InterruptedException ignored) {}
-            boolean sentEnter = false;
-            if (Build.VERSION.SDK_INT >= 30) {
-                sentEnter = box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
-            }
-            if (!sentEnter) {
-                if (!clickNodeByQuery(clean)) {
-                    clickNodeByQuery("search");
-                }
-            }
-        }
-        return ok;
+        return null;
     }
 
-    /** Smooth drag gesture from (x1, y1) to (x2, y2) for Chess pieces, board/puzzle games, and sliders. */
+    boolean openFeed(boolean shorts, java.util.function.BooleanSupplier live) {
+        String target = shorts ? "com.google.android.youtube" : "com.instagram.android";
+        if (disabledPackages.contains(target)) return false;
+        if (!matches(target) && !openAppByName(shorts ? "youtube" : "instagram")) return false;
+        for (int i = 0; i < 14 && live.getAsBoolean(); i++) {
+            if (matches(target)) {
+                AccessibilityNodeInfo n =
+                        findTab(getActiveAppRoot(), shorts ? "shorts" : "reels", new int[] {300});
+                if (n != null && live.getAsBoolean() && matches(target))
+                    return n.isSelected() || clickNodeOrCenter(n);
+            }
+            android.os.SystemClock.sleep(175);
+        }
+        return false;
+    }
+
+    private AccessibilityNodeInfo findTab(AccessibilityNodeInfo n, String tab, int[] budget) {
+        if (n == null || budget[0]-- <= 0) return null;
+        if (n.isVisibleToUser()
+                && (String.valueOf(n.getContentDescription())
+                                .toLowerCase(Locale.ROOT)
+                                .matches(tab + "( tab|,? tab [0-9].*)?")
+                        || tab.equalsIgnoreCase(String.valueOf(n.getText())))) {
+            Rect bounds = new Rect();
+            n.getBoundsInScreen(bounds);
+            if (n.isSelected()
+                    || bounds.centerY() > getResources().getDisplayMetrics().heightPixels * .6)
+                return n;
+        }
+        for (int i = 0; i < n.getChildCount() && budget[0] > 0; i++) {
+            AccessibilityNodeInfo v = findTab(n.getChild(i), tab, budget);
+            if (v != null) return v;
+        }
+        return null;
+    }
+
     public boolean dragFromTo(int x1, int y1, int x2, int y2, long durationMs) {
         if (Build.VERSION.SDK_INT < 24) return false;
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -752,16 +1302,25 @@ public class RiffAccessibilityService extends AccessibilityService {
         Path path = new Path();
         path.moveTo(sx, sy);
         path.lineTo(ex, ey);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(180L, Math.min(900L, durationMs)));
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(
+                        path, 0, Math.max(180L, Math.min(900L, durationMs)));
         GestureDescription gesture = new GestureDescription.Builder().addStroke(stroke).build();
         return dispatchGesture(gesture, null, null);
     }
 
-    /** Smart form-field filler: matches a visible input field by label/hint/desc/id and fills value (blocks sensitive password/OTP/card fields). */
+    /**
+     * Smart form-field filler: matches a visible input field by label/hint/desc/id and fills value
+     * (blocks sensitive password/OTP/card fields).
+     */
     public boolean fillFieldByLabel(String fieldLabel, String value) {
         if (fieldLabel == null || value == null) return false;
         String lbl = fieldLabel.trim().toLowerCase(Locale.ROOT);
-        if (lbl.contains("password") || lbl.contains("otp") || lbl.contains("pin") || lbl.contains("cvv") || lbl.contains("card")) {
+        if (lbl.contains("password")
+                || lbl.contains("otp")
+                || lbl.contains("pin")
+                || lbl.contains("cvv")
+                || lbl.contains("card")) {
             return false;
         }
         AccessibilityNodeInfo root = getActiveAppRoot();
@@ -771,10 +1330,20 @@ public class RiffAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo best = null;
         for (AccessibilityNodeInfo ed : edits) {
             if (ed.isPassword()) continue;
-            String hint = Build.VERSION.SDK_INT >= 26 && ed.getHintText() != null ? ed.getHintText().toString().toLowerCase(Locale.ROOT) : "";
-            String desc = ed.getContentDescription() != null ? ed.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
-            String id = ed.getViewIdResourceName() != null ? ed.getViewIdResourceName().toLowerCase(Locale.ROOT) : "";
-            String txt = ed.getText() != null ? ed.getText().toString().toLowerCase(Locale.ROOT) : "";
+            String hint =
+                    Build.VERSION.SDK_INT >= 26 && ed.getHintText() != null
+                            ? ed.getHintText().toString().toLowerCase(Locale.ROOT)
+                            : "";
+            String desc =
+                    ed.getContentDescription() != null
+                            ? ed.getContentDescription().toString().toLowerCase(Locale.ROOT)
+                            : "";
+            String id =
+                    ed.getViewIdResourceName() != null
+                            ? ed.getViewIdResourceName().toLowerCase(Locale.ROOT)
+                            : "";
+            String txt =
+                    ed.getText() != null ? ed.getText().toString().toLowerCase(Locale.ROOT) : "";
             if (hint.contains(lbl) || desc.contains(lbl) || id.contains(lbl) || txt.contains(lbl)) {
                 best = ed;
                 break;
@@ -783,7 +1352,10 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (best == null && !edits.isEmpty()) {
             // Try clicking label text first to focus the adjacent input
             if (clickNodeByQuery(lbl)) {
-                try { Thread.sleep(240); } catch (InterruptedException ignored) {}
+                try {
+                    Thread.sleep(240);
+                } catch (InterruptedException ignored) {
+                }
                 root = getActiveAppRoot();
                 if (root != null) best = findEditable(root);
             }
@@ -804,11 +1376,33 @@ public class RiffAccessibilityService extends AccessibilityService {
     }
 
     /** Launches any installed app by alias, display name, or Hinglish phrase. */
+    String openVerified(String name) {
+        String target = APP_ALIASES.get(name);
+        if (!openAppByName(name))
+            return "No exact app match for “" + name + "”. Use the app’s launcher name.";
+        if (target != null) {
+            for (int i = 0; i < 9; i++) {
+                AccessibilityNodeInfo top = getActiveAppRoot();
+                if (top != null
+                        && top.getPackageName() != null
+                        && target.contentEquals(top.getPackageName()))
+                    return "Opened " + name + ".";
+                android.os.SystemClock.sleep(90);
+            }
+        }
+        return "Launch requested for " + name + ".";
+    }
+
     public boolean openAppByName(String rawName) {
         if (rawName == null || rawName.trim().isEmpty()) return false;
-        String q = rawName.trim().toLowerCase(Locale.ROOT)
-            .replaceAll("\\b(mere|mare|mera|my|phone|mobile|device|mai|mein|me|se|pe|ko|app|application|open|khol|kholo|kar|karo|chalu|launch|start|please|plz|es|esa|ye|yeh|the|in|on)\\b", " ")
-            .replaceAll("\\s+", " ").trim();
+        String q =
+                rawName.trim()
+                        .toLowerCase(Locale.ROOT)
+                        .replaceAll(
+                                "\\b(mere|mare|mera|my|phone|mobile|device|mai|mein|me|se|pe|ko|app|application|open|khol|kholo|kar|karo|chalu|launch|start|please|plz|es|esa|ye|yeh|the|in|on)\\b",
+                                " ")
+                        .replaceAll("\\s+", " ")
+                        .trim();
         if (q.isEmpty()) q = rawName.trim().toLowerCase(Locale.ROOT);
 
         // Special system intents for Phone / Dialer / Camera / Settings
@@ -821,7 +1415,8 @@ public class RiffAccessibilityService extends AccessibilityService {
                 cam.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(cam);
                 return true;
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
         if (q.equals("settings") || q.equals("setting")) {
             try {
@@ -829,7 +1424,8 @@ public class RiffAccessibilityService extends AccessibilityService {
                 st.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(st);
                 return true;
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
 
         PackageManager pm = getPackageManager();
@@ -842,11 +1438,11 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return true;
             }
         }
-        // Scan all installed launchable apps (exact match first, then contains)
+        // Scan all installed launchable apps by exact app label
         Intent main = new Intent(Intent.ACTION_MAIN);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
-        ResolveInfo fallbackMatch = null;
+
         for (ResolveInfo ri : apps) {
             String label = ri.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
             String pkgLower = ri.activityInfo.packageName.toLowerCase(Locale.ROOT);
@@ -858,22 +1454,10 @@ public class RiffAccessibilityService extends AccessibilityService {
                     return true;
                 }
             }
-            if (fallbackMatch == null && (label.contains(q) || q.contains(label) || (q.length() >= 3 && pkgLower.contains(q)))) {
-                fallbackMatch = ri;
-            }
-        }
-        if (fallbackMatch != null) {
-            Intent launch = pm.getLaunchIntentForPackage(fallbackMatch.activityInfo.packageName);
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(launch);
-                return true;
-            }
         }
         return false;
     }
 
-    /** Extracts a phone number from visible screen text if none was given, and opens the Phone Dialer. */
     public boolean openDialer(String rawNumber) {
         String num = rawNumber == null ? "" : rawNumber.replaceAll("[^+0-9]", "");
         if (num.length() < 6) {
@@ -905,9 +1489,13 @@ public class RiffAccessibilityService extends AccessibilityService {
         return null;
     }
 
-    /** Searches YouTube directly (autoPlay=true plays the first video; autoPlay=false stays on search results). */
+    /**
+     * Searches YouTube directly (autoPlay=true plays the first video; autoPlay=false stays on
+     * search results).
+     */
     public boolean searchYouTube(String query, boolean autoPlay) {
-        String cleanQuery = (query == null || query.trim().isEmpty()) ? "trending hit songs" : query.trim();
+        String cleanQuery =
+                (query == null || query.trim().isEmpty()) ? "trending hit songs" : query.trim();
         try {
             Intent ytSearch = new Intent(Intent.ACTION_SEARCH);
             ytSearch.setPackage("com.google.android.youtube");
@@ -916,7 +1504,12 @@ public class RiffAccessibilityService extends AccessibilityService {
             startActivity(ytSearch);
         } catch (Exception e) {
             try {
-                Intent webYt = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(cleanQuery)));
+                Intent webYt =
+                        new Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(
+                                        "https://www.youtube.com/results?search_query="
+                                                + Uri.encode(cleanQuery)));
                 webYt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(webYt);
             } catch (Exception ignored) {
@@ -924,7 +1517,10 @@ public class RiffAccessibilityService extends AccessibilityService {
             }
         }
         if (!autoPlay) return true;
-        try { Thread.sleep(2100); } catch (InterruptedException ignored) {}
+        try {
+            Thread.sleep(2100);
+        } catch (InterruptedException ignored) {
+        }
         DisplayMetrics dm = getResources().getDisplayMetrics();
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root != null) {
@@ -933,19 +1529,25 @@ public class RiffAccessibilityService extends AccessibilityService {
                 return true;
             }
         }
-        return tapAt(Math.round(dm.widthPixels * 0.5f), Math.round(dm.heightPixels * 0.32f));
+        return false;
     }
 
-    /** Searches YouTube directly for a song/video query and taps the first playable video result! */
+    /**
+     * Searches YouTube directly for a song/video query and taps the first playable video result!
+     */
     public boolean playOnYouTube(String query) {
         return searchYouTube(query, true);
     }
 
-    /** Plays a song, artist, or playlist directly inside Spotify using Android's native MEDIA_PLAY_FROM_SEARCH intent with search fallback. */
+    /**
+     * Plays a song, artist, or playlist directly inside Spotify using Android's native
+     * MEDIA_PLAY_FROM_SEARCH intent with search fallback.
+     */
     public boolean playOnSpotify(String query) {
         String cleanQuery = (query == null || query.trim().isEmpty()) ? "top hits" : query.trim();
         try {
-            Intent sp = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+            Intent sp =
+                    new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
             sp.setPackage("com.spotify.music");
             sp.putExtra(android.app.SearchManager.QUERY, cleanQuery);
             sp.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
@@ -954,21 +1556,31 @@ public class RiffAccessibilityService extends AccessibilityService {
             return true;
         } catch (Exception e) {
             try {
-                Intent uri = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(cleanQuery)));
+                Intent uri =
+                        new Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("spotify:search:" + Uri.encode(cleanQuery)));
                 uri.setPackage("com.spotify.music");
                 uri.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(uri);
-                try { Thread.sleep(1800); } catch (InterruptedException ignored) {}
+                try {
+                    Thread.sleep(1800);
+                } catch (InterruptedException ignored) {
+                }
                 DisplayMetrics dm = getResources().getDisplayMetrics();
                 tapAt(Math.round(dm.widthPixels * 0.5f), Math.round(dm.heightPixels * 0.30f));
                 return true;
             } catch (Exception ignored) {
-                return openUrlInBrowser("https://open.spotify.com/search/" + Uri.encode(cleanQuery));
+                return openUrlInBrowser(
+                        "https://open.spotify.com/search/" + Uri.encode(cleanQuery));
             }
         }
     }
 
-    /** Opens a website or smart site shortcut (e.g. "google play console", "github.com", "youtube studio") directly in Chrome or default browser. */
+    /**
+     * Opens a website or smart site shortcut (e.g. "google play console", "github.com", "youtube
+     * studio") directly in Chrome or default browser.
+     */
     public boolean openUrlInBrowser(String rawSiteOrUrl) {
         if (rawSiteOrUrl == null || rawSiteOrUrl.trim().isEmpty()) return false;
         String s = rawSiteOrUrl.trim();
@@ -1017,166 +1629,74 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** Opens a URL directly inside a fresh Chrome Incognito tab via Accessibility automation. */
+    /** Request an ephemeral Chrome Custom Tab. Never fall back to regular browsing. */
     public boolean openUrlInChromeIncognito(String rawUrl) {
-        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
-        String url = rawUrl.trim();
-        if (!url.toLowerCase(Locale.ROOT).startsWith("http://") && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
-            url = "https://" + url;
-        }
+        String pkg = "com.android.chrome";
         try {
-            // 1. Bring Chrome to foreground
-            Intent chrome = getPackageManager().getLaunchIntentForPackage("com.android.chrome");
-            if (chrome == null) {
-                return openUrlInBrowser(url);
-            }
-            chrome.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(chrome);
-            Thread.sleep(750);
-
-            // 2. Tap 3-dot "More options" menu in Chrome
-            boolean menuOpened = clickNodeByQuery("More options") || clickNodeByQuery("Customize and control") || clickNodeByQuery("menu");
-            if (!menuOpened) {
-                // Tap top-right 3-dot corner dynamically (SpaceDive coordinate fallback)
-                int sw = getResources().getDisplayMetrics().widthPixels;
-                int sh = getResources().getDisplayMetrics().heightPixels;
-                tapAt(Math.round(sw * 0.94f), Math.round(sh * 0.075f));
-            }
-            Thread.sleep(450);
-
-            // 3. Tap "New Incognito tab"
-            boolean incognitoTapped = clickNodeByQuery("New Incognito tab")
-                || clickNodeByQuery("New incognito tab")
-                || clickNodeByQuery("Incognito");
-            if (!incognitoTapped) {
-                // Retry once in case menu took slightly longer
-                Thread.sleep(350);
-                incognitoTapped = clickNodeByQuery("New Incognito tab") || clickNodeByQuery("Incognito");
-            }
-            if (!incognitoTapped) {
-                return openUrlInBrowser(url);
-            }
-            Thread.sleep(600);
-
-            // 4. Focus URL bar & type URL + Enter
-            clickNodeByQuery("Search or type web address");
-            Thread.sleep(200);
-            if (!typeText(url, true)) {
-                AccessibilityNodeInfo root = getActiveAppRoot();
-                AccessibilityNodeInfo ed = findAnyEditable(root);
-                if (ed != null) {
-                    ed.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                    ed.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-                    Bundle args = new Bundle();
-                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, url);
-                    ed.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-                    Thread.sleep(150);
-                    ed.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
-                    return true;
-                }
-                return false;
-            }
+            if (rawUrl == null
+                    || !rawUrl.equals(Commands.uniqueUrl(rawUrl))
+                    || !androidx.browser.customtabs.CustomTabsClient.isEphemeralBrowsingSupported(
+                            this, pkg)) return false;
+            androidx.browser.customtabs.CustomTabsIntent tab =
+                    new androidx.browser.customtabs.CustomTabsIntent.Builder()
+                            .setEphemeralBrowsingEnabled(true)
+                            .build();
+            tab.intent
+                    .setPackage(pkg)
+                    .addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            tab.launchUrl(this, Uri.parse(rawUrl));
             return true;
-        } catch (Exception e) {
-            return openUrlInBrowser(url);
+        } catch (Exception ex) {
+            return false;
         }
     }
 
-    /** Runs a Google search directly inside Chrome. */
+    boolean openTool(boolean timer, String value) {
+        try {
+            Intent intent =
+                    timer
+                            ? new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                                    .putExtra(
+                                            android.provider.AlarmClock.EXTRA_LENGTH,
+                                            Integer.parseInt(value))
+                                    .putExtra(
+                                            android.provider.AlarmClock.EXTRA_MESSAGE,
+                                            "Riffli timer")
+                                    .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                            : new Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("geo:0,0?q=" + Uri.encode(value)));
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public boolean webSearch(String query) {
         String clean = (query == null || query.trim().isEmpty()) ? "" : query.trim();
         if (clean.isEmpty()) return false;
         return openUrlInBrowser("https://www.google.com/search?q=" + Uri.encode(clean));
     }
 
-    /** Opens Comments on a Reel/Short/Video/Post, types the comment, and taps Post/Send. */
-    public boolean commentOnCurrentMedia(String commentText) {
-        if (commentText == null || commentText.trim().isEmpty()) return false;
-        String text = commentText.trim();
-        AccessibilityNodeInfo root = getActiveAppRoot();
-        AccessibilityNodeInfo existingEdit = root != null ? findEditable(root) : null;
-        if (existingEdit == null) {
-            boolean opened = clickNodeByQuery("comment") || clickNodeByQuery("comments") || clickNodeByQuery("add a comment");
-            if (!opened) return false;
-            try { Thread.sleep(850); } catch (InterruptedException ignored) {}
-            clickNodeByQuery("add a comment");
-            try { Thread.sleep(450); } catch (InterruptedException ignored) {}
-        }
-        return typeText(text, false);
-    }
-
-    /** Finds and taps Add to Cart / Add to Bag / Add button, scrolling down up to 3 times if needed. */
-    public boolean addToCartOnScreen() {
-        String[] queries = new String[]{"add to cart", "add to bag", "add to basket", "add item", "buy now"};
-        for (int attempt = 0; attempt < 4; attempt++) {
-            for (String q : queries) {
-                if (clickNodeByQuery(q)) return true;
-            }
-            if (attempt < 3) {
-                performVerticalSwipe(true);
-                try { Thread.sleep(650); } catch (InterruptedException ignored) {}
-            }
-        }
-        return clickNodeByQuery("add");
-    }
-
-    /** Types and sends a DM in current chat, or taps Message/Share button on a profile/reel first. */
-    public boolean sendDmOnScreen(String message) {
-        if (message == null || message.trim().isEmpty()) return false;
-        String msg = message.trim();
-        AccessibilityNodeInfo root = getActiveAppRoot();
-        AccessibilityNodeInfo box = root != null ? findEditable(root) : null;
-        if (box == null) {
-            if (clickNodeByQuery("message") || clickNodeByQuery("send message") || clickNodeByQuery("chat")) {
-                try { Thread.sleep(950); } catch (InterruptedException ignored) {}
-            }
-        }
-        return typeText(msg, false);
-    }
-
-    /**
-     * If the user asks to analyze THEIR OWN profile while sitting on Reels/Feed (Instagram, YouTube, X, LinkedIn),
-     * automatically taps the Profile tab first and waits for the actual profile page to load!
-     */
-    public boolean navigateToOwnProfileIfNeeded() {
-        String pkg = lastPackage == null ? "" : lastPackage.toLowerCase(Locale.ROOT);
-        String visible = readVisibleChat();
-        String lower = visible == null ? "" : visible.toLowerCase(Locale.ROOT);
-        boolean alreadyOnProfile = lower.contains("edit profile") || lower.contains("share profile")
-            || (lower.contains("followers") && lower.contains("following"))
-            || lower.contains("manage videos") || lower.contains("view channel");
-        if (alreadyOnProfile) return false;
-
-        boolean tapped = false;
-        if (pkg.contains("instagram") || pkg.contains("twitter") || pkg.contains("linkedin") || pkg.contains("youtube") || pkg.contains("musically") || pkg.contains("tiktok")) {
-            tapped = clickNodeByQuery("profile") || clickNodeByQuery("you");
-            if (!tapped && pkg.contains("instagram")) {
-                DisplayMetrics dm = getResources().getDisplayMetrics();
-                tapped = tapAt(Math.round(dm.widthPixels * 0.90f), Math.round(dm.heightPixels * 0.955f));
-            }
-        }
-        if (tapped) {
-            try { Thread.sleep(1350); } catch (InterruptedException ignored) {}
-        }
-        return tapped;
-    }
-
-    /** Expands YouTube video description ("...more") briefly if visible so AI gets richer context for video summaries. */
-    public void expandYouTubeDescriptionIfVisible() {
-        String pkg = lastPackage == null ? "" : lastPackage.toLowerCase(Locale.ROOT);
-        if (!pkg.contains("youtube")) return;
-        if (clickNodeByQuery("...more") || clickNodeByQuery("more")) {
-            try { Thread.sleep(600); } catch (InterruptedException ignored) {}
-        }
-    }
-
     private AccessibilityNodeInfo findFirstYouTubeVideo(AccessibilityNodeInfo n, int screenH) {
         if (n == null || !n.isVisibleToUser()) return null;
         Rect r = new Rect();
         n.getBoundsInScreen(r);
-        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().toLowerCase(Locale.ROOT);
-        if (r.top > Math.round(screenH * 0.14f) && r.bottom < Math.round(screenH * 0.72f) && r.height() > Math.round(screenH * 0.08f)) {
-            if (desc.contains("play video") || desc.contains("views") || desc.contains("minutes") || desc.contains("seconds") || desc.contains("go to channel")) {
+        String desc =
+                n.getContentDescription() == null
+                        ? ""
+                        : n.getContentDescription().toString().toLowerCase(Locale.ROOT);
+        if (r.top > Math.round(screenH * 0.14f)
+                && r.bottom < Math.round(screenH * 0.72f)
+                && r.height() > Math.round(screenH * 0.08f)) {
+            if (desc.contains("play video")
+                    || desc.contains("views")
+                    || desc.contains("minutes")
+                    || desc.contains("seconds")
+                    || desc.contains("go to channel")) {
                 return n;
             }
         }
@@ -1187,15 +1707,23 @@ public class RiffAccessibilityService extends AccessibilityService {
         return null;
     }
 
-    /** Produces a compact map of up to 45 interactive UI elements with (x, y) coordinates for AI action planning. */
+    /**
+     * Produces a compact map of up to 45 interactive UI elements with (x, y) coordinates for AI
+     * action planning.
+     */
     public String dumpInteractiveElements() {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null) return "";
         DisplayMetrics dm = getResources().getDisplayMetrics();
         String pkg = root.getPackageName() == null ? lastPackage : root.getPackageName().toString();
         StringBuilder sb = new StringBuilder();
-        sb.append("Screen: ").append(dm.widthPixels).append("x").append(dm.heightPixels)
-          .append(" | App: ").append(pkg).append('\n');
+        sb.append("Screen: ")
+                .append(dm.widthPixels)
+                .append("x")
+                .append(dm.heightPixels)
+                .append(" | App: ")
+                .append(pkg)
+                .append('\n');
         List<String> lines = new ArrayList<>();
         collectInteractive(root, lines, 60);
         for (String l : lines) sb.append(l).append('\n');
@@ -1206,7 +1734,10 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (n == null || out.size() >= limit || !n.isVisibleToUser() || n.isPassword()) return;
         boolean interactive = n.isClickable() || n.isEditable();
         String txt = n.getText() == null ? "" : n.getText().toString().trim();
-        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim();
+        String desc =
+                n.getContentDescription() == null
+                        ? ""
+                        : n.getContentDescription().toString().trim();
         String label = !txt.isEmpty() ? txt : desc;
         if (interactive) {
             Rect r = new Rect();
@@ -1217,7 +1748,16 @@ public class RiffAccessibilityService extends AccessibilityService {
                     if (label.length() > 42) label = label.substring(0, 42) + "…";
                     label = label.replace('\n', ' ');
                     String kind = n.isEditable() ? "input" : "btn";
-                    out.add("- [" + kind + "] \"" + label + "\" @(" + r.centerX() + "," + r.centerY() + ")");
+                    out.add(
+                            "- ["
+                                    + kind
+                                    + "] \""
+                                    + label
+                                    + "\" @("
+                                    + r.centerX()
+                                    + ","
+                                    + r.centerY()
+                                    + ")");
                 } else if (cls.contains("Image") && r.width() >= 90 && r.height() >= 90) {
                     out.add("- [photo] \"Tile\" @(" + r.centerX() + "," + r.centerY() + ")");
                 }
@@ -1230,57 +1770,130 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     // ==================== SCREENSHOT & SCREEN READING ====================
 
-    /** Captures a compressed JPEG data URL of the current display on Android 11+ (call off main thread). */
-    public String captureScreenshotDataUrl() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
-        final CountDownLatch latch = new CountDownLatch(1);
-        final AtomicReference<String> out = new AtomicReference<>(null);
-        try {
-            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
-                @Override public void onSuccess(ScreenshotResult screenshot) {
-                    HardwareBuffer hw = null;
-                    Bitmap wrapped = null;
-                    Bitmap soft = null;
-                    Bitmap scaled = null;
-                    try {
-                        hw = screenshot.getHardwareBuffer();
-                        ColorSpace cs = screenshot.getColorSpace();
-                        wrapped = Bitmap.wrapHardwareBuffer(hw, cs);
-                        if (wrapped != null) {
-                            soft = wrapped.copy(Bitmap.Config.ARGB_8888, false);
-                            int w = soft.getWidth();
-                            int h = soft.getHeight();
-                            int maxW = 720;
-                            Bitmap target = soft;
-                            if (w > maxW && w > 0) {
-                                int nh = Math.max(1, Math.round(h * (maxW / (float) w)));
-                                scaled = Bitmap.createScaledBitmap(soft, maxW, nh, true);
-                                target = scaled;
+    private static final java.util.concurrent.ExecutorService frames =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    Bitmap capturePixels(String pkg) {
+        if (Build.VERSION.SDK_INT < 30 || !matches(pkg)) return null;
+        CountDownLatch wait = new CountDownLatch(1);
+        AtomicReference<Bitmap> result = new AtomicReference<>();
+        TakeScreenshotCallback callback =
+                new TakeScreenshotCallback() {
+                    public void onSuccess(ScreenshotResult s) {
+                        try (HardwareBuffer buffer = s.getHardwareBuffer()) {
+                            Bitmap hardware = Bitmap.wrapHardwareBuffer(buffer, s.getColorSpace());
+                            if (hardware != null) {
+                                result.set(hardware.copy(Bitmap.Config.ARGB_8888, false));
+                                hardware.recycle();
                             }
-                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                            target.compress(Bitmap.CompressFormat.JPEG, 66, baos);
-                            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                            out.set("data:image/jpeg;base64," + b64);
+                        } catch (Exception ignored) {
+                        } finally {
+                            wait.countDown();
                         }
-                    } catch (Exception ignored) {
-                    } finally {
-                        if (scaled != null && scaled != soft) scaled.recycle();
-                        if (soft != null) soft.recycle();
-                        if (wrapped != null) wrapped.recycle();
-                        if (hw != null) hw.close();
-                        latch.countDown();
                     }
-                }
-                @Override public void onFailure(int errorCode) {
-                    latch.countDown();
-                }
-            });
-            latch.await(2500, TimeUnit.MILLISECONDS);
-        } catch (Exception ignored) {}
-        return out.get();
+
+                    public void onFailure(int e) {
+                        wait.countDown();
+                    }
+                };
+        try {
+            if (Build.VERSION.SDK_INT >= 34)
+                takeScreenshotOfWindow(getActiveAppRoot().getWindowId(), frames, callback);
+            else takeScreenshot(Display.DEFAULT_DISPLAY, frames, callback);
+            if (wait.await(2100, TimeUnit.MILLISECONDS) && matches(pkg)) return result.get();
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
-    /** Controlled 60% vertical swipe for overlapping multi-frame scans (never skips a gallery row!). */
+    static String encodePhoto(Bitmap b) {
+        float scale = Math.min(1f, 1440f / Math.max(b.getWidth(), b.getHeight()));
+        Bitmap small =
+                Bitmap.createScaledBitmap(
+                        b,
+                        Math.max(1, Math.round(b.getWidth() * scale)),
+                        Math.max(1, Math.round(b.getHeight() * scale)),
+                        true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int quality : new int[] {84, 68, 50}) {
+            out.reset();
+            small.compress(Bitmap.CompressFormat.JPEG, quality, out);
+            if (out.size() < 1080000) break;
+        }
+        if (small != b) small.recycle();
+        return out.size() < 1080000
+                ? "data:image/jpeg;base64,"
+                        + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                : null;
+    }
+
+    public String captureScreenshotDataUrl() {
+        Bitmap frame = capturePixels(lastPackage);
+        if (frame == null) return null;
+        try {
+            return encodePhoto(frame);
+        } finally {
+            frame.recycle();
+        }
+    }
+
+    String playMove(String pkg, String move, java.util.function.BooleanSupplier live) {
+        if (!pkg.toLowerCase(Locale.ROOT).matches(".*(chess|lichess|shatranj).*"))
+            return "Open a chess practice board first. I won’t search YouTube.";
+        if (Build.VERSION.SDK_INT < 34)
+            return "Board control requires Android 14 window capture. No move made.";
+        if (visibleLabels()
+                .toLowerCase(Locale.ROOT)
+                .matches("(?s).*\\b(rated|ranked|tournament|online match)\\b.*"))
+            return "Use a practice board for assisted moves.";
+        Bitmap before = capturePixels(pkg);
+        if (before == null) return "The board is hidden or protected. No move made.";
+        Bitmap after = null;
+        try {
+            BoardProbe board =
+                    BoardProbe.locate(before.getWidth(), before.getHeight(), before::getPixel);
+            if (board == null) return "I need a full, upright board. No move made.";
+            if (move.isEmpty()) {
+                if (!board.atStart())
+                    return "This isn’t a clear starting position. Specify a move like “e2 to e4” on"
+                            + " a white-side practice board.";
+                move = "e2e4";
+            }
+            String from = move.substring(0, 2), to = move.substring(2);
+            if (!board.hasWhite(from) || !board.empty(to))
+                return "I can’t confirm a white piece and empty destination. No move made.";
+            Rect bounds = new Rect();
+            getActiveAppRoot().getBoundsInScreen(bounds);
+            if (Math.abs(bounds.width() - before.getWidth()) > 4
+                    || Math.abs(bounds.height() - before.getHeight()) > 4)
+                return "Resize to a full-screen board first.";
+            if (!live.getAsBoolean()
+                    || !matches(pkg)
+                    || !dragFromTo(
+                            bounds.left + board.file(from),
+                            bounds.top + board.rank(from),
+                            bounds.left + board.file(to),
+                            bounds.top + board.rank(to),
+                            350)) return "Move interrupted. Check the board.";
+            android.os.SystemClock.sleep(620);
+            after = capturePixels(pkg);
+            if (after != null
+                    && board.moved(
+                            BoardProbe.locate(after.getWidth(), after.getHeight(), after::getPixel),
+                            from,
+                            to)) return "Verified on the board · " + from + " → " + to;
+            return "Couldn’t verify "
+                    + from
+                    + " → "
+                    + to
+                    + ". Check the board. I won’t retry automatically.";
+        } finally {
+            before.recycle();
+            if (after != null) after.recycle();
+        }
+    }
+
+    /** Deliberately overlapping viewports. */
     private boolean performDeepScrollSwipe(boolean scrollDown) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float x = dm.widthPixels * 0.5f;
@@ -1289,21 +1902,27 @@ public class RiffAccessibilityService extends AccessibilityService {
         Path path = new Path();
         path.moveTo(x, startY);
         path.lineTo(x, endY);
-        GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 340);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 340);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
-    /** Captures visible text, interactive UI map, and up to 4 overlapping scrolled visual screenshots. */
-    public ScreenScanResult deepScanScreen(boolean shouldScroll, int maxPages) {
-        int pages = shouldScroll ? Math.max(1, Math.min(4, maxPages)) : 1;
+    /**
+     * Captures visible text, interactive UI map, and up to 4 overlapping scrolled visual
+     * screenshots.
+     */
+    public ScreenScanResult deepScanScreen(String pkg, java.util.function.BooleanSupplier live) {
+        int pages = 4;
         StringBuilder allText = new StringBuilder();
         Set<String> seen = new HashSet<>();
         List<String> images = new ArrayList<>();
-        String interactive = dumpInteractiveElements();
+        String interactive = "";
         int scrolledSteps = 0;
 
         for (int p = 0; p < pages; p++) {
-            String pageText = readVisibleChat();
+            if (!live.getAsBoolean() || !matches(pkg)) break;
+            String pageText = visibleLabels();
+            if (checkRestrictedScreen(pageText, pkg) != null) break;
             if (!pageText.isEmpty()) {
                 if (p > 0) allText.append("--- scrolled page ").append(p + 1).append(" ---\n");
                 for (String line : pageText.split("\n")) {
@@ -1311,17 +1930,26 @@ public class RiffAccessibilityService extends AccessibilityService {
                 }
             }
             String shot = captureScreenshotDataUrl();
-            if (shot != null) images.add(shot);
+            if (shot == null || !matches(pkg) || images.contains(shot)) break;
+            images.add(shot);
             if (p == pages - 1 || allText.length() > 8000) break;
-            if (!performDeepScrollSwipe(true)) break;
+            if (!live.getAsBoolean() || !matches(pkg) || !performDeepScrollSwipe(true)) break;
             scrolledSteps++;
-            try { Thread.sleep(620); } catch (InterruptedException ignored) { break; }
+            try {
+                Thread.sleep(620);
+            } catch (InterruptedException ignored) {
+                break;
+            }
         }
 
-        // Smoothly swipe back up so the user returns right where they started.
+        // Best effort return on the same app only.
         for (int s = 0; s < scrolledSteps; s++) {
-            if (!performDeepScrollSwipe(false)) break;
-            try { Thread.sleep(360); } catch (InterruptedException ignored) { break; }
+            if (!live.getAsBoolean() || !matches(pkg) || !performDeepScrollSwipe(false)) break;
+            try {
+                Thread.sleep(360);
+            } catch (InterruptedException ignored) {
+                break;
+            }
         }
 
         String text = allText.length() > 8500 ? allText.substring(0, 8500) : allText.toString();
@@ -1330,9 +1958,11 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     public String readVisibleChat() {
         AccessibilityNodeInfo root = getActiveAppRoot();
-        if (root == null || root.getPackageName() == null || !allowed(root.getPackageName().toString())) return "";
+        if (root == null
+                || root.getPackageName() == null
+                || !allowed(root.getPackageName().toString())) return "";
         String pkg = root.getPackageName().toString();
-        boolean generalScreen = ASSISTANT_APPS.contains(pkg) || pkg.contains("gallery") || !CHAT_APPS.contains(pkg);
+        boolean generalScreen = !lastDetectedChatMode && !CHAT_APPS.contains(pkg);
         AccessibilityNodeInfo composer = findEditable(root);
         Rect screen = new Rect();
         root.getBoundsInScreen(screen);
@@ -1346,7 +1976,10 @@ public class RiffAccessibilityService extends AccessibilityService {
         collect(root, messages, screen, composerTop, generalScreen || composer == null);
         if (generalScreen || composer == null) {
             if (messages.isEmpty()) return "";
-            StringBuilder out = new StringBuilder("VISIBLE_SCREEN_ONLY; user explicitly requested help.\nSCREEN_CONTENT:\n");
+            StringBuilder out =
+                    new StringBuilder(
+                            "VISIBLE_SCREEN_ONLY; user explicitly requested help.\n"
+                                    + "SCREEN_CONTENT:\n");
             int budget = 3800;
             for (ChatSnapshot.Message m : messages) {
                 if (m.text.length() + 1 > budget) break;
@@ -1356,30 +1989,37 @@ public class RiffAccessibilityService extends AccessibilityService {
             return out.toString();
         }
         String formatted = ChatSnapshot.format(messages);
-        if (!formatted.isEmpty()) return formatted;
-        // Fallback for self-chats, outgoing-last chats, or chats where message IDs lack incoming/outgoing labels.
-        if (!messages.isEmpty()) {
-            List<ChatSnapshot.Message> sorted = new ArrayList<>(messages);
-            sorted.sort(Comparator.comparingInt((ChatSnapshot.Message m) -> m.top).thenComparingInt(m -> m.left));
-            StringBuilder fb = new StringBuilder("VISIBLE_CHAT_ONLY;\nRECENT_CONTEXT:\n");
-            int start = Math.max(0, sorted.size() - 8);
-            for (int i = start; i < sorted.size(); i++) {
-                ChatSnapshot.Message m = sorted.get(i);
-                fb.append(m.speaker).append(": ").append(m.text.replace('\n', ' ')).append('\n');
-            }
-            return fb.toString();
+        if (!formatted.isEmpty()) {
+            ChatSnapshot.Message newest =
+                    java.util.Collections.max(messages, Comparator.comparingInt(m -> m.top));
+            if ("ME".equals(newest.speaker)) return "";
+            return formatted;
         }
         return "";
     }
 
-    private void collect(AccessibilityNodeInfo n, List<ChatSnapshot.Message> out, Rect screen, int composerTop, boolean generalScreen) {
+    private void collect(
+            AccessibilityNodeInfo n,
+            List<ChatSnapshot.Message> out,
+            Rect screen,
+            int composerTop,
+            boolean generalScreen) {
         if (n == null || n.isPassword() || n.isEditable() || !n.isVisibleToUser()) return;
         Rect nodeRect = new Rect();
         n.getBoundsInScreen(nodeRect);
-        if (nodeRect.bottom <= screen.top || nodeRect.top >= screen.bottom || nodeRect.right <= screen.left || nodeRect.left >= screen.right) return;
+        if (nodeRect.bottom <= screen.top
+                || nodeRect.top >= screen.bottom
+                || nodeRect.right <= screen.left
+                || nodeRect.left >= screen.right) return;
         CharSequence t = n.getText();
-        if ((t == null || t.toString().trim().isEmpty()) && generalScreen && n.getContentDescription() != null) t = "[" + n.getContentDescription() + "]";
-        if (t != null && (n.getChildCount() == 0 || generalScreen && n.getContentDescription() != null && n.getText() == null)) {
+        if ((t == null || t.toString().trim().isEmpty())
+                && generalScreen
+                && n.getContentDescription() != null) t = "[" + n.getContentDescription() + "]";
+        if (t != null
+                && (n.getChildCount() == 0
+                        || generalScreen
+                                && n.getContentDescription() != null
+                                && n.getText() == null)) {
             String text = t.toString().trim();
             Rect bounds = new Rect();
             n.getBoundsInScreen(bounds);
@@ -1392,24 +2032,62 @@ public class RiffAccessibilityService extends AccessibilityService {
                 if (parentId != null) ids += " " + parentId;
                 Rect candidate = new Rect();
                 parent.getBoundsInScreen(candidate);
-                if (candidate.width() >= bounds.width() && candidate.width() < screen.width() * .85 && candidate.top >= screen.top && candidate.bottom <= composerTop) bubbleBounds.set(candidate);
+                if (candidate.width() >= bounds.width()
+                        && candidate.width() < screen.width() * .85
+                        && candidate.top >= screen.top
+                        && candidate.bottom <= composerTop) bubbleBounds.set(candidate);
                 parent = parent.getParent();
             }
-            boolean messageNode = generalScreen || ids.toLowerCase(Locale.ROOT).matches(".*(message|msg|bubble|chat_text|incoming|outgoing).*");
-            if (!text.isEmpty() && text.length() < 1200 && !isNoise(text) && messageNode && bounds.top > screen.top + Math.round(48 * getResources().getDisplayMetrics().density) && bounds.bottom <= composerTop && !bounds.isEmpty()) {
-                boolean rtl = getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
-                String speaker = generalScreen ? "UNKNOWN" : ChatSnapshot.speaker(ids, bubbleBounds.left, bubbleBounds.right, screen.left, screen.right, rtl);
+            boolean messageNode =
+                    generalScreen
+                            || !ids.toLowerCase(Locale.ROOT)
+                                            .matches(
+                                                    ".*(pinned|toolbar|quoted|timestamp|header|sender_name|status_bar|action_bar).*")
+                                    && (ids.toLowerCase(Locale.ROOT)
+                                                    .matches(
+                                                            ".*(message|msg|bubble|chat_text|incoming|outgoing|direct_text|chat_item).*")
+                                            || (lastDetectedChatMode
+                                                    && ids.trim().isEmpty()
+                                                    && bounds.top > screen.height() * .22));
+            if (!text.isEmpty()
+                    && text.length() < 1200
+                    && !isNoise(text)
+                    && messageNode
+                    && bounds.top
+                            > screen.top
+                                    + Math.round(48 * getResources().getDisplayMetrics().density)
+                    && bounds.bottom <= composerTop
+                    && !bounds.isEmpty()) {
+                boolean rtl =
+                        getResources().getConfiguration().getLayoutDirection()
+                                == android.view.View.LAYOUT_DIRECTION_RTL;
+                String speaker =
+                        generalScreen
+                                ? "UNKNOWN"
+                                : ChatSnapshot.speaker(
+                                        ids,
+                                        bubbleBounds.left,
+                                        bubbleBounds.right,
+                                        screen.left,
+                                        screen.right,
+                                        rtl);
                 boolean duplicate = false;
-                for (ChatSnapshot.Message m : out) if (m.top == bounds.top && m.text.equals(text)) duplicate = true;
-                if (!duplicate) out.add(new ChatSnapshot.Message(text, speaker, bounds.top, bounds.left));
+                for (ChatSnapshot.Message m : out)
+                    if (m.top == bounds.top && m.text.equals(text)) duplicate = true;
+                if (!duplicate)
+                    out.add(new ChatSnapshot.Message(text, speaker, bounds.top, bounds.left));
             }
         }
-        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, screen, composerTop, generalScreen);
+        for (int i = 0; i < n.getChildCount(); i++)
+            collect(n.getChild(i), out, screen, composerTop, generalScreen);
     }
 
     private boolean isNoise(String s) {
         String low = s.toLowerCase(Locale.ROOT);
-        return NOISE_LABELS.contains(low) || NOISE_TIME.matcher(s).matches() || low.startsWith("last seen") || low.startsWith("active ");
+        return NOISE_LABELS.contains(low)
+                || NOISE_TIME.matcher(s).matches()
+                || low.startsWith("last seen")
+                || low.startsWith("active ");
     }
 
     public boolean insertIntoMessageBox(String text) {
@@ -1421,7 +2099,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) {
             String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
             String hint = String.valueOf(n.getHintText()).toLowerCase(Locale.ROOT);
-            if (!id.contains("search") && !hint.contains("search")) return n;
+            if (!searchLabel(n) && !isSecret(n)) return n;
         }
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo f = findEditable(n.getChild(i));

@@ -4,5 +4,5 @@
     <string name="title_activity_main">Riffli</string>
     <string name="package_name">app.riffli</string>
     <string name="custom_url_scheme">app.riffli</string>
-    <string name="riff_a11y_desc">Riff reads the chat on your screen ONLY when you tap the Riff bubble, to suggest replies. It can type a reply you pick into the message box. It never sends messages, never runs in the background and never stores your chats.</string>
+    <string name="riff_a11y_desc">Riffli checks the active app to show its bubble. Your commands can read visible text, capture a screen for AI help, insert a draft, navigate, scroll or count feed changes. You choose when to send messages. Disable this service in Android Settings.</string>
 </resources>

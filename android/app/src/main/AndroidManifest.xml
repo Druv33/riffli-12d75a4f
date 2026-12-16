@@ -4,13 +4,17 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <intent>
             <action android:name="android.intent.action.SEARCH" />
         </intent>
         <intent>
-            <action android:name="android.speech.RecognitionService" />
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -64,7 +68,10 @@
             android:launchMode="singleInstance"
             android:exported="false" />
 
-        <service android:name=".RiffBubbleService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
+        <activity android:name=".AttachmentActivity" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
+        <service android:name=".HandsFreeService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".RiffBubbleService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating reply and voice screen assistant bubble" />
         </service>
 
@@ -87,6 +94,7 @@
 
     <!-- Permissions -->
 
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

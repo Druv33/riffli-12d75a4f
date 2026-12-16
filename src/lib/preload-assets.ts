@@ -25,8 +25,9 @@ import aisle from "@/assets/aisle-icon.png.asset.json";
 import badoo from "@/assets/badoo-icon.png.asset.json";
 import okcupid from "@/assets/okcupid-icon.png.asset.json";
 
-const MASCOT_URLS = [happy.url, thinking.url, wink.url, sleep.url, pro.url];
+const MASCOT_URLS = [happy.url];
 const ICON_URLS = [
+  thinking.url, wink.url, sleep.url, pro.url,
   whatsapp.url, instagram.url, gmail.url, tinder.url, bumble.url, hinge.url,
   telegram.url, linkedin.url, xIcon.url, snapchat.url, discord.url, slack.url,
   facebook.url, messenger.url, teams.url, signal.url, gMessages.url,
@@ -39,10 +40,11 @@ let started = false;
 export function preloadCoreAssets(): void {
   if (started || typeof window === "undefined") return;
   started = true;
-  // Priority 1: All 5 Riff mascot poses immediately
+  // Priority 1: First onboarding pose immediately
   for (const url of MASCOT_URLS) {
     const img = new Image();
     img.decoding = "async";
+    img.fetchPriority = "high";
     img.src = url;
   }
   // Priority 2: Platform icons right after first paint
@@ -50,12 +52,13 @@ export function preloadCoreAssets(): void {
     for (const url of ICON_URLS) {
       const img = new Image();
       img.decoding = "async";
+      img.fetchPriority = "low";
       img.src = url;
     }
   };
   if ("requestIdleCallback" in window) {
     (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
-      .requestIdleCallback(warmIcons, { timeout: 600 });
+      .requestIdleCallback(warmIcons, { timeout: 2200 });
   } else {
     setTimeout(warmIcons, 120);
   }

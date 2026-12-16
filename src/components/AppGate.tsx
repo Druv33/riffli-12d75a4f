@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
+import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
 import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
 
 export function AppGate({ children }: { children: ReactNode }) {
@@ -22,7 +22,7 @@ export function AppGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || !isAndroidApp() || !session || localStorage.getItem(`riffli-setup:${session.user.id}`) || window.location.pathname === "/setup") return;
     RiffNative.status().then((st) => {
-      if (st.overlay && st.background && st.reader) {
+      if (st.overlay && st.reader) {
         localStorage.setItem(`riffli-setup:${session.user.id}`, "1");
         return;
       }
@@ -45,14 +45,20 @@ export function AppGate({ children }: { children: ReactNode }) {
           refreshToken: session.refresh_token || "",
           supabaseUrl: supa.supabaseUrl,
           supabaseKey: supa.supabaseKey,
-          customApiKey: getSavedGeminiKey(),
           userId: session.user.id,
           autoMemory: local.autoMemory,
           apps: account.data?.apps ?? [],
         });
       }
     }).catch(() => {});
-  }, [ready, session?.access_token, session?.refresh_token, local.style, local.language, account.data?.apps]);
+  }, [ready, session?.access_token, session?.refresh_token, local.style, local.language, local.autoMemory, account.data?.apps]);
+
+  useEffect(() => {
+    const balance=account.data?.balance;
+    if(ready && isAndroidApp() && typeof balance==="number" && Number.isInteger(balance) && !account.isFetching) {
+      void RiffNative.syncCredits({ balance }).catch(()=>{});
+    }
+  }, [ready,account.isFetching,account.data?.balance]);
 
   if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
   if (loading) return <Loading />;

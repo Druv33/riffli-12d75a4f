@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { BadgeCheck, Check, ChevronRight, Lock, X } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
-import { Riff as RiffNative, getSavedGeminiKey, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
 import { useStore } from "@/lib/store";
 import { useAccount } from "@/lib/account";
 import { AppGate } from "@/components/AppGate";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/setup")({
 type Key = "overlay" | "background" | "reader";
 const STEPS: { key: Key; title: string; sub: string; setting: string; steps: string[] }[] = [
   { key: "overlay", title: "Display over other apps", sub: "To show Riff on your chats & apps", setting: "Display over other apps", steps: ['Find and tap "Riffli" in the list', 'Turn on "Allow display over other apps"', "Press Back to return to Riffli"] },
-  { key: "background", title: "Background", sub: "To keep Riff ready anytime", setting: "Battery", steps: ['Tap "Allow" on the battery pop-up'] },
+  { key: "background", title: "Background (optional)", sub: "Helps on phones with battery limits", setting: "Battery", steps: ['Tap "Allow" on the battery pop-up'] },
   { key: "reader", title: "Accessibility", sub: "To read chats, scan screens & scroll", setting: "Accessibility", steps: ['Tap "Downloaded apps" (or Installed apps)', 'Tap "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
 ];
 
@@ -76,7 +76,7 @@ function Setup() {
   }, [native, refresh]);
 
   const done = { overlay: st.overlay, background: !!st.background, reader: st.reader };
-  const current = STEPS.find((x) => !done[x.key])?.key ?? null;
+  const current = STEPS.find((x) => x.key !== "background" && !done[x.key])?.key ?? null;
 
   const allow = (k: Key) => {
     haptic();
@@ -126,7 +126,6 @@ function Setup() {
       refreshToken: account.session.refresh_token || "",
       supabaseUrl: supa.supabaseUrl,
       supabaseKey: supa.supabaseKey,
-      customApiKey: getSavedGeminiKey(),
       userId: account.session.user.id,
       apps: account.data?.apps ?? [],
     });
@@ -146,7 +145,7 @@ function Setup() {
         <div className="mt-8 space-y-1">
           {STEPS.map((x, i) => {
             const ok = done[x.key];
-            const locked = !ok && current !== x.key;
+            const locked = x.key !== "background" && !ok && current !== x.key;
             const checking = busy === x.key;
             return (
               <div key={x.key} style={{ animationDelay: `${i * 80}ms` }} className={`anim-pop flex items-center gap-3 py-3 transition-opacity ${locked ? "opacity-35" : ""}`}>
@@ -194,8 +193,8 @@ function Setup() {
       {disclosure && (
         <Sheet onClose={() => setDisclosure(false)}>
           <h2 className="text-2xl font-extrabold leading-tight">Allow Accessibility so Riff can assist you</h2>
-          <p className="mt-3 font-semibold text-muted-foreground">Riffli uses Accessibility only when you tap the Riff bubble: it reads visible chats to suggest replies, inserts your chosen reply, or scans/scrolls the screen when you ask Assistant for help. Riff pauses automatically on 18+ or banking screens, never sends messages on its own, and never reads passwords.</p>
-          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Screen content is sent to AI only when you tap Riff.</p>
+          <p className="mt-3 font-semibold text-muted-foreground">Accessibility checks which app is visible and whether a chat box is open. Your commands can read visible messages, capture the app window, insert a draft, search or swipe. The Reel counter uses local scroll events and labels while enabled. A shopping request can find products and tap Add after you choose one. You complete checkout. The Home screen bubble can be disabled in Apps. You review and send messages.</p>
+          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Reply and screen requests may send visible content to the AI service, including requests made by voice.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
             <Button variant="ghost" onClick={() => { setDisclosure(false); openSettings("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
@@ -208,7 +207,7 @@ function Setup() {
           <ul className="mt-4 space-y-3 font-semibold text-muted-foreground">
             <li><b className="text-foreground">Display over other apps</b> — shows the floating Riff bubble on WhatsApp, Instagram, Gallery, and other apps you enable.</li>
             <li><b className="text-foreground">Background</b> — keeps Riff from being closed by battery saver.</li>
-            <li><b className="text-foreground">Accessibility</b> — when you tap Riff, it reads the visible chat, inserts your chosen reply, or analyzes/scrolls your screen on command. You always stay in control.</li>
+            <li><b className="text-foreground">Accessibility</b> — on a tap or voice request, it reads the visible chat, inserts your chosen reply, or analyzes/scrolls your screen on command. You always stay in control.</li>
           </ul>
           <Button variant="ghost" onClick={() => setWhy(false)} className="btn-3d mt-6 h-14 w-full rounded-full font-black">Got it</Button>
         </Sheet>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronRight, Layers, Battery, Accessibility, Mic } from "lucide-react";
-import { toast } from "sonner";
+import { Check, ChevronRight, Layers, Battery, Accessibility } from "lucide-react";
+
 import { Riff, isAndroidApp, type RiffStatus } from "@/lib/native";
 
 export function PermissionSettings() {
@@ -26,20 +26,6 @@ export function PermissionSettings() {
     { title: "Accessibility", Icon: Accessibility, granted: status?.reader },
   ];
 
-  const handleMicTap = async () => {
-    if (!native) {
-      toast("Open Riffli on Android to allow voice assistant");
-      return;
-    }
-    try {
-      await Riff.requestMicrophone();
-      setTimeout(refresh, 400);
-      setTimeout(refresh, 1200);
-    } catch {
-      toast.error("Allow Microphone in Android App Info");
-    }
-  };
-
   return (
     <section className="mt-6">
       <h2 className="section-label">Permissions</h2>
@@ -54,14 +40,6 @@ export function PermissionSettings() {
             {granted ? <Check className="size-4 text-accent-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
           </Link>
         ))}
-        <button type="button" onClick={handleMicTap} className="flex min-h-16 w-full items-center gap-3 py-3 text-left">
-          <span className="grid size-10 place-items-center rounded-xl bg-muted"><Mic className="size-5" /></span>
-          <span className="min-w-0 flex-1 text-sm font-semibold">Microphone (Voice Assistant)</span>
-          <span className={`text-xs font-semibold ${status?.mic ? "text-accent-foreground" : "text-muted-foreground"}`}>
-            {native ? status ? status.mic ? "Allowed" : "Tap to allow" : "Checking…" : "Android only"}
-          </span>
-          {status?.mic ? <Check className="size-4 text-accent-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
-        </button>
       </div>
     </section>
   );

@@ -1,10 +1,11 @@
 export const PLATFORMS: Record<string, string[]> = {
+  Device: ["Home screen"],
   Messaging: ["WhatsApp", "WhatsApp Business", "Telegram", "Signal", "Google Messages", "Messenger", "Discord"],
   Social: ["Instagram", "Snapchat", "X", "Facebook"],
   Dating: ["Tinder", "Bumble", "Hinge", "OkCupid", "Badoo", "Aisle", "Other dating"],
   Professional: ["LinkedIn", "Slack", "Teams", "Gmail", "Business chat"],
   "Photos & media": ["Gallery", "Google Photos", "YouTube", "Threads", "Pinterest", "Files"],
-  "Work & shopping": ["Chrome", "ChatGPT", "Gemini", "Claude", "Google Keep", "Google Docs", "Amazon", "Flipkart"],
+  "Work & shopping": ["Chrome", "ChatGPT", "Gemini", "Claude", "Google Keep", "Google Docs", "Amazon", "Flipkart", "Blinkit"],
   Other: ["Other App"],
 };
 export const TONES = ["Auto", "Natural", "Friendly", "Funny", "Witty", "Playful", "Confident", "Romantic", "Caring", "Professional", "Polite", "Direct", "Calm", "Mature"];

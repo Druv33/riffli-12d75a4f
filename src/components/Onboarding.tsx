@@ -97,7 +97,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const advance = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     const from = step;
-    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 380);
+    advanceTimer.current = setTimeout(() => setStep((s) => (s === from ? s + 1 : s)), 145);
   };
 
   const chooseSampleReply = (replyIndex: number) => {
@@ -108,7 +108,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     const count = Object.keys(nextPicks).length;
     if (count < CALIBRATION_TARGET) {
       const nextScenario = (sample + 1) % SAMPLE.length;
-      advanceTimer.current = setTimeout(() => setSample(nextScenario), 320);
+      advanceTimer.current = setTimeout(() => setSample(nextScenario), 140);
     }
   };
 

@@ -7,7 +7,6 @@ import { refundCredit, reserveCredit } from "./auth-api";
 const schema = z.object({
   text: z.string().max(6000),
   image: z.string().max(8_000_000).optional(),
-  customApiKey: z.string().max(200).optional(),
   platform: z.string().max(40),
   tone: z.string().max(40),
   goal: z.string().max(80),
@@ -30,18 +29,48 @@ export const getReplies = createServerFn({ method: "POST" })
     return v;
   })
   .handler(async ({ data, context }) => {
+    const ref = context.userId + ":" + crypto.randomUUID();
     let reservation;
     try {
-      reservation = await reserveCredit(context.supabase, context.userId, data.reference);
+      reservation = await reserveCredit(context.supabase, context.userId, ref);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const noCredits = message.includes("NO_CREDITS");
-      return { language: "", script: "", meaning: "", summary: "", detectedTone: "", detectedMood: "", nextStep: "", suggestions: [], error: noCredits ? "You're out of credits. Choose a top-up to continue." : "Could not verify your credits. Try again.", errorCode: noCredits ? "NO_CREDITS" as const : "GENERATION_FAILED" as const };
+      const message = String((error as { message?: string })?.message ?? error);
+      const noCredits = /NO_CREDITS|insufficient|not enough|zero credits|out of credits/i.test(
+        message,
+      );
+      return {
+        language: "",
+        script: "",
+        meaning: "",
+        summary: "",
+        detectedTone: "",
+        detectedMood: "",
+        nextStep: "",
+        suggestions: [],
+        error: noCredits
+          ? "You're out of credits. Choose a top-up to continue."
+          : "Could not verify your credits. Try again.",
+        errorCode: noCredits ? ("NO_CREDITS" as const) : ("GENERATION_FAILED" as const),
+      };
     }
-    const result = await generateReplies(data);
+    let result;
+    try {
+      result = await generateReplies(data);
+    } catch (e) {
+      await refundCredit(context.supabase, context.userId, ref);
+      throw e;
+    }
+    if (result.blocked) {
+      await refundCredit(context.supabase, context.userId, ref);
+      return {
+        ...result,
+        error: "Riff paused on sensitive content.",
+        errorCode: "GENERATION_FAILED" as const,
+      };
+    }
     if (result.error || !result.suggestions.length) {
-      await refundCredit(context.supabase, context.userId, data.reference);
-      return { ...result, errorCode: result.errorCode ?? "GENERATION_FAILED" as const };
+      await refundCredit(context.supabase, context.userId, ref);
+      return { ...result, errorCode: result.errorCode ?? ("GENERATION_FAILED" as const) };
     }
     return { ...result, creditsRemaining: reservation.balance };
   });

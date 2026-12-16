@@ -39,8 +39,8 @@ const ok = (v: unknown) => Response.json(v, { headers: { "Cache-Control": "no-st
 export function bubbleProtocol() {
   return ok({
     product: "riffli",
-    protocol: 25,
-    version: "2.4.1",
+    protocol: 26,
+    version: "2.4.2",
     features: ["balance", "transcribe", "attachment", "post", "draft"],
   });
 }
@@ -163,22 +163,52 @@ export async function handleBubble(request: Request) {
         try {
           const res = await transcribeAudio(
             { model, file, response_format: "json" },
-            { signal: AbortSignal.timeout(6200) },
+            { signal: AbortSignal.timeout(10000) },
           );
           const text = (typeof res === "string" ? res : res.text)?.trim().slice(0, 1050);
           if (!text)
-            return fail(422, "No words detected. Try “Hey Riff”, pause, then speak.", "NO_SPEECH");
+            return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
           return ok({ text, creditsRemaining: data.balance });
-        } catch (e) {
-          const code = (e as { status?: number })?.status;
-          if (code === 401 || code === 403 || code === 402)
-            return fail(
-              503,
-              "The voice provider is unavailable. Short device commands still work.",
-              "VOICE_PROVIDER",
-            );
-          if (code === 429)
-            return fail(503, "Voice is busy. Try a short device command or type.", "VOICE_BUSY");
+        } catch {
+          // fallback to Gemini / Whisper below
+        }
+      }
+      const geminiKey = process.env.GEMINI_API_KEY?.trim();
+      if (geminiKey) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(12000),
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: "user",
+                    parts: [
+                      {
+                        text: "Transcribe the exact spoken words in this audio (any language: English, Hindi, Hinglish, Gujarati, etc.). Output ONLY the spoken transcript text with no quotes or extra commentary. If silence, output empty.",
+                      },
+                      { inlineData: { mimeType: "audio/wav", data: raw.wav } },
+                    ],
+                  },
+                ],
+                generationConfig: { temperature: 0 },
+              }),
+            },
+          );
+          if (gRes.ok) {
+            const gJson = (await gRes.json()) as {
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            };
+            const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim().slice(0, 1050);
+            if (!text)
+              return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
+            return ok({ text, creditsRemaining: data.balance });
+          }
+        } catch {
+          // fall through
         }
       }
     } catch {

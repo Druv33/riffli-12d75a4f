@@ -19,7 +19,7 @@ export const Route = createFileRoute("/setup")({
 type Key = "overlay" | "background" | "reader";
 const STEPS: { key: Key; title: string; sub: string; setting: string; steps: string[] }[] = [
   { key: "overlay", title: "Display over other apps", sub: "To show Riff on your chats & apps", setting: "Display over other apps", steps: ['Find and tap "Riffli" in the list', 'Turn on "Allow display over other apps"', "Press Back to return to Riffli"] },
-  { key: "background", title: "Background (optional)", sub: "Helps on phones with battery limits", setting: "Battery", steps: ['Tap "Allow" on the battery pop-up'] },
+  { key: "background", title: "Background", sub: "Keeps hands-free voice & bubble active", setting: "Battery", steps: ['Tap "Allow" on the battery pop-up'] },
   { key: "reader", title: "Accessibility", sub: "To read chats, scan screens & scroll", setting: "Accessibility", steps: ['Tap "Downloaded apps" (or Installed apps)', 'Tap "Riffli"', "Turn on the toggle", 'Select "Allow"'] },
 ];
 

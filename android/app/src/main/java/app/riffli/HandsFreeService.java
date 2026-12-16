@@ -304,20 +304,21 @@ public final class HandsFreeService extends Service {
             boolean follow = armedUntil != 0 && SystemClock.elapsedRealtime() <= armedUntil;
             Matcher wake = VoiceRules.WAKE.matcher(words);
             boolean heard = wake.find();
+            boolean directFast = !words.isEmpty() && VoiceRules.fast(words);
             if (follow && words.isEmpty() && !heard) {
                 previousSamples += clip.size() / 2;
                 r.reset();
                 clip.reset();
                 continue;
             }
-            if ((heard || follow)
+            if ((heard || follow || directFast)
                     && !ending
                     && RiffBubbleService.voiceAllowed()
                     && pkg.equals(RiffAccessibilityService.lastPackage)) {
                 String task = heard ? words.substring(wake.end()).trim() : words;
                 armedUntil = 0;
                 if (task.isEmpty() && heard) {
-                    armedUntil = SystemClock.elapsedRealtime() + 12000;
+                    armedUntil = SystemClock.elapsedRealtime() + 20000;
                     status("Heard “Hey Riff” · Say your command");
                     RiffBubbleService.awake(pkg);
                 } else if (!task.isEmpty()) {

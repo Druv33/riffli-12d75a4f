@@ -42,6 +42,10 @@ final class Commands {
         RESUME,
         TYPE,
         TIMER,
+        ALARM,
+        CALENDAR,
+        SETTINGS,
+        CALL,
         MAPS,
         VOICE_ON,
         VOICE_OFF,
@@ -138,6 +142,30 @@ final class Commands {
                                     + " ?(minutes?|mins?|seconds?|secs?|hours?|मिनट|सेकंड)(?: (?:ka"
                                     + " )?timer(?: lagao)?)?")
                         .matcher(q);
+        Matcher alarm =
+                Pattern.compile(
+                                "(?:.*\\balarm\\b.*?)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)?.*")
+                        .matcher(q);
+        if (q.contains("alarm") && alarm.matches() && !q.matches("^(?:what|why|how|explain|can i).*")) {
+            int hr = Integer.parseInt(alarm.group(1));
+            int min = alarm.group(2) != null ? Integer.parseInt(alarm.group(2)) : 0;
+            String ampm = alarm.group(3) != null ? alarm.group(3).replace(".", "") : "";
+            if ("pm".equals(ampm) && hr < 12) hr += 12;
+            else if ("am".equals(ampm) && hr == 12) hr = 0;
+            if (hr >= 0 && hr <= 23 && min >= 0 && min <= 59)
+                return new Commands(Kind.ALARM, hr + ":" + (min < 10 ? "0" + min : "" + min));
+        }
+        if (q.matches("(?:add|create|schedule|set)(?: a)? (?:calendar )?(?:event|meeting|reminder).*|.*calendar (?:me|mai|mein) (?:add|set).*")
+                && !q.matches("^(?:what|why|how|explain).*"))
+            return new Commands(
+                    Kind.CALENDAR,
+                    input.replaceFirst(
+                            "(?i)^(?:add|create|schedule|set)(?: a)? (?:calendar )?(?:event|meeting|reminder)(?: for| called| titled)? ?",
+                            "").trim());
+        if (q.matches("(?:open |show |turn on |toggle )?(?:wifi|wi-fi|bluetooth|battery|display|brightness|sound|volume|location|app|mobile data|hotspot|airplane)? ?settings(?: open karo| kholo)?"))
+            return new Commands(Kind.SETTINGS, q);
+        if (q.matches("(?:call|dial) [+]?[0-9][0-9 -]{4,16}"))
+            return new Commands(Kind.CALL, q.replaceFirst("^(?:call|dial) ", "").replaceAll("[^+0-9]", ""));
         if (q.contains("timer") && timer.matches()) {
             int seconds =
                     Integer.parseInt(timer.group(1))

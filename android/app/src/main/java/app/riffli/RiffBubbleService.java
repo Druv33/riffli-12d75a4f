@@ -1752,7 +1752,7 @@ public class RiffBubbleService extends Service {
                                             422,
                                             "Describe the post to get three comment ideas.",
                                             1);
-                            } else text = "chat".equals(replyKind) ? chat : raw;
+                            } else text = "chat".equals(replyKind) ? (chat.isEmpty() ? labels : chat) : raw;
                         } else if (photo == null
                                 && raw.toLowerCase(Locale.ROOT).contains("4 screens")
                                 && pkg.toLowerCase(Locale.ROOT)
@@ -2266,6 +2266,22 @@ public class RiffBubbleService extends Service {
                 return a.openTool(true, q)
                         ? "Asked Clock to start a " + q + " second timer."
                         : "No compatible clock app.";
+            case ALARM:
+                return a.setAlarm(q)
+                        ? "Alarm set for " + q + "."
+                        : "Couldn’t open Clock to set alarm.";
+            case CALENDAR:
+                return a.addCalendarEvent(q)
+                        ? "Opened Calendar to save “" + (q.isEmpty() ? "Event" : shorten(q, 45)) + "”."
+                        : "No calendar app available.";
+            case SETTINGS:
+                return a.openSettingsPage(q)
+                        ? "Opened requested Settings."
+                        : "Settings unavailable.";
+            case CALL:
+                return a.dialNumber(q)
+                        ? "Opened dialer for " + q + "."
+                        : "Dialer unavailable.";
             case MAPS:
                 return a.openTool(false, q)
                         ? "Requested a map for “" + q + "”."
@@ -3904,7 +3920,12 @@ public class RiffBubbleService extends Service {
                                         ? "Comments · Tap to copy"
                                         : "Drafts · Tap to copy")
                         + (creditsLeft >= 0 ? " · " + creditsLeft + " credits left" : ""));
-        String[] borders = {"#F3D5B5", "#E2D9F3", "#F7CFD8"};
+        HorizontalScrollView deck = new HorizontalScrollView(this);
+        deck.setHorizontalScrollBarEnabled(false);
+        LinearLayout deckRow = new LinearLayout(this);
+        deckRow.setOrientation(LinearLayout.HORIZONTAL);
+        deckRow.setPadding(dp(2), dp(4), dp(2), dp(4));
+        int cardW = dp(244);
         int count = Math.min(3, s.length());
         for (int i = 0; i < count; i++) {
             JSONObject o = s.optJSONObject(i);
@@ -3916,19 +3937,22 @@ public class RiffBubbleService extends Service {
 
             LinearLayout cardWrap = new LinearLayout(this);
             cardWrap.setOrientation(LinearLayout.VERTICAL);
-            cardWrap.setPadding(dp(11), dp(8), dp(11), dp(8));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xD6FFFFFF);
-            g.setCornerRadius(dp(16));
-            g.setStroke(dp(1), Color.parseColor(borders[i % 3]));
+            cardWrap.setPadding(dp(12), dp(9), dp(12), dp(9));
+            GradientDrawable g =
+                    new GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            new int[] {0xD8FFFFFF, 0xC2F3F7FF, 0xCCFFF8F2});
+            g.setCornerRadius(dp(20));
+            g.setStroke(dp(1), 0xEEFFFFFF);
             cardWrap.setBackground(g);
+            cardWrap.setElevation(dp(4));
 
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView badge = new TextView(this);
-            badge.setText(lbl);
+            badge.setText(lbl + "  ·  " + (i + 1) + "/" + count);
             badge.setTextSize(10);
             badge.setTypeface(null, Typeface.BOLD);
             badge.setTextColor(Color.parseColor("#6B5B53"));
@@ -3949,9 +3973,9 @@ public class RiffBubbleService extends Service {
                         vibrateShort(15);
                         saveAnswerToCloud(text, rawLabel.isEmpty() ? "Reply" : rawLabel, saveBtn);
                     });
-            LinearLayout.LayoutParams iconLp1 = new LinearLayout.LayoutParams(dp(28), dp(28));
-            LinearLayout.LayoutParams iconLp2 = new LinearLayout.LayoutParams(dp(28), dp(28));
-            iconLp2.leftMargin = dp(6);
+            LinearLayout.LayoutParams iconLp1 = new LinearLayout.LayoutParams(dp(26), dp(26));
+            LinearLayout.LayoutParams iconLp2 = new LinearLayout.LayoutParams(dp(26), dp(26));
+            iconLp2.leftMargin = dp(5);
             topRow.addView(copyBtn, iconLp1);
             topRow.addView(saveBtn, iconLp2);
             cardWrap.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
@@ -3960,15 +3984,19 @@ public class RiffBubbleService extends Service {
             body.setText(text);
             body.setLineSpacing(dp(2), 1f);
             body.setTextColor(Color.parseColor("#1D1B22"));
-            body.setTextSize(13.5f);
-            body.setPadding(0, dp(4), 0, dp(2));
+            body.setTextSize(13f);
+            body.setPadding(0, dp(5), 0, dp(2));
             cardWrap.addView(body, new LinearLayout.LayoutParams(-1, -2));
 
             cardWrap.setOnClickListener(v -> pick(text));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(7);
-            resultsBox.addView(cardWrap, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, -2);
+            lp.rightMargin = dp(8);
+            deckRow.addView(cardWrap, lp);
         }
+        deck.addView(deckRow);
+        LinearLayout.LayoutParams deckLp = new LinearLayout.LayoutParams(-1, -2);
+        deckLp.topMargin = dp(6);
+        resultsBox.addView(deck, deckLp);
         TextView again = pill("↻  Regenerate · 1 credit", false);
         again.setTextSize(12);
         again.setPadding(dp(10), dp(4), dp(10), dp(4));

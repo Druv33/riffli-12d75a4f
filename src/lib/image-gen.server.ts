@@ -100,31 +100,39 @@ export function analyzeImageRequest(command: string, goal?: string): ImageComple
 export async function generateAssistantImage(spec: ImageComplexity, reference?: string) {
   const prompt = spec.cleanPrompt.trim().slice(0, 1200);
   const size =
-    spec.width > spec.height ? "1280x720" : spec.height > spec.width ? "720x1280" : "1024x1024";
+    spec.width > spec.height ? "1536x1024" : spec.height > spec.width ? "1024x1536" : "1024x1024";
   const quality = spec.credits === 1 ? "low" : spec.credits === 2 ? "medium" : "high";
   const options = { signal: AbortSignal.timeout(95_000) };
-  const fields = {
-    model: "openai/gpt-image-2",
-    prompt,
-    size,
-    quality,
-    n: 1,
-    output_format: "jpeg",
-  } as const;
-  const response = reference
-    ? await editImage(
-        {
-          ...fields,
-          image: new File(
-            [Uint8Array.from(atob(reference.split(",")[1]!), (ch) => ch.charCodeAt(0))],
-            "reference.jpg",
-            { type: "image/jpeg" },
-          ),
-        },
-        options,
-      )
-    : await generateImage(fields, options);
-  const data = response.data?.[0]?.b64_json;
+  let data: string | undefined;
+  for (const model of ["openai/gpt-image-1", "openai/gpt-image-2"] as const) {
+    try {
+      const fields = {
+        model,
+        prompt,
+        size,
+        quality,
+        n: 1,
+        output_format: "jpeg",
+      } as const;
+      const response = reference
+        ? await editImage(
+            {
+              ...fields,
+              image: new File(
+                [Uint8Array.from(atob(reference.split(",")[1]!), (ch) => ch.charCodeAt(0))],
+                "reference.jpg",
+                { type: "image/jpeg" },
+              ),
+            },
+            options,
+          )
+        : await generateImage(fields, options);
+      data = response.data?.[0]?.b64_json;
+      if (data && data.length >= 500) break;
+    } catch {
+      // try fallback image model
+    }
+  }
   if (!data || data.length < 500 || data.length > 9_500_000)
     throw new Error("Empty or oversized picture");
   const mime = data.startsWith("/9j/")

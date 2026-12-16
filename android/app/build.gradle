@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "com.savageselfe.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 32
-        versionName "2.4.1"
+        versionCode 33
+        versionName "2.4.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -26,7 +26,7 @@ android {
         jniLibs {
             // Compress the universal APK. Play splits a bundle by ABI.
             useLegacyPackaging = true
-            excludes += ["**/armeabi/*.so","**/mips/*.so","**/mips64/*.so"]
+            excludes += ["**/armeabi/*.so","**/mips/*.so","**/mips64/*.so","**/x86/*.so","**/x86_64/*.so"]
         }
     }
     signingConfigs {
@@ -43,6 +43,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release

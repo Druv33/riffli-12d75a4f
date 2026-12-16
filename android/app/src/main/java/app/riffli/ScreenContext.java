@@ -33,6 +33,10 @@ final class ScreenContext {
                 && chat.startsWith("VISIBLE_CHAT_ONLY")
                 && chat.contains("\nLAST_INCOMING_MESSAGE: ")) return "chat";
         if (!home && feed(pkg, labels)) return "post";
+        if (!home
+                && pkg.matches(".*(whatsapp|telegram|orca|snapchat|discord|messaging|linkedin|Slack|teams|gm).*")
+                && !labels.toLowerCase(Locale.ROOT).contains("direct inbox")
+                && labels.trim().length() >= 10) return "chat";
         return instruction.trim().isEmpty() ? "empty" : "draft";
     }
 }

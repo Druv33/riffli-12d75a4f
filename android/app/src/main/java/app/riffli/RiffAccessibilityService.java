@@ -1675,6 +1675,70 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
+    boolean setAlarm(String hhmm) {
+        try {
+            String[] parts = hhmm.split(":");
+            int hr = Integer.parseInt(parts[0]);
+            int min = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            Intent intent =
+                    new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hr)
+                            .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, min)
+                            .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Riffli alarm")
+                            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    boolean addCalendarEvent(String title) {
+        try {
+            Intent intent =
+                    new Intent(Intent.ACTION_INSERT)
+                            .setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                            .putExtra(
+                                    android.provider.CalendarContract.Events.TITLE,
+                                    title.isEmpty() ? "Riffli Event" : title)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    boolean openSettingsPage(String query) {
+        try {
+            String q = query.toLowerCase(Locale.ROOT);
+            String action = Settings.ACTION_SETTINGS;
+            if (q.contains("wifi") || q.contains("wi-fi")) action = Settings.ACTION_WIFI_SETTINGS;
+            else if (q.contains("bluetooth")) action = Settings.ACTION_BLUETOOTH_SETTINGS;
+            else if (q.contains("battery")) action = Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS;
+            else if (q.contains("display") || q.contains("brightness")) action = Settings.ACTION_DISPLAY_SETTINGS;
+            else if (q.contains("sound") || q.contains("volume")) action = Settings.ACTION_SOUND_SETTINGS;
+            else if (q.contains("location")) action = Settings.ACTION_LOCATION_SOURCE_SETTINGS;
+            else if (q.contains("app")) action = Settings.ACTION_APPLICATION_SETTINGS;
+            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    boolean dialNumber(String number) {
+        try {
+            startActivity(
+                    new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public boolean webSearch(String query) {
         String clean = (query == null || query.trim().isEmpty()) ? "" : query.trim();
         if (clean.isEmpty()) return false;

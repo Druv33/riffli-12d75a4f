@@ -215,8 +215,48 @@ export function computeAssistantCreditCost(
   return 1;
 }
 
+async function callGeminiDirect(
+  systemPrompt: string,
+  brief: string,
+  images: string[],
+): Promise<string> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) throw new Error("No GEMINI_API_KEY");
+  const parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  > = [{ text: `${systemPrompt}
+
+Return valid JSON matching the exact schema.
+
+${brief}` }];
+  for (const img of images) {
+    const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(img || "");
+    if (m) parts.push({ inlineData: { mimeType: m[1]!, data: m[2]! } });
+  }
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(24000),
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.7,
+        },
+      }),
+    },
+  );
+  if (!res.ok) throw Object.assign(new Error("Gemini failed"), { status: res.status });
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+}
+
 async function callLovableGateway(
-  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini" | "openai/gpt-6-astra",
+  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini" | "openai/gpt-6-astra" | "google/gemini-2.5-flash",
   systemPrompt: string,
   brief: string,
   images: string[],
@@ -375,20 +415,23 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
     /\b(research|analyse|analyze|complex|strategy|audit|compare|deep)\b/i.test(i.custom || "");
   const models = [
     deep ? "openai/gpt-6-astra" : "openai/gpt-5.4-mini",
+    "google/gemini-2.5-flash",
     "openai/gpt-5-mini",
+    "gemini-direct",
   ] as const;
   let failure = "";
   for (let n = 0; n < models.length; n++) {
     try {
-      const raw = await callLovableGateway(
-        models[n]!,
+      const m = models[n]!;
+      const sys =
         systemPrompt +
-          (n
-            ? "\nRecheck the output. Base each reply on the visible words. Never invent a missing image or attachment."
-            : ""),
-        brief,
-        allImages,
-      );
+        (n
+          ? "\nRecheck the output. Base each reply on the visible words. Never invent a missing image or attachment."
+          : "");
+      const raw =
+        m === "gemini-direct"
+          ? await callGeminiDirect(sys, brief, allImages)
+          : await callLovableGateway(m, sys, brief, allImages);
       const r = normalizeParsedResult(raw, isAssistant, i.text + " " + (i.custom || ""));
       if (isAssistant && brainResearch.brief && !r.blocked) {
         const links = [...new Set(brainResearch.brief.match(/https?:\/\/[^\s]+/g) ?? [])].slice(

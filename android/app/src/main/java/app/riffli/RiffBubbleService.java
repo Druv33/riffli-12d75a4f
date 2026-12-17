@@ -56,6 +56,8 @@ public class RiffBubbleService extends Service {
     private LinearLayout setupGuideView;
     private TextView dismissZone;
     private TextView autoScrollPill;
+    private TextView workingPill;
+    private WindowManager.LayoutParams workingPillLp;
     private boolean dismissHover = false;
     private volatile boolean autoScrolling = false;
     private volatile boolean taskInProgress = false;
@@ -850,6 +852,7 @@ public class RiffBubbleService extends Service {
                                         }
                                         repositionPanelUnderBubble();
                                         repositionCounter();
+                                        repositionWorkingPill();
                                         updateDismissHover(bp.x + size / 2, bp.y + size / 2);
                                     }
                                     return true;
@@ -941,6 +944,18 @@ public class RiffBubbleService extends Service {
 
     static boolean bubbleShown() {
         return activeInstance != null && activeInstance.visible;
+    }
+
+    static void summonBubble() {
+        RiffBubbleService s = activeInstance;
+        if (s == null || !running || MainActivity.foreground) return;
+        s.ui.post(
+                () -> {
+                    RiffAccessibilityService.dismissedPackage = "";
+                    RiffAccessibilityService.enabledWindow = true;
+                    s.visibility.show();
+                    s.applyBubbleVisibility(true);
+                });
     }
 
     static boolean voiceAllowed() {
@@ -2982,8 +2997,87 @@ public class RiffBubbleService extends Service {
         }
     }
 
+    private void showWorkingPill(String label) {
+        if (wm == null || bubble == null || bp == null) return;
+        String txt = (label == null || label.trim().isEmpty()) ? "Working…" : label.trim();
+        if (workingPill == null) {
+            workingPill = new TextView(this);
+            workingPill.setTextSize(12);
+            workingPill.setTypeface(Typeface.DEFAULT_BOLD);
+            workingPill.setTextColor(Color.WHITE);
+            workingPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE816161E);
+            bg.setCornerRadius(dp(999));
+            bg.setStroke(dp(1), 0x38FFFFFF);
+            workingPill.setBackground(bg);
+            workingPill.setElevation(dp(10));
+            workingPill.setOnClickListener(
+                    v -> {
+                        requestSeq++;
+                        taskInProgress = false;
+                        localAction = false;
+                        hideWorkingPill();
+                        if (panel != null) panel.setVisibility(View.VISIBLE);
+                    });
+            workingPillLp =
+                    new WindowManager.LayoutParams(
+                            -2,
+                            -2,
+                            overlayType(),
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                            PixelFormat.TRANSLUCENT);
+            workingPillLp.gravity = Gravity.TOP | Gravity.START;
+            repositionWorkingPill();
+            try {
+                wm.addView(workingPill, workingPillLp);
+            } catch (Exception ignored) {
+                workingPill = null;
+                return;
+            }
+        }
+        workingPill.setText("●  " + txt + "   ×");
+        workingPill.setVisibility(View.VISIBLE);
+        repositionWorkingPill();
+    }
+
+    private void repositionWorkingPill() {
+        if (workingPill == null || workingPillLp == null || bp == null || wm == null) return;
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int bw = (bubble != null && bubble.getWidth() > 0) ? bubble.getWidth() : dp(48);
+        int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(48);
+        int estW = dp(136);
+        workingPillLp.x = Math.max(dp(8), Math.min(screenW - estW - dp(8), bp.x + bw / 2 - estW / 2));
+        workingPillLp.y = bp.y + bh + dp(4);
+        try {
+            wm.updateViewLayout(workingPill, workingPillLp);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void hideWorkingPill() {
+        if (workingPill != null && wm != null) {
+            try {
+                wm.removeView(workingPill);
+            } catch (Exception ignored) {
+            }
+        }
+        workingPill = null;
+        workingPillLp = null;
+    }
+
     private void showLoading(boolean show, String label) {
         {
+            if (show && "assistant".equals(activeMode)) {
+                showWorkingPill(label != null ? label : "Working…");
+                if (panel != null) panel.setVisibility(View.INVISIBLE);
+                return;
+            }
+            if (!show) {
+                hideWorkingPill();
+                if (panel != null && !picking) panel.setVisibility(View.VISIBLE);
+            }
             if (loadingRow == null) return;
             if (show) {
                 if (quickBar != null) quickBar.setVisibility(View.GONE);
@@ -3064,6 +3158,7 @@ public class RiffBubbleService extends Service {
             sendBtn = null;
             tabReply = null;
             tabAssistant = null;
+            hideWorkingPill();
             toneBar = null;
             quickBar = null;
             inputRow = null;

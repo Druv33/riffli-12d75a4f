@@ -60,8 +60,8 @@ export function AppGate({ children }: { children: ReactNode }) {
     }
   }, [ready,account.isFetching,account.data?.balance]);
 
-  if (!session && !local.onboarded) return <Onboarding onComplete={() => {}} />;
-  if (loading) return <Loading />;
+  if (!local.onboarded && !session) return <Onboarding onComplete={() => {}} />;
+  if (loading && !session) return <Loading />;
   if (!session) return <AuthScreen />;
   if (account.isPending) return <Loading />;
   if (account.isError) return <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-background px-6 text-center"><Riff mood="curious" size={110} /><h1 className="mt-4 text-2xl font-black">Couldn't load your account</h1><p className="mt-2 font-semibold text-muted-foreground">Your data is safe. Check your connection and try again.</p><Button variant="tactile" className="mt-5 h-12 px-8" onClick={() => account.refetch()}>Try again</Button></main>;

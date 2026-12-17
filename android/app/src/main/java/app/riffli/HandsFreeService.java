@@ -331,13 +331,18 @@ public final class HandsFreeService extends Service {
                     !words.isEmpty()
                             && VoiceRules.fast(words)
                             && (!mediaPlaying || words.trim().contains(" "));
+            boolean naturalAsk =
+                    !mediaPlaying && !words.isEmpty() && !directFast && VoiceRules.naturalTrigger(words);
             if (follow && words.isEmpty() && !heard) {
                 previousSamples += clip.size() / 2;
                 r.reset();
                 clip.reset();
                 continue;
             }
-            if ((heard || follow || directFast)
+            if (heard && !ending) {
+                RiffBubbleService.summonBubble();
+            }
+            if ((heard || follow || directFast || naturalAsk)
                     && !ending
                     && RiffBubbleService.voiceAllowed()
                     && pkg.equals(RiffAccessibilityService.lastPackage)) {

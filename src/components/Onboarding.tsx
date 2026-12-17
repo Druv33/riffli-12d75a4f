@@ -20,6 +20,13 @@ const CHALLENGES = ["I don't know what to say", "My replies sound dry", "Convers
 const EMOJIS = ["None", "Minimal", "Match conversation"];
 const SAMPLE = [
   {
+    prompt: "Match (Dating): Your travel photos look amazing! Where was that last one taken?",
+    replies: [
+      "Good eye 😄 That was from a weekend trip—still dreaming about the food there. Where's your favorite spot?",
+      "Appreciate that! It was a spontaneous getaway. Tell me your top travel story and I'll share mine.",
+    ],
+  },
+  {
     prompt: "Client: Could you do this project for $400 instead?",
     replies: [
       "I can keep it at $500 and include priority delivery. Would that work?",

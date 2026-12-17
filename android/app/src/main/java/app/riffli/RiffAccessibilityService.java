@@ -2177,6 +2177,75 @@ public class RiffAccessibilityService extends AccessibilityService {
         return typeText(text, false);
     }
 
+    public boolean clickVisibleButton(String rawTarget) {
+        if (rawTarget == null || rawTarget.trim().isEmpty()) return false;
+        String q = rawTarget.trim().toLowerCase(Locale.ROOT);
+        List<String> aliases = new ArrayList<>();
+        aliases.add(q);
+        if (q.matches("cancel|cross|pass|nope|reject|dislike|skip|x")) {
+            aliases.addAll(Arrays.asList("cancel", "pass", "nope", "dislike", "close", "dismiss", "skip", "x"));
+        } else if (q.matches("like|heart|accept|right|yes")) {
+            aliases.addAll(Arrays.asList("like", "heart", "accept", "yes", "match"));
+        } else if (q.matches("star|super|superswipe|superlike")) {
+            aliases.addAll(Arrays.asList("superswipe", "super like", "star"));
+        }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        AccessibilityNodeInfo hit = findMatchingNode(root, aliases);
+        if (hit == null) return false;
+        AccessibilityNodeInfo target = hit;
+        while (target != null && !target.isClickable()) target = target.getParent();
+        if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        Rect r = new Rect();
+        hit.getBoundsInScreen(r);
+        if (!r.isEmpty() && Build.VERSION.SDK_INT >= 24) {
+            Path p = new Path();
+            p.moveTo(r.exactCenterX(), r.exactCenterY());
+            GestureDescription g =
+                    new GestureDescription.Builder()
+                            .addStroke(new GestureDescription.StrokeDescription(p, 0, 50))
+                            .build();
+            return dispatchGesture(g, null, null);
+        }
+        return false;
+    }
+
+    private AccessibilityNodeInfo findMatchingNode(AccessibilityNodeInfo n, List<String> aliases) {
+        if (n == null || !n.isVisibleToUser()) return null;
+        String txt = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+        for (String a : aliases) {
+            if ((!txt.isEmpty() && (txt.equals(a) || txt.contains(a)))
+                    || (!desc.isEmpty() && (desc.equals(a) || desc.contains(a)))
+                    || (a.length() >= 3 && id.contains(a))) {
+                return n;
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = findMatchingNode(n.getChild(i), aliases);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    public boolean createNote(String text) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_SUBJECT, "Riff Note");
+            i.putExtra(Intent.EXTRA_TEXT, text);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (getPackageManager().getLaunchIntentForPackage("com.google.android.keep") != null) {
+                i.setPackage("com.google.android.keep");
+            }
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private AccessibilityNodeInfo findEditable(AccessibilityNodeInfo n) {
         if (n == null) return null;
         if (n.isEditable() && !n.isPassword() && n.isVisibleToUser()) {

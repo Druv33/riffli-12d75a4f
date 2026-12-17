@@ -788,14 +788,10 @@ public class RiffBubbleService extends Service {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int margin = dp(8);
-        int defaultX = Math.max(margin, screenW - size - margin);
-        int defaultY = Math.max(dp(96), Math.round(screenH * 0.34f));
-
-        SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
-        int savedX = pref.getInt("bubbleX", defaultX);
-        int savedY = pref.getInt("bubbleY", defaultY);
-        int clampedX = Math.max(margin, Math.min(screenW - size - margin, savedX));
-        int clampedY = Math.max(dp(48), Math.min(screenH - size - dp(56), savedY));
+        int defaultX = Math.max(margin, (screenW - size) / 2);
+        int defaultY = dp(44);
+        int clampedX = Math.max(margin, Math.min(screenW - size - margin, defaultX));
+        int clampedY = Math.max(dp(36), Math.min(screenH - size - dp(56), defaultY));
 
         bp =
                 new WindowManager.LayoutParams(
@@ -1394,7 +1390,7 @@ public class RiffBubbleService extends Service {
             closePanel();
             return;
         }
-        boolean assistantMode = forceDoubleTap;
+        boolean assistantMode = forceDoubleTap ? !bubbleAssistantTheme : bubbleAssistantTheme;
         activeMode = assistantMode ? "assistant" : "reply";
         capturedPackage = RiffAccessibilityService.lastPackage;
         lastCapturedChat = "";
@@ -1405,8 +1401,10 @@ public class RiffBubbleService extends Service {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
-        if (!assistantMode) triggerReplyGeneration("", "");
-        else {
+        if (!assistantMode) {
+            if (RiffAccessibilityService.lastDetectedChatMode) triggerReplyGeneration("", "");
+            else showGenerateReplyButton();
+        } else {
             setStatus(HandsFreeService.active ? "● Listening" : "Speak or type below");
             offerVoice(false);
             if (!voiceReceipt.isEmpty() && SystemClock.elapsedRealtime() - receiptAt < 30000)
@@ -1454,7 +1452,7 @@ public class RiffBubbleService extends Service {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
-        if (!assistant) triggerReplyGeneration("", "");
+        if (!assistant) showGenerateReplyButton();
         else {
             setStatus(HandsFreeService.active ? "● Listening" : "Speak or type below");
             offerVoice(false);
@@ -1501,6 +1499,20 @@ public class RiffBubbleService extends Service {
             panel.setVisibility(View.VISIBLE);
             setStatus("No photo picker available");
         }
+    }
+
+    private void showGenerateReplyButton() {
+        if (panel == null || resultsBox == null) return;
+        clearResultsCompact();
+        setStatus("Tap below to generate 3 replies for this screen");
+        TextView genBtn = pill("✨  Generate 3 Replies · 1 credit", true);
+        genBtn.setGravity(Gravity.CENTER);
+        genBtn.setOnClickListener(v -> triggerReplyGeneration("", customInput == null ? "" : customInput.getText().toString().trim()));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, dp(38));
+        glp.topMargin = dp(4);
+        resultsBox.addView(genBtn, glp);
+        if (resultsScroll != null) resultsScroll.setVisibility(View.VISIBLE);
+        refreshPanelLayout();
     }
 
     private void clearResultsCompact() {
@@ -2394,6 +2406,12 @@ public class RiffBubbleService extends Service {
                 return a.adjustMute(true) ? "Audio unmuted." : "Couldn’t change audio.";
             case MUTE:
                 return a.adjustMute(false) ? "Audio muted." : "Couldn’t change audio.";
+            case TAP:
+                return a.clickVisibleButton(q) ? "Tapped “" + q + "”." : "Couldn’t find “" + q + "” on screen.";
+            case NOTE:
+                return a.createNote(q) ? "Opened Notes with your note." : "No Notes app found.";
+            case MATH:
+                return evalSimpleMath(q);
             case PAUSE:
             case RESUME:
                 return a.dispatchMediaKey(
@@ -2588,6 +2606,33 @@ public class RiffBubbleService extends Service {
         };
     }
 
+    private String evalSimpleMath(String expr) {
+        try {
+            String s = expr.toLowerCase(Locale.ROOT).replace("×", "*").replace("x", "*").replace("÷", "/").trim();
+            java.util.regex.Matcher pm =
+                    java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent of)\\s*(?:of\\s+)?(\\d+(?:\\.\\d+)?)")
+                            .matcher(s);
+            if (pm.matches()) {
+                double pct = Double.parseDouble(pm.group(1));
+                double base = Double.parseDouble(pm.group(2));
+                double ans = (pct / 100.0) * base;
+                return (ans == Math.floor(ans)) ? String.valueOf((long) ans) : String.format(Locale.US, "%.2f", ans);
+            }
+            java.util.regex.Matcher bm =
+                    java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([+\\-*/])\\s*(\\d+(?:\\.\\d+)?)")
+                            .matcher(s);
+            if (bm.matches()) {
+                double a = Double.parseDouble(bm.group(1));
+                String op = bm.group(2);
+                double b = Double.parseDouble(bm.group(3));
+                double ans = "+".equals(op) ? a + b : "-".equals(op) ? a - b : "*".equals(op) ? a * b : (b == 0 ? 0 : a / b);
+                return (ans == Math.floor(ans)) ? String.valueOf((long) ans) : String.format(Locale.US, "%.2f", ans);
+            }
+        } catch (Exception ignored) {
+        }
+        return "Try a simpler expression like 245 * 18 or 15% of 4200.";
+    }
+
     // ==================== FLOATING PANEL UI ====================
 
     private void openPanel() {
@@ -2595,12 +2640,10 @@ public class RiffBubbleService extends Service {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(10), dp(7), dp(10), dp(7));
-        GradientDrawable bg =
-                new GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        new int[] {0xF5FFFFFF, 0xEFF8FAFF, 0xF2FFF9F4});
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFFFFFF);
         bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(1), 0x22000000);
+        bg.setStroke(dp(1), 0xFFE5E2EC);
         panel.setClipToOutline(true);
         panel.setBackground(bg);
         panel.setElevation(dp(14));
@@ -2845,7 +2888,8 @@ public class RiffBubbleService extends Service {
                         -2,
                         overlayType(),
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                         PixelFormat.TRANSLUCENT);
         panelLp.gravity = Gravity.TOP | Gravity.START;
 
@@ -3511,26 +3555,40 @@ public class RiffBubbleService extends Service {
         setStatus("");
         resultsBox.removeAllViews();
         resultsScroll.setVisibility(View.VISIBLE);
+        String friendly = detailText == null ? "" : detailText.trim();
+        if (friendly.isEmpty()
+                || friendly.toLowerCase(Locale.ROOT).contains("verify a useful")
+                || friendly.toLowerCase(Locale.ROOT).contains("server")
+                || friendly.toLowerCase(Locale.ROOT).contains("provider")
+                || friendly.toLowerCase(Locale.ROOT).contains("incomplete")) {
+            friendly = "Need a quick refresh — tap Try again or add a short hint below.";
+        }
         TextView detail = new TextView(this);
-        detail.setText(detailText);
+        detail.setText(friendly);
         detail.setTextSize(12);
-        detail.setPadding(dp(9), dp(7), dp(9), dp(7));
-        detail.setTextColor(0xFF603B36);
+        detail.setPadding(dp(10), dp(8), dp(10), dp(8));
+        detail.setTextColor(0xFF4A352E);
         GradientDrawable backing = new GradientDrawable();
-        backing.setColor(0xDAFFF5EA);
+        backing.setColor(0xFFFFF4EA);
         backing.setCornerRadius(dp(14));
         detail.setBackground(backing);
         resultsBox.addView(detail, new LinearLayout.LayoutParams(-1, -2));
-        if (retryCmd != null && !retryCmd.isEmpty() && customInput != null) {
-            detail.setText(detailText + "  ·  Tap to edit");
-            detail.setOnClickListener(
-                    v -> {
-                        if (customInput != null && customInput.length() == 0) {
-                            customInput.setText(retryCmd);
-                            customInput.setSelection(customInput.length());
-                        }
-                    });
-        }
+
+        TextView retryBtn = pill("↻  Try again", true);
+        retryBtn.setGravity(Gravity.CENTER);
+        retryBtn.setOnClickListener(
+                v -> {
+                    if ("reply".equals(activeMode)) {
+                        triggerReplyGeneration(lastCapturedChat, retryCmd == null ? "" : retryCmd);
+                    } else if (retryCmd != null && !retryCmd.isEmpty()) {
+                        handlePromptSend(retryCmd);
+                    } else {
+                        handlePromptSend("Analyze what is on my screen");
+                    }
+                });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, dp(36));
+        rlp.topMargin = dp(7);
+        resultsBox.addView(retryBtn, rlp);
         refreshPanelLayout();
     }
 
@@ -4038,40 +4096,36 @@ public class RiffBubbleService extends Service {
 
     private void pick(String text) {
         int seq = requestSeq;
-        String pkg = capturedPackage, snapshot = lastCapturedChat;
+        String pkg = capturedPackage;
         if (taskInProgress) return;
-        if (!"chat".equals(lastContext) || snapshot.isEmpty()) {
-            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                    .setPrimaryClip(ClipData.newPlainText("Riff", text));
-            setStatus("Copied · Paste when ready");
-            return;
-        }
         taskInProgress = true;
         hideKeyboardAndUnfocus();
         workers.execute(
                 () -> {
                     RiffAccessibilityService a = RiffAccessibilityService.instance;
-                    boolean same =
+                    boolean inserted =
                             a != null
                                     && seq == requestSeq
                                     && a.matches(pkg)
-                                    && snapshot.equals(a.readVisibleChat());
-                    boolean inserted = same && seq == requestSeq && a.insertIntoMessageBox(text);
+                                    && a.insertIntoMessageBox(text);
                     ui.post(
                             () -> {
                                 if (requestSeq != seq) return;
                                 taskInProgress = false;
-                                if (!same) {
-                                    setStatus("Conversation changed · Generate a fresh reply");
+                                if (inserted) {
+                                    Toast.makeText(
+                                                    this,
+                                                    "Inserted into chat · Review before sending",
+                                                    Toast.LENGTH_SHORT)
+                                            .show();
+                                    closePanel();
                                     return;
                                 }
-                                if (!inserted) {
-                                    setStatus("Draft kept · Use the copy icon to paste manually");
-                                    return;
-                                }
+                                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                                        .setPrimaryClip(ClipData.newPlainText("Riff", text));
                                 Toast.makeText(
                                                 this,
-                                                "Inserted · Review before sending",
+                                                "Copied · Tap your message box to paste",
                                                 Toast.LENGTH_SHORT)
                                         .show();
                                 closePanel();

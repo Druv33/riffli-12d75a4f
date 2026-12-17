@@ -42,6 +42,9 @@ final class Commands {
         RESUME,
         UNMUTE,
         MUTE,
+        TAP,
+        NOTE,
+        MATH,
         TYPE,
         TIMER,
         ALARM,
@@ -217,6 +220,24 @@ final class Commands {
         if (q.matches("play .+ on spotify"))
             return new Commands(Kind.MUSIC, q.substring(5, q.length() - 11));
         if (q.matches("(?s)^(play|watch) (chess|first move).*")) return new Commands(Kind.ASK, raw);
+        if (q.matches("^(click|tap|press|hit|select) .+") || q.matches(".+ (dabao|click karo|tap karo)$")) {
+            String target =
+                    q.replaceFirst("^(click|tap|press|hit|select) (on |the )?", "")
+                            .replaceFirst(" (dabao|click karo|tap karo)$", "")
+                            .trim();
+            if (!target.isEmpty() && target.length() <= 40) return new Commands(Kind.TAP, target);
+        }
+        if (q.matches("^(make|create|add|save|write) (a )?(note|list) .+")
+                || q.matches(".+ (note|notes|list) (banao|likho|save karo).*")) {
+            String noteBody =
+                    input.replaceFirst("(?i)^(make|create|add|save|write) (a )?(note|list)( saying| about| for|:)?\s*", "")
+                            .replaceFirst("(?i)\s*(note|notes|list) (banao|likho|save karo).*$", "")
+                            .trim();
+            if (!noteBody.isEmpty()) return new Commands(Kind.NOTE, noteBody);
+        }
+        if (q.matches("^(what is |calculate |solve )?\d+(?:\.\d+)?\s*(%|percent of|[+\-*/x×÷])\s*(of\s+)?\d+(?:\.\d+)?(\s*[+\-*/x×÷]\s*\d+(?:\.\d+)?)*\??$")) {
+            return new Commands(Kind.MATH, q.replaceFirst("^(what is |calculate |solve )", "").replace("?", "").trim());
+        }
         if (q.startsWith("type ")) return new Commands(Kind.TYPE, input.substring(5));
         if (q.matches("(search|find|look for|dhundo|खोजो) .*(job|vacanc|opening|hiring|नौकरी).*"))
             return new Commands(
@@ -264,9 +285,7 @@ final class Commands {
 
     static boolean screenNeeded(String q) {
         return Pattern.compile(
-                        "(?i)\\b(screen|on-screen|visible|this|these|here|above|profile"
-                                + " audit|analyse screen|ispe|isme|yeh|iss|es)\\b|स्क्रीन|इस |આ"
-                                + " |સ્ક્રીન")
+                        "(?i)\\b(screen|on-screen|visible|this|these|here|above|profile|match|dating|setup|analyze|analyse|kya hai|batao|ispe|isme|yeh|iss|es)\\b|स्क्रीन|इस |આ|સ્ક્રીન")
                 .matcher(q)
                 .find();
     }

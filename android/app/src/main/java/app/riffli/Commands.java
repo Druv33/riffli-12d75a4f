@@ -230,12 +230,12 @@ final class Commands {
         if (q.matches("^(make|create|add|save|write) (a )?(note|list) .+")
                 || q.matches(".+ (note|notes|list) (banao|likho|save karo).*")) {
             String noteBody =
-                    input.replaceFirst("(?i)^(make|create|add|save|write) (a )?(note|list)( saying| about| for|:)?\s*", "")
-                            .replaceFirst("(?i)\s*(note|notes|list) (banao|likho|save karo).*$", "")
+                    input.replaceFirst("(?i)^(make|create|add|save|write) (a )?(note|list)( saying| about| for|:)?\\s*", "")
+                            .replaceFirst("(?i)\\s*(note|notes|list) (banao|likho|save karo).*$", "")
                             .trim();
             if (!noteBody.isEmpty()) return new Commands(Kind.NOTE, noteBody);
         }
-        if (q.matches("^(what is |calculate |solve )?\d+(?:\.\d+)?\s*(%|percent of|[+\-*/x×÷])\s*(of\s+)?\d+(?:\.\d+)?(\s*[+\-*/x×÷]\s*\d+(?:\.\d+)?)*\??$")) {
+        if (q.matches("^(what is |calculate |solve )?\\d+(?:\\.\\d+)?\\s*(%|percent of|[+\\-*/x×÷])\\s*(of\\s+)?\\d+(?:\\.\\d+)?(\\s*[+\\-*/x×÷]\\s*\\d+(?:\\.\\d+)?)*\\??$")) {
             return new Commands(Kind.MATH, q.replaceFirst("^(what is |calculate |solve )", "").replace("?", "").trim());
         }
         if (q.startsWith("type ")) return new Commands(Kind.TYPE, input.substring(5));

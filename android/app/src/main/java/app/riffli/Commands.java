@@ -105,7 +105,6 @@ final class Commands {
                 "show commands|what can you do[?]?|help|command list|how to use riff|commands"
                         + " dikhao")) return cmd(Kind.HELP);
         if (TaskPlan.parse(q) != null) return new Commands(Kind.PLAN, q);
-        if (q.matches("(tap|press|click|select tab) .+")) return new Commands(Kind.ASK, raw);
         if (q.matches(
                 "(?:ब्लिंकिट|blink it|blinkit) (?:खोलो|ओपन करो|open karo|khol do|kholo)|open blink"
                     + " it"))
@@ -194,14 +193,16 @@ final class Commands {
                 "(auto ?scroll|endless scroll|start scrolling|scroll endlessly)( every \\d{1,2}"
                         + " seconds?)?")) return new Commands(Kind.AUTO, q.replaceAll("\\D", ""));
         if (q.matches(
-                "scroll( down| karo| kar do)?|swipe up|next( (reel|short|video|page))?|agla"
+                "scroll( down| bottom| end| karo| kar do)?|niche scroll( karo)?|end tak scroll|swipe up|next( (reel|short|video|page))?|agla"
                         + " reel|niche (jao|karo)|स्क्रॉल( करो)?|अगली रील|નીચે જાઓ"))
             return cmd(Kind.NEXT);
         if (q.matches(
-                "scroll up|swipe down|previous( (reel|short|video|page))?|upar jao|ऊपर जाओ|ઉપર"
+                "scroll( up| top)|uper scroll( karo)?|upar scroll( karo)?|swipe down|previous( (reel|short|video|page))?|upar jao|ऊपर जाओ|ઉપર"
                         + " જાઓ")) return cmd(Kind.PREV);
-        if (q.matches("swipe left|swipe right"))
-            return cmd(q.endsWith("left") ? Kind.LEFT : Kind.RIGHT);
+        if (q.matches("(swipe left|left swipe)( karo| kar do)?|pass|nope|dislike"))
+            return cmd(Kind.LEFT);
+        if (q.matches("(swipe right|right swipe)( karo| kar do)?|like this( profile)?"))
+            return cmd(Kind.RIGHT);
         if (q.matches("(go )?back|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
         if (q.matches("(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+ (?:close|band) (?:kar|karo|kar do)")) return cmd(Kind.HOME);
         if (q.matches(".*\\b(unmute|sound on|volume on|awaz on|voice unmute)\\b.*")) return cmd(Kind.UNMUTE);
@@ -284,9 +285,7 @@ final class Commands {
     }
 
     static boolean screenNeeded(String q) {
-        return Pattern.compile(
-                        "(?i)\\b(screen|on-screen|visible|this|these|here|above|profile|match|dating|setup|analyze|analyse|kya hai|batao|ispe|isme|yeh|iss|es)\\b|स्क्रीन|इस |આ|સ્ક્રીન")
-                .matcher(q)
-                .find();
+        if (q == null || q.trim().isEmpty()) return true;
+        return !q.trim().matches("(?i)^(hi|hello|hey|thanks|thank you|ok|okay|bye)$");
     }
 }

@@ -40,7 +40,7 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "2.6.0",
+    version: "2.7.0",
     features: ["balance", "transcribe", "attachment", "post", "draft"],
   });
 }
@@ -72,6 +72,11 @@ export async function handleBubble(request: Request) {
           raw.custom.trim(),
         )
       : null;
+  if (raw.action === "charge") {
+    const reserved = await reserveCredits(auth.user.id, 1, "assistant_action");
+    if (!reserved.ok) return noCredits(1, reserved.balance ?? 0);
+    return ok({ ok: true, creditsUsed: 1, creditsRemaining: reserved.balance ?? 0 });
+  }
   if (raw.action === "balance" || raw.action === "transcribe" || memoryCommand) {
     const { data, error } = await supabase
       .from("credit_wallets")

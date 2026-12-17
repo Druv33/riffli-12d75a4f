@@ -6,6 +6,8 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.*;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
 import android.os.*;
 
 import org.json.*;
@@ -199,11 +201,24 @@ public final class HandsFreeService extends Service {
                                                                 AudioFormat.ENCODING_PCM_16BIT)
                                                         * 2));
                         recording = mic;
+                        AcousticEchoCanceler aec = null;
+                        NoiseSuppressor ns = null;
                         try (Recognizer r = new Recognizer(m, 16000f, VoiceRules.GRAMMAR)) {
                             if (ending || !unlocked() || !RiffBubbleService.voiceAllowed())
                                 continue;
                             if (mic.getState() != AudioRecord.STATE_INITIALIZED)
                                 throw new IOException();
+                            try {
+                                if (AcousticEchoCanceler.isAvailable()) {
+                                    aec = AcousticEchoCanceler.create(mic.getAudioSessionId());
+                                    if (aec != null) aec.setEnabled(true);
+                                }
+                                if (NoiseSuppressor.isAvailable()) {
+                                    ns = NoiseSuppressor.create(mic.getAudioSessionId());
+                                    if (ns != null) ns.setEnabled(true);
+                                }
+                            } catch (Exception ignored) {
+                            }
                             r.setWords(true);
                             mic.startRecording();
                             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
@@ -211,6 +226,8 @@ public final class HandsFreeService extends Service {
                             capture(m, r, mic);
                             failures = 0;
                         } finally {
+                            try { if (aec != null) aec.release(); } catch (Exception ignored) {}
+                            try { if (ns != null) ns.release(); } catch (Exception ignored) {}
                             recording = null;
                             mic.release();
                         }
@@ -294,8 +311,7 @@ public final class HandsFreeService extends Service {
                             new JSONObject(r.getPartialResult()).optString("partial", "");
                     if (VoiceRules.WAKE.matcher(candidate).find()) {
                         partial = true;
-                        status("Hey Riff · Listening for your command");
-                        RiffBubbleService.awake(pkg);
+                        status("Live");
                     }
                 }
                 continue;
@@ -307,7 +323,14 @@ public final class HandsFreeService extends Service {
             boolean follow = armedUntil != 0 && SystemClock.elapsedRealtime() <= armedUntil;
             Matcher wake = VoiceRules.WAKE.matcher(words);
             boolean heard = wake.find();
-            boolean directFast = !words.isEmpty() && VoiceRules.fast(words);
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            boolean mediaPlaying = am != null && am.isMusicActive();
+            // When a Reel/video is playing, ignore stray single words from the video speaker;
+            // require "Hey Riff" or a clear multi-word command.
+            boolean directFast =
+                    !words.isEmpty()
+                            && VoiceRules.fast(words)
+                            && (!mediaPlaying || words.trim().contains(" "));
             if (follow && words.isEmpty() && !heard) {
                 previousSamples += clip.size() / 2;
                 r.reset();
@@ -322,8 +345,7 @@ public final class HandsFreeService extends Service {
                 armedUntil = 0;
                 if (task.isEmpty() && heard) {
                     armedUntil = SystemClock.elapsedRealtime() + 20000;
-                    status("Heard “Hey Riff” · Say your command");
-                    RiffBubbleService.awake(pkg);
+                    status("Live");
                 } else if (!task.isEmpty()) {
                     if (VoiceRules.fast(task)) RiffBubbleService.heard(pkg, task, null);
                     else {

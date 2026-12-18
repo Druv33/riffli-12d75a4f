@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +42,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const syncingFromNativeRef = useRef(false);
 
   useEffect(() => {
+    // The native OAuth routes own the session transition. Don't restore stale
+    // Android credentials while a different Google account is being installed.
+    if (["/auth/native", "/auth/callback"].includes(location.pathname.replace(/\/$/, ""))) return;
+    if (location.pathname === "/" && !isAndroidApp()) {
+      // Preserve a token-only or code return before initialising the site session.
+      // A pending Android launch belongs to this browser tab for 15 minutes.
+      try {
+        const pending = JSON.parse(sessionStorage.getItem("riffli.native.v2") || "null");
+        const qp = new URLSearchParams(location.search);
+        const hp = new URLSearchParams(location.hash.slice(1));
+        if (
+          pending?.started &&
+          Date.now() - pending.created < 900000 &&
+          (hp.has("access_token") || hp.has("error") || qp.has("error") || qp.has("code"))
+        ) {
+          location.replace("/auth/native" + location.search + location.hash);
+          return;
+        }
+      } catch {
+        /* Normal web sign-in remains available without tab storage. */
+      }
+    }
     let mounted = true;
     const safetyTimer = window.setTimeout(() => {
       if (mounted) setLoading(false);
@@ -64,31 +94,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const forwardNativeOAuthReturn = (hasSession: boolean) => {
-      if (typeof window === "undefined" || isAndroidApp()) return false;
-      if (window.location.pathname === "/auth/native") return false;
-      let pendingReq: string | null = null;
-      let pendingStarted: string | null = null;
-      try {
-        pendingReq = sessionStorage.getItem("riffli-native-request") || localStorage.getItem("riffli-native-request");
-        pendingStarted = sessionStorage.getItem("riffli-native-started") || localStorage.getItem("riffli-native-started");
-      } catch {}
-      if (!pendingReq || !pendingStarted) return false;
-      const qs = new URLSearchParams(window.location.search);
-      const hs = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-      if (qs.get("error") || hs.get("error")) {
-        window.location.replace(`/auth/native${window.location.search}${window.location.hash}`);
-        return true;
-      }
-      if (hasSession) {
-        window.location.replace("/auth/native");
-        return true;
-      }
-      return false;
-    };
-
-    forwardNativeOAuthReturn(false);
-
     const pushToNative = (next: Session | null) => {
       if (!isAndroidApp() || !next?.access_token || !next?.refresh_token) return;
       Riff.syncAuthTokens({
@@ -102,7 +107,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         if (!mounted) return;
         if (data.session) {
-          if (forwardNativeOAuthReturn(true)) return;
           setSession(data.session);
           setLoading(false);
           // Check if native background service holds a newer rotated refresh token
@@ -120,9 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
+      if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED" ||
+        event === "USER_UPDATED" ||
+        event === "INITIAL_SESSION"
+      ) {
         if (next) {
-          if (forwardNativeOAuthReturn(true)) return;
           setSession(next);
           setLoading(false);
           pushToNative(next);
@@ -157,7 +165,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let resumeHandle: { remove: () => Promise<void> } | null = null;
     if (isAndroidApp()) {
       Riff.addListener("appResumed", () => {
-        supabase.auth.getSession().then(({ data: s }) => syncFromNativeIfNewer(s.session)).catch(() => {});
+        supabase.auth
+          .getSession()
+          .then(({ data: s }) => syncFromNativeIfNewer(s.session))
+          .catch(() => {});
       })
         .then((h) => {
           resumeHandle = h;
@@ -181,7 +192,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // In the Android app, sign in inside an in-app Chrome Custom Tab so the user's phone Google accounts appear with 1-tap login.
         if (isAndroidApp()) {
           const request = await beginNativeLogin();
-          await Riff.openBrowser({ url: `${window.location.origin}/auth/native?${new URLSearchParams(request)}` });
+          await Riff.openBrowser({
+            url: `${window.location.origin}/auth/native?${new URLSearchParams(request)}`,
+          });
           return;
         }
         const result = await lovable.auth.signInWithOAuth("google", {

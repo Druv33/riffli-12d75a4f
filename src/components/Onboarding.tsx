@@ -1,3 +1,4 @@
+import { SheetPicker } from "./SheetPicker";
 import { BloomIntro } from "./BloomIntro";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
@@ -5,14 +6,11 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  Languages,
-  SlidersHorizontal,
   X,
   ShieldCheck,
   RotateCcw,
 } from "lucide-react";
 import { haptic } from "./Shell";
-import { SheetPicker } from "./SheetPicker";
 import { setState, useStore, type State } from "@/lib/store";
 import { LANGUAGES, TONES } from "@/lib/catalog";
 import { savePersonalisation } from "@/lib/account";
@@ -426,23 +424,17 @@ export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
                   ),
                 )}
               </div>
-              <div className="flex items-center gap-2.5">
-                <Languages size={19} className="shrink-0 text-[#714134]" />
-                <div className="min-w-0 flex-1">
-                  <SheetPicker
-                    title="Reply language"
-                    description="Choose the language Riff writes in by default."
-                    ariaLabel="All languages"
-                    value={language}
-                    options={LANGUAGES.map((name) => ({
-                      value: name,
-                      label: name === "Auto" ? "All languages · Auto" : name,
-                    }))}
-                    onChange={setLanguage}
-                    triggerClassName="w-full h-12"
-                  />
-                </div>
-              </div>
+              <SheetPicker
+                title="All languages"
+                ariaLabel="All languages"
+                triggerClassName="riff-choice"
+                value={language}
+                options={LANGUAGES.map((name) => ({
+                  value: name,
+                  label: name === "Auto" ? "Auto-detect language" : name,
+                }))}
+                onChange={setLanguage}
+              />
               <div className="rt-local-sample">
                 <span>Example · {language === "Auto" ? "matching English" : language}</span>
                 <div>When should we meet?</div>
@@ -457,23 +449,17 @@ export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
               <Heading title="Make it sound like you.">
                 Set a starting style. You can change it for each app later.
               </Heading>
-              <div className="flex items-center gap-2.5">
-                <SlidersHorizontal size={19} className="shrink-0 text-[#714134]" />
-                <div className="min-w-0 flex-1">
-                  <SheetPicker
-                    title="Default tone"
-                    description="Pick how your replies should feel. You can customize per app later."
-                    ariaLabel="Default tone"
-                    value={style}
-                    options={TONES.map((name) => ({
-                      value: name,
-                      label: name === "Auto" ? "Auto · Match the conversation" : name,
-                    }))}
-                    onChange={setStyle}
-                    triggerClassName="w-full h-12"
-                  />
-                </div>
-              </div>
+              <SheetPicker
+                title="Default tone"
+                ariaLabel="Default tone"
+                triggerClassName="riff-choice"
+                value={style}
+                options={TONES.map((name) => ({
+                  value: name,
+                  label: name === "Auto" ? "Auto · Match the conversation" : name,
+                }))}
+                onChange={setStyle}
+              />
               <RadioGroup
                 label="Reply length"
                 items={["Short", "Medium", "Detailed"]}

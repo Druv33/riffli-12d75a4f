@@ -43,7 +43,7 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.0",
+    version: "3.0.1",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge"],
   });
 }

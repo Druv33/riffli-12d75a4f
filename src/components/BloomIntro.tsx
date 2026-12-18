@@ -1,46 +1,26 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Sparkles, Sun } from "lucide-react";
+import { ArrowRight, Sun } from "lucide-react";
 import { Character, Wordmark } from "./PhoneStory";
 import { haptic } from "./Shell";
 import "./bloom.css";
 
-const PETALS = [
-  { x: 18, delay: 0, dur: 1.6, size: 10, color: "#ffe28a" },
-  { x: 34, delay: 0.12, dur: 1.9, size: 12, color: "#ff9d6c" },
-  { x: 50, delay: 0.05, dur: 1.7, size: 11, color: "#fff2a8" },
-  { x: 66, delay: 0.2, dur: 1.85, size: 13, color: "#ffb786" },
-  { x: 82, delay: 0.08, dur: 1.65, size: 10, color: "#ffe28a" },
-  { x: 26, delay: 0.28, dur: 2.0, size: 9, color: "#ff7d4d" },
-  { x: 74, delay: 0.24, dur: 1.75, size: 9, color: "#fff7c2" },
-];
-
 export function BloomIntro({ onDone }: { onDone: () => void }) {
   const [sun, move] = useState(0);
-  const lastTick = useRef(0);
-  const open = sun === 100;
-
+  const [open, finish] = useState(false);
+  const dragging = useRef(false);
   const grow = (v: number) => {
-    if (open) return;
-    if (v >= 88) {
-      haptic(28);
+    if (!dragging.current && v >= 88) {
+      haptic();
+      finish(true);
       move(100);
-      return;
-    }
-    const bucket = Math.floor(v / 22);
-    if (bucket > lastTick.current) {
-      lastTick.current = bucket;
-      haptic(10);
-    }
-    move(v);
+    } else move(v);
   };
-
-  const slideLabel =
-    sun >= 60 ? "Almost blooming!" : sun >= 18 ? "Keep sliding the sun…" : "Slide the sun to bloom";
-
+  const t = sun / 100,
+    split = t * t * (3 - 2 * t);
   return (
     <main
-      className={"rt-shell rb-garden" + (open ? " bloomed" : "") + (sun > 6 ? " sliding" : "")}
-      style={{ "--sun": sun / 100 } as CSSProperties}
+      className={"rt-shell rb-garden" + (open ? " bloomed" : "")}
+      style={{ "--sun": t, "--split": split, "--rise": Math.sin(Math.PI * t) } as CSSProperties}
     >
       <header>
         <Wordmark />
@@ -71,26 +51,7 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
         </p>
       </section>
       <div className="rb-stage">
-        <div className="rb-rays" aria-hidden="true" />
-        <div className="rb-light" aria-hidden="true" />
-        <div className="rb-particles" aria-hidden="true">
-          {PETALS.map((p, idx) => (
-            <span
-              key={idx}
-              className="rb-petal"
-              style={
-                {
-                  left: `${p.x}%`,
-                  width: `${p.size}px`,
-                  height: `${p.size}px`,
-                  background: p.color,
-                  animationDelay: `${p.delay}s`,
-                  animationDuration: `${p.dur}s`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
+        <div className="rb-light" />
         <svg viewBox="0 0 350 340" aria-hidden="true">
           <defs>
             <linearGradient id="rb-stem">
@@ -103,11 +64,22 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
               <stop offset=".5" stopColor="#aaca59" />
               <stop offset="1" stopColor="#467332" />
             </linearGradient>
-            <linearGradient id="rb-fill" x2=".35" y2=".98">
-              <stop stopColor="#fffbe6" />
-              <stop offset=".46" stopColor="#ffb786" />
-              <stop offset="1" stopColor="#f0693a" />
+            <linearGradient id="rb-fill">
+              <stop stopColor="#265b49" />
+              <stop offset=".19" stopColor="#76ad81" />
+              <stop offset=".37" stopColor="#b7dca0" />
+              <stop offset=".65" stopColor="#69ad81" />
+              <stop offset="1" stopColor="#20534a" />
             </linearGradient>
+            <linearGradient id="glaze" x2="0" y2="1">
+              <stop stopColor="#113627" stopOpacity=".55" />
+              <stop offset=".48" stopColor="#ffffff" stopOpacity="0" />
+              <stop offset="1" stopColor="#153f32" stopOpacity=".38" />
+            </linearGradient>
+            <pattern id="flecks" width="13" height="9" patternUnits="userSpaceOnUse">
+              <circle cx="3" cy="6" r=".75" fill="#18342b" opacity=".36" />
+              <circle cx="10" cy="2" r=".9" fill="#ffffde" opacity=".55" />
+            </pattern>
           </defs>
           <ellipse
             cx="174"
@@ -132,7 +104,17 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
             <path d="M176 232 Q197 197 248 182 Q234 230 176 232Z" fill="#628431" opacity=".37" />
           </g>
           <path d="M121 267 Q175 277 229 267 L219 303 Q175 318 131 303Z" fill="url(#rb-fill)" />
+          {["url(#glaze)", "url(#flecks)"].map((fill) => (
+            <path key={fill} d="M121 267 Q175 277 229 267 L219 303 Q175 318 131 303Z" fill={fill} />
+          ))}
           <rect x="114" y="257" width="122" height="23" rx="11" fill="url(#rb-fill)" />
+          <path
+            d="M119 268 Q175 280 231 268"
+            stroke="#f6ffdb"
+            opacity=".65"
+            fill="none"
+            strokeWidth="2"
+          />
           <ellipse cx="175" cy="260" rx="51" ry="6" fill="#8c4926" />
           <path d="M176 260v-11" stroke="url(#rb-stem)" strokeWidth="10" />
           <g fill="#fff9d9" className="rb-sparks">
@@ -141,16 +123,30 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
             <circle cx="292" cy="161" r="4" />
           </g>
         </svg>
+        {Array.from({ length: 15 }, (_, i) => {
+          const u = Math.min(1, Math.max(0, (t - i * 0.035) * 2.25));
+          return (
+            <i
+              aria-hidden="true"
+              key={i}
+              className="rb-seed"
+              style={{
+                left: 50 + Math.sin(i * 7.5) * u * 45 + "%",
+                top: 74 - u * (37 + 3 * (i % 9)) + "%",
+                opacity: Math.sin(u * Math.PI),
+                transform: "rotate(" + (i * 38 + u * 200) + "deg)",
+              }}
+            />
+          );
+        })}
         <div className="rb-bloom">
           <Character size={178} />
           {open && <b>Reply</b>}
         </div>
-        {open && (
-          <div className="rb-arrow">
-            <Character red size={137} />
-            <b>Assistant</b>
-          </div>
-        )}
+        <div className="rb-arrow" aria-hidden={!open}>
+          <Character red size={137} />
+          {open && <b>Assistant</b>}
+        </div>
       </div>
       <footer>
         {open ? (
@@ -160,9 +156,8 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
         ) : (
           <>
             <label className="rb-slide">
-              <div className="rb-slide-fill" aria-hidden="true" />
-              <span className="rb-slide-text">{slideLabel}</span>
-              {sun >= 60 ? <Sparkles size={17} className="rb-slide-icon" /> : <ArrowRight size={18} className="rb-slide-icon" />}
+              <span>Slide the sun to bloom</span>
+              <ArrowRight size={18} />
               <i>
                 <Sun />
               </i>
@@ -172,6 +167,18 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
                 min="0"
                 max="100"
                 value={sun}
+                onPointerDown={(e) => {
+                  dragging.current = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerUp={(e) => {
+                  dragging.current = false;
+                  grow(Number(e.currentTarget.value));
+                }}
+                onPointerCancel={() => {
+                  dragging.current = false;
+                  move(0);
+                }}
                 onChange={(e) => grow(Number(e.target.value))}
               />
             </label>

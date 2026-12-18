@@ -52,67 +52,16 @@
   max-width: 372px;
 }
 .rb-stage svg,
-.rb-light,
-.rb-rays,
-.rb-particles {
+.rb-light {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
-  pointer-events: none;
-}
-.rb-rays {
-  border-radius: 50%;
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgba(255, 240, 158, 0.42) 0deg 14deg,
-    transparent 14deg 30deg
-  );
-  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 18%, transparent 70%);
-  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 18%, transparent 70%);
-  opacity: calc(var(--sun) * 0.95);
-  transform: translateY(-14%) scale(calc(0.55 + var(--sun) * 0.72));
-  animation: rb-spin-rays 14s linear infinite;
-  transition: opacity 120ms ease-out;
-}
-@keyframes rb-spin-rays {
-  to {
-    rotate: 360deg;
-  }
 }
 .rb-light {
-  background: radial-gradient(closest-side, #ffffe9 18%, #ffe7846b 68%, transparent);
-  transform: translateY(-14%) scale(calc(1 + var(--sun) * 0.72));
-}
-.rb-particles {
-  z-index: 4;
-  opacity: calc(var(--sun) * 1.15);
-  transition: opacity 160ms ease-out;
-}
-.rb-petal {
-  position: absolute;
-  bottom: 24%;
-  border-radius: 65% 35% 60% 40%;
-  box-shadow: 0 0 10px rgba(255, 215, 110, 0.75);
-  opacity: 0;
-}
-.sliding .rb-petal,
-.bloomed .rb-petal {
-  animation: rb-float-up 1.7s ease-out infinite;
-}
-@keyframes rb-float-up {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.4) rotate(0deg);
-  }
-  25% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-165px) scale(1.15) rotate(140deg);
-  }
+  background: radial-gradient(closest-side, #ffffe9 14%, #fff2a849 72%, transparent);
+  transform: translateY(-14%) scale(calc(1 + var(--sun) * 0.6));
 }
 .rb-bloom,
 .rb-arrow {
@@ -123,10 +72,9 @@
   top: 9%;
   width: 52%;
   left: 24%;
-  transform: translateY(calc(12% - var(--sun) * 14%)) rotate(calc(-9deg + 11deg * var(--sun)))
-    scale(calc(0.84 + var(--sun) * 0.22));
+  transform: translateY(calc(12% - var(--sun) * 12%)) rotate(calc(-9deg + 9deg * var(--sun)))
+    scale(calc(0.84 + var(--sun) * 0.16));
   transform-origin: 50% 72%;
-  filter: drop-shadow(0 0 calc(22px * var(--sun)) rgba(255, 224, 120, 0.65));
 }
 .rb-stage img.rt-character {
   width: 100% !important;
@@ -136,12 +84,10 @@
 }
 .rb-stalk {
   transform-origin: 50% 76%;
-  transform: scaleY(calc(0.79 + 0.24 * var(--sun)));
+  transform: scaleY(calc(0.79 + 0.21 * var(--sun)));
 }
 .rb-sparks {
   animation: rb-spark 2s ease-in-out alternate infinite;
-  transform-origin: 50% 50%;
-  transform: scale(calc(0.95 + var(--sun) * 0.22));
 }
 @keyframes rb-spark {
   from {
@@ -201,65 +147,44 @@
   gap: 10px;
   font-size: 16px;
   letter-spacing: -0.02em;
-  font-weight: 600;
+  font-weight: 550;
   padding-left: 47px;
   border-radius: 40px;
   position: relative;
-  overflow: hidden;
   background: #37201c;
   color: white;
-  box-shadow: 0 10px 24px #9337152e;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.rb-slide-fill {
-  position: absolute;
-  inset: 0;
-  width: calc(58px + (100% - 58px) * var(--sun));
-  border-radius: 40px;
-  background: linear-gradient(90deg, #ffbe4f 0%, #ff823a 65%, #ee5336 100%);
-  opacity: calc(0.18 + var(--sun) * 0.82);
-  pointer-events: none;
-}
-.rb-slide-text,
-.rb-slide-icon {
-  position: relative;
-  z-index: 2;
+  box-shadow: 0 8px 18px #93371522;
 }
 .rb-slide i {
   position: absolute;
-  z-index: 3;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(#fff0a6, #ff9f35);
+  background: linear-gradient(#ffe593, #ff9f35);
   color: #6a270f;
   top: 6px;
   left: calc(6px + (100% - 64px) * var(--sun));
   width: 52px;
   height: 52px;
-  box-shadow:
-    inset 0 2px 3px #fffb,
-    0 0 calc(8px + 20px * var(--sun)) rgba(255, 206, 92, 0.9);
-  transform: rotate(calc(360deg * var(--sun))) scale(calc(1 + var(--sun) * 0.08));
+  box-shadow: inset 0 2px 2px #fff8;
+  transform: rotate(calc(360deg * var(--sun)));
 }
 .rb-slide input {
   position: absolute;
-  z-index: 4;
   inset: 0;
   width: 100%;
   opacity: 0;
   cursor: grab;
   touch-action: pan-y;
-  outline: none;
 }
 .rb-slide input::-webkit-slider-thumb {
   appearance: none;
   width: 60px;
   height: 60px;
 }
-.rb-slide:focus-within {
-  outline: none;
+.rb-slide:has(input:focus-visible) {
+  outline: 3px solid #306896;
+  outline-offset: 3px;
 }
 .rb-alt {
   height: 47px;
@@ -272,4 +197,70 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+.rb-stage .rb-bloom {
+  transform: translate(calc(-50% * var(--split)), calc(12% - 11% * var(--sun) - 12% * var(--rise)))
+    rotate(calc(-9deg + 2deg * var(--split)))
+    scale(calc(0.84 + 0.04 * var(--split) + 0.1 * var(--rise)));
+}
+.rb-stage .rb-arrow {
+  animation: none;
+  opacity: clamp(0, calc(var(--sun) * 5), 1);
+  transform: translate(
+      calc(-70% + 70% * var(--split)),
+      calc(24% - 24% * var(--split) - 22% * var(--rise))
+    )
+    rotate(calc(-28deg + 34deg * var(--split))) scale(calc(0.27 + 0.73 * var(--split)));
+}
+.rb-stage .rb-stalk {
+  transform: scaleY(calc(0.79 + 0.18 * var(--rise) - 0.37 * var(--split)));
+}
+.bloomed .rb-stage .rb-arrow {
+  transition:
+    transform 0.55s ease-out,
+    opacity 0.3s;
+}
+.rb-seed {
+  position: absolute;
+  width: 3.8%;
+  height: 2.3%;
+  background: linear-gradient(140deg, #fffbc0, #ff8c30);
+  border-radius: 100% 0;
+  box-shadow: 0 2px 5px #ed85273d;
+}
+.rb-seed:nth-child(even) {
+  background: linear-gradient(145deg, #d7f698, #669239);
+}
+.rb-slide {
+  overflow: hidden;
+  isolation: isolate;
+}
+.rb-slide:before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(32px + (100% - 64px) * var(--sun));
+  background: linear-gradient(90deg, #b6401a, #ff9936, #fff2a4);
+  z-index: -1;
+}
+.rb-slide span,
+.rb-slide > svg {
+  opacity: clamp(0, calc(1 - 6 * var(--sun)), 1);
+}
+.rb-slide i {
+  box-shadow: 0 0 calc(6px + 20px * var(--sun)) #ffe58a;
+}
+.rb-slide input {
+  appearance: none;
+  touch-action: none;
+  height: 100%;
+  margin: 0;
+}
+.rt-shell .riff-choice {
+  width: 100%;
+  height: 54px;
+  font-size: 15px;
+  margin-top: 12px;
+  border-radius: 19px;
 }

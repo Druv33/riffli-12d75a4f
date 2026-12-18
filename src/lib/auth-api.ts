@@ -18,8 +18,14 @@ export async function requireRequestUser(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || token.split(".").length !== 3)
     throw new Error("Sign in with Google inside Riffli first");
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  const url = process.env["SUPABASE_URL"];
+  const key =
+    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
+    process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  const url =
+    process.env["SUPABASE_URL"] ||
+    process.env["VITE_SUPABASE_URL"] ||
+    import.meta.env["VITE_SUPABASE_URL"];
   if (!key || !url) throw new Error("Account service is unavailable");
   const supabase = createClient<Database>(url, key, {
     global: { fetch: apiFetch(key), headers: { Authorization: `Bearer ${token}` } },

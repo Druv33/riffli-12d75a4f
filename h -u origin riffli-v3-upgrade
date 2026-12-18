@@ -1,0 +1,77 @@
+ .github/workflows/android-apk.yml  |    9 [32m+[m[31m-[m
+ android/app/build.gradle           |   12 [32m+[m[31m-[m
+ .../src/main/AndroidManifest.xml   |   15 [32m+[m
+ .../riffli/BubbleVisibility.java   |   59 [32m+[m[31m-[m
+ .../java/app/riffli/Commands.java  |  141 [32m+[m[31m-[m
+ .../app/riffli/FrameService.java   |  216 [32m++[m
+ .../riffli/HandsFreeService.java   |   82 [32m+[m[31m-[m
+ .../app/riffli/MainActivity.java   |    3 [32m+[m
+ .../java/app/riffli/MotionCue.java |  110 [32m+[m
+ .../RiffAccessibilityService.java  |  444 [32m++[m[31m-[m
+ .../riffli/RiffBubbleService.java  |  951 [32m++++[m[31m-[m
+ .../app/riffli/RiffPlugin.java     |   41 [32m+[m[31m-[m
+ .../java/app/riffli/RiffTile.java  |   35 [32m+[m
+ .../riffli/RiffToggleActivity.java |   51 [32m+[m
+ .../app/riffli/RiffWidget.java     |   33 [32m+[m
+ .../app/riffli/ScreenContext.java  |   17 [32m+[m[31m-[m
+ .../ScreenGrantActivity.java       |   81 [32m+[m
+ .../java/app/riffli/Shortcuts.java |    4 [32m+[m[31m-[m
+ .../java/app/riffli/TaskPlan.java  |  110 [32m+[m[31m-[m
+ .../app/riffli/VoiceAsset.java     |   70 [32m+[m
+ .../VoiceCaptureActivity.java      |   20 [32m+[m[31m-[m
+ .../app/riffli/VoiceRules.java     |   81 [32m+[m[31m-[m
+ .../drawable-nodpi/riff_arrow.webp |  Bin [31m0[m -> [32m26528[m bytes
+ .../drawable-nodpi/riff_bloom.webp |  Bin [31m0[m -> [32m38628[m bytes
+ .../riff_bubble_img.png            |  Bin [31m60219[m -> [32m0[m bytes
+ .../riff_devil_bubble.png          |  Bin [31m74579[m -> [32m0[m bytes
+ .../riff_thinking.png              |  Bin [31m64391[m -> [32m0[m bytes
+ .../ic_riff_foreground.xml         |    1 [32m+[m
+ .../drawable/widget_surface.xml    |    1 [32m+[m
+ .../res/layout/riff_widget.xml     |   11 [32m+[m
+ .../ic_launcher.xml                |    2 [32m+[m[31m-[m
+ .../ic_launcher_round.xml          |    2 [32m+[m[31m-[m
+ .../res/xml/riff_widget_info.xml   |    4 [32m+[m
+ .../app/riffli/AssistantTest.java  |   72 [32m+[m
+ .../BubbleVisibilityTest.java      |   43 [32m+[m[31m-[m
+ .../app/riffli/VoiceAssetTest.java |   40 [32m+[m
+ docs/joyride-LICENSE.txt           |   21 [32m+[m
+ .../bricolage-grotesque-OFL.txt    |   93 [32m+[m
+ .../bricolage-grotesque.woff2      |  Bin [31m0[m -> [32m41248[m bytes
+ public/fonts/outfit-OFL.txt        |   93 [32m+[m
+ public/fonts/outfit.woff2          |  Bin [31m0[m -> [32m32292[m bytes
+ public/tour/SOURCES.txt            |   11 [32m+[m
+ public/tour/coffee.jpg             |  Bin [31m0[m -> [32m84619[m bytes
+ public/tour/friends.jpg            |  Bin [31m0[m -> [32m131447[m bytes
+ public/tour/office.jpg             |  Bin [31m0[m -> [32m107130[m bytes
+ public/tour/road.jpg               |  Bin [31m0[m -> [32m259014[m bytes
+ public/tour/studio.jpg             |  Bin [31m0[m -> [32m80004[m bytes
+ scripts/PackVoice.java             |   51 [32m+[m
+ src/components/AppGate.tsx         |    5 [32m+[m[31m-[m
+ src/components/BloomIntro.tsx      |  141 [32m+[m
+ src/components/FloatingCard.tsx    |  114 [32m+[m[31m-[m
+ src/components/Onboarding.tsx      | 1198 [32m+++[m[31m---[m
+ .../PermissionSettings.tsx         |  158 [32m+[m[31m-[m
+ src/components/PhoneStory.tsx      |  418 [32m++[m
+ src/components/Riff.tsx            |   35 [32m+[m[31m-[m
+ src/components/bloom.css           |  200 [32m+[m
+ src/lib/account.ts                 |    4 [32m+[m[31m-[m
+ src/lib/bubble.server.ts           |   53 [32m+[m[31m-[m
+ src/lib/image-gen.server.ts        |    8 [32m+[m[31m-[m
+ src/lib/native.ts                  |    7 [32m+[m[31m-[m
+ src/lib/preload-assets.ts          |   44 [32m+[m[31m-[m
+ src/lib/reply.server.ts            |   14 [32m+[m[31m-[m
+ src/lib/tour.ts                    |  210 [32m+[m
+ src/lib/use-phone-status.ts        |   58 [32m+[m
+ src/routes/__root.tsx              |    5 [32m+[m[31m-[m
+ src/routes/android.tsx             |  104 [32m+[m[31m-[m
+ src/routes/apps.tsx                |  184 [32m+[m[31m-[m
+ src/routes/privacy.tsx             |    6 [32m+[m[31m-[m
+ src/routes/setup.tsx               |  638 [32m+[m[31m--[m
+ src/routes/terms.tsx               |    4 [32m+[m[31m-[m
+ src/routes/you.tsx                 |  440 [32m+[m[31m--[m
+ src/styles.css                     |    3 [32m+[m
+ src/test/assistant.test.ts         |   11 [32m+[m[31m-[m
+ src/test/onboarding.test.tsx       |  192 [32m+[m[31m-[m
+ src/test/setup.test.tsx            |   96 [32m+[m
+ src/tour.css                       | 1922 [32m++++++++++[m
+ 76 files changed, 7587 insertions(+), 1715 deletions(-)

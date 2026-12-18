@@ -52,16 +52,67 @@
   max-width: 372px;
 }
 .rb-stage svg,
-.rb-light {
+.rb-light,
+.rb-rays,
+.rb-particles {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
+  pointer-events: none;
+}
+.rb-rays {
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 240, 158, 0.42) 0deg 14deg,
+    transparent 14deg 30deg
+  );
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 18%, transparent 70%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 18%, transparent 70%);
+  opacity: calc(var(--sun) * 0.95);
+  transform: translateY(-14%) scale(calc(0.55 + var(--sun) * 0.72));
+  animation: rb-spin-rays 14s linear infinite;
+  transition: opacity 120ms ease-out;
+}
+@keyframes rb-spin-rays {
+  to {
+    rotate: 360deg;
+  }
 }
 .rb-light {
-  background: radial-gradient(closest-side, #ffffe9 14%, #fff2a849 72%, transparent);
-  transform: translateY(-14%) scale(calc(1 + var(--sun) * 0.6));
+  background: radial-gradient(closest-side, #ffffe9 18%, #ffe7846b 68%, transparent);
+  transform: translateY(-14%) scale(calc(1 + var(--sun) * 0.72));
+}
+.rb-particles {
+  z-index: 4;
+  opacity: calc(var(--sun) * 1.15);
+  transition: opacity 160ms ease-out;
+}
+.rb-petal {
+  position: absolute;
+  bottom: 24%;
+  border-radius: 65% 35% 60% 40%;
+  box-shadow: 0 0 10px rgba(255, 215, 110, 0.75);
+  opacity: 0;
+}
+.sliding .rb-petal,
+.bloomed .rb-petal {
+  animation: rb-float-up 1.7s ease-out infinite;
+}
+@keyframes rb-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-165px) scale(1.15) rotate(140deg);
+  }
 }
 .rb-bloom,
 .rb-arrow {
@@ -72,9 +123,10 @@
   top: 9%;
   width: 52%;
   left: 24%;
-  transform: translateY(calc(12% - var(--sun) * 12%)) rotate(calc(-9deg + 9deg * var(--sun)))
-    scale(calc(0.84 + var(--sun) * 0.16));
+  transform: translateY(calc(12% - var(--sun) * 14%)) rotate(calc(-9deg + 11deg * var(--sun)))
+    scale(calc(0.84 + var(--sun) * 0.22));
   transform-origin: 50% 72%;
+  filter: drop-shadow(0 0 calc(22px * var(--sun)) rgba(255, 224, 120, 0.65));
 }
 .rb-stage img.rt-character {
   width: 100% !important;
@@ -84,10 +136,12 @@
 }
 .rb-stalk {
   transform-origin: 50% 76%;
-  transform: scaleY(calc(0.79 + 0.21 * var(--sun)));
+  transform: scaleY(calc(0.79 + 0.24 * var(--sun)));
 }
 .rb-sparks {
   animation: rb-spark 2s ease-in-out alternate infinite;
+  transform-origin: 50% 50%;
+  transform: scale(calc(0.95 + var(--sun) * 0.22));
 }
 @keyframes rb-spark {
   from {
@@ -147,35 +201,57 @@
   gap: 10px;
   font-size: 16px;
   letter-spacing: -0.02em;
-  font-weight: 550;
+  font-weight: 600;
   padding-left: 47px;
   border-radius: 40px;
   position: relative;
+  overflow: hidden;
   background: #37201c;
   color: white;
-  box-shadow: 0 8px 18px #93371522;
+  box-shadow: 0 10px 24px #9337152e;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.rb-slide-fill {
+  position: absolute;
+  inset: 0;
+  width: calc(58px + (100% - 58px) * var(--sun));
+  border-radius: 40px;
+  background: linear-gradient(90deg, #ffbe4f 0%, #ff823a 65%, #ee5336 100%);
+  opacity: calc(0.18 + var(--sun) * 0.82);
+  pointer-events: none;
+}
+.rb-slide-text,
+.rb-slide-icon {
+  position: relative;
+  z-index: 2;
 }
 .rb-slide i {
   position: absolute;
+  z-index: 3;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(#ffe593, #ff9f35);
+  background: linear-gradient(#fff0a6, #ff9f35);
   color: #6a270f;
   top: 6px;
   left: calc(6px + (100% - 64px) * var(--sun));
   width: 52px;
   height: 52px;
-  box-shadow: inset 0 2px 2px #fff8;
-  transform: rotate(calc(360deg * var(--sun)));
+  box-shadow:
+    inset 0 2px 3px #fffb,
+    0 0 calc(8px + 20px * var(--sun)) rgba(255, 206, 92, 0.9);
+  transform: rotate(calc(360deg * var(--sun))) scale(calc(1 + var(--sun) * 0.08));
 }
 .rb-slide input {
   position: absolute;
+  z-index: 4;
   inset: 0;
   width: 100%;
   opacity: 0;
   cursor: grab;
   touch-action: pan-y;
+  outline: none;
 }
 .rb-slide input::-webkit-slider-thumb {
   appearance: none;
@@ -183,8 +259,7 @@
   height: 60px;
 }
 .rb-slide:focus-within {
-  outline: 3px solid #306896;
-  outline-offset: 3px;
+  outline: none;
 }
 .rb-alt {
   height: 47px;

@@ -1,20 +1,45 @@
-import { useState, type CSSProperties } from "react";
-import { ArrowRight, Sun } from "lucide-react";
+import { useRef, useState, type CSSProperties } from "react";
+import { ArrowRight, Sparkles, Sun } from "lucide-react";
 import { Character, Wordmark } from "./PhoneStory";
 import { haptic } from "./Shell";
 import "./bloom.css";
 
+const PETALS = [
+  { x: 18, delay: 0, dur: 1.6, size: 10, color: "#ffe28a" },
+  { x: 34, delay: 0.12, dur: 1.9, size: 12, color: "#ff9d6c" },
+  { x: 50, delay: 0.05, dur: 1.7, size: 11, color: "#fff2a8" },
+  { x: 66, delay: 0.2, dur: 1.85, size: 13, color: "#ffb786" },
+  { x: 82, delay: 0.08, dur: 1.65, size: 10, color: "#ffe28a" },
+  { x: 26, delay: 0.28, dur: 2.0, size: 9, color: "#ff7d4d" },
+  { x: 74, delay: 0.24, dur: 1.75, size: 9, color: "#fff7c2" },
+];
+
 export function BloomIntro({ onDone }: { onDone: () => void }) {
   const [sun, move] = useState(0);
+  const lastTick = useRef(0);
   const open = sun === 100;
+
   const grow = (v: number) => {
     if (open) return;
-    if (v >= 88) haptic();
-    move(v >= 88 ? 100 : v);
+    if (v >= 88) {
+      haptic(28);
+      move(100);
+      return;
+    }
+    const bucket = Math.floor(v / 22);
+    if (bucket > lastTick.current) {
+      lastTick.current = bucket;
+      haptic(10);
+    }
+    move(v);
   };
+
+  const slideLabel =
+    sun >= 60 ? "Almost blooming!" : sun >= 18 ? "Keep sliding the sun…" : "Slide the sun to bloom";
+
   return (
     <main
-      className={"rt-shell rb-garden" + (open ? " bloomed" : "")}
+      className={"rt-shell rb-garden" + (open ? " bloomed" : "") + (sun > 6 ? " sliding" : "")}
       style={{ "--sun": sun / 100 } as CSSProperties}
     >
       <header>
@@ -46,7 +71,26 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
         </p>
       </section>
       <div className="rb-stage">
-        <div className="rb-light" />
+        <div className="rb-rays" aria-hidden="true" />
+        <div className="rb-light" aria-hidden="true" />
+        <div className="rb-particles" aria-hidden="true">
+          {PETALS.map((p, idx) => (
+            <span
+              key={idx}
+              className="rb-petal"
+              style={
+                {
+                  left: `${p.x}%`,
+                  width: `${p.size}px`,
+                  height: `${p.size}px`,
+                  background: p.color,
+                  animationDelay: `${p.delay}s`,
+                  animationDuration: `${p.dur}s`,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </div>
         <svg viewBox="0 0 350 340" aria-hidden="true">
           <defs>
             <linearGradient id="rb-stem">
@@ -116,8 +160,9 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
         ) : (
           <>
             <label className="rb-slide">
-              <span>Slide the sun to bloom</span>
-              <ArrowRight size={18} />
+              <div className="rb-slide-fill" aria-hidden="true" />
+              <span className="rb-slide-text">{slideLabel}</span>
+              {sun >= 60 ? <Sparkles size={17} className="rb-slide-icon" /> : <ArrowRight size={18} className="rb-slide-icon" />}
               <i>
                 <Sun />
               </i>

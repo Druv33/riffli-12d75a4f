@@ -3047,8 +3047,12 @@ public class RiffBubbleService extends Service {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int bw = (bubble != null && bubble.getWidth() > 0) ? bubble.getWidth() : dp(48);
         int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(48);
-        int estW = dp(136);
-        workingPillLp.x = Math.max(dp(8), Math.min(screenW - estW - dp(8), bp.x + bw / 2 - estW / 2));
+        workingPill.measure(
+                View.MeasureSpec.makeMeasureSpec(screenW - dp(16), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dp(64), View.MeasureSpec.AT_MOST));
+        int pw = workingPill.getMeasuredWidth();
+        if (pw <= 0) pw = dp(112);
+        workingPillLp.x = Math.max(dp(8), Math.min(screenW - pw - dp(8), bp.x + bw / 2 - pw / 2));
         workingPillLp.y = bp.y + bh + dp(4);
         try {
             wm.updateViewLayout(workingPill, workingPillLp);

@@ -197,7 +197,7 @@ function Setup() {
           <p className="mt-4 flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 text-sm font-bold"><Lock className="size-4" />Reply and screen requests may send visible content to the AI service, including requests made by voice.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Button variant="ghost" onClick={() => setDisclosure(false)} className="press h-14 rounded-full bg-muted font-black">Deny</Button>
-            <Button variant="ghost" onClick={() => { setDisclosure(false); openSettings("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
+            <Button variant="ghost" onClick={() => { setDisclosure(false); setGuide("reader"); }} className="btn-3d h-14 rounded-full font-black">Accept</Button>
           </div>
         </Sheet>
       )}
@@ -245,7 +245,7 @@ function PhoneGuide({ k }: { k: Key }) {
               ) : (
                 <span className="text-[9px] text-muted-foreground">{k === "overlay" ? "Allowed" : ""}</span>
               )}
-              {r === "Riffli" && <span className="absolute right-6 top-4 text-xl" style={{ animation: "hand-tap 2.4s ease-in-out infinite" }}>👆</span>}
+              {r === "Riffli" && <span className="pointer-events-none absolute right-0.5 top-3.5 text-xl" style={{ animation: "hand-tap 2.4s ease-in-out infinite" }}>👆</span>}
             </div>
           );
         })}

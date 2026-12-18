@@ -430,6 +430,13 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) return false;
         if (disabledPackages.contains(pkg)) return false;
         if (home(pkg)) return !disabledPackages.contains("riffli.device.home");
+        if (pkg.equals("com.google.android.googlequicksearchbox")) {
+            boolean geminiOn = !disabledPackages.contains("com.google.android.apps.bard")
+                    && (enabledPackages.contains("com.google.android.apps.bard")
+                    || enabledApps.contains("Gemini")
+                    || enabledApps.contains("gemini"));
+            if (geminiOn) return true;
+        }
         return pkg.equals("com.grofers.customerapp")
                 || enabledPackages.contains(pkg)
                 || CHAT_APPS.contains(pkg)

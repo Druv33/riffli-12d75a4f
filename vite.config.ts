@@ -6,6 +6,12 @@ import tailwind from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
-  plugins: [tsconfigPaths(), tailwind(), tanstackStart({server:{entry:"server"}}), nitro(), viteReact()],
+  plugins: [
+    tsconfigPaths(),
+    tailwind(),
+    tanstackStart({ server: { entry: "server" } }),
+    nitro(),
+    viteReact(),
+  ],
   resolve: { dedupe: ["react", "react-dom", "@tanstack/react-router"] },
 });

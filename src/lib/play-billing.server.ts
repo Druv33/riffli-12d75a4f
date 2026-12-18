@@ -92,19 +92,31 @@ export async function verifyWithGooglePlayApi(params: {
 }): Promise<{ verified: boolean; checkedRemotely: boolean; error?: string }> {
   const raw = (process.env["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] || "").trim();
   if (!raw) {
-    return { verified: false, checkedRemotely: false, error: "Google Play verification is not configured." };
+    return {
+      verified: false,
+      checkedRemotely: false,
+      error: "Google Play verification is not configured.",
+    };
   }
 
   try {
     const cleaned = raw.replace(/^\uFEFF/, "").trim();
     const sa = JSON.parse(cleaned) as GoogleServiceAccount;
     if (!sa.client_email || !sa.private_key) {
-      return { verified: false, checkedRemotely: false, error: "Google Play verification is not configured." };
+      return {
+        verified: false,
+        checkedRemotely: false,
+        error: "Google Play verification is not configured.",
+      };
     }
     sa.private_key = sa.private_key.replace(/\\n/g, "\n");
     const accessToken = await getGooglePlayAccessToken(sa);
     if (!accessToken) {
-      return { verified: false, checkedRemotely: true, error: "Could not authenticate with Google Play API." };
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: "Could not authenticate with Google Play API.",
+      };
     }
 
     const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(
@@ -116,19 +128,31 @@ export async function verifyWithGooglePlayApi(params: {
     });
 
     if (!resp.ok) {
-      return { verified: false, checkedRemotely: true, error: `Google Play rejected purchase token (${resp.status}).` };
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: `Google Play rejected purchase token (${resp.status}).`,
+      };
     }
 
     const data = (await resp.json().catch(() => ({}))) as { purchaseState?: number };
     // purchaseState === 0 means Purchased (1 = Canceled, 2 = Pending)
     if (data.purchaseState !== 0) {
-      return { verified: false, checkedRemotely: true, error: "Purchase is pending or canceled in Google Play." };
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: "Purchase is pending or canceled in Google Play.",
+      };
     }
 
     return { verified: true, checkedRemotely: true };
   } catch (err) {
     console.error("Google Play API verify error:", err instanceof Error ? err.message : "unknown");
-    return { verified: false, checkedRemotely: true, error: "Could not verify purchase with Google Play." };
+    return {
+      verified: false,
+      checkedRemotely: true,
+      error: "Could not verify purchase with Google Play.",
+    };
   }
 }
 
@@ -137,7 +161,10 @@ export async function grantPlayBillingCredits(params: {
   productId: string;
   purchaseToken: string;
   orderId?: string | undefined;
-}): Promise<{ ok: true; duplicate: boolean; creditsAdded: number; balance: number } | { ok: false; error: string; status: number }> {
+}): Promise<
+  | { ok: true; duplicate: boolean; creditsAdded: number; balance: number }
+  | { ok: false; error: string; status: number }
+> {
   const supabaseUrl = process.env["SUPABASE_URL"]?.trim();
   const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
@@ -157,9 +184,16 @@ export async function grantPlayBillingCredits(params: {
   const tokenHash = createHash("sha256").update(params.purchaseToken).digest("hex").slice(0, 32);
   const reference = `gplay:${tokenHash}`;
 
-  const {data,error}=await admin.rpc("credit_verified_purchase",{
-    p_user:params.userId,p_receipt:reference,p_amount:pack.credits,
+  const { data, error } = await admin.rpc("credit_verified_purchase", {
+    p_user: params.userId,
+    p_receipt: reference,
+    p_amount: pack.credits,
   });
-  if(error||!data)return {ok:false,error:"Could not credit wallet",status:500};
-  return {ok:true,duplicate:data.duplicate,creditsAdded:data.duplicate?0:pack.credits,balance:data.balance};
+  if (error || !data) return { ok: false, error: "Could not credit wallet", status: 500 };
+  return {
+    ok: true,
+    duplicate: data.duplicate,
+    creditsAdded: data.duplicate ? 0 : pack.credits,
+    balance: data.balance,
+  };
 }

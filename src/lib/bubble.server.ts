@@ -173,14 +173,23 @@ export async function handleBubble(request: Request) {
         v.getUint32(40, true) !== bytes.length - 44
       )
         return fail(400, "Bad audio format");
-      for (let attempt=0;attempt<2;attempt++) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const text=await transcribeAudio(raw.wav);
-          if(!text)return fail(422,"No words detected. Speak clearly and try again.","NO_SPEECH");
-          return ok({text,creditsRemaining:data.balance});
-        } catch(e) {
-          if([400,401,402,403,404,422,429,50301].includes(Number((e as {status?:number}).status))){
-            return fail(503,"Voice service unavailable. Short local commands still work.","VOICE_PROVIDER");
+          const text = await transcribeAudio(raw.wav);
+          if (!text)
+            return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
+          return ok({ text, creditsRemaining: data.balance });
+        } catch (e) {
+          if (
+            [400, 401, 402, 403, 404, 422, 429, 50301].includes(
+              Number((e as { status?: number }).status),
+            )
+          ) {
+            return fail(
+              503,
+              "Voice service unavailable. Short local commands still work.",
+              "VOICE_PROVIDER",
+            );
           }
         }
       }

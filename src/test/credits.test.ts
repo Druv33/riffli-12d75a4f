@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canGenerate, creditAfterFailure, creditAfterSuccess, generationReference, GENERATION_CREDIT_COST } from "@/lib/credits";
+import {
+  canGenerate,
+  creditAfterFailure,
+  creditAfterSuccess,
+  generationReference,
+  GENERATION_CREDIT_COST,
+} from "@/lib/credits";
 
 describe("credit rules", () => {
   it("charges exactly one credit for a successful generation", () => {

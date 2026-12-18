@@ -26,18 +26,27 @@ for (const native of [false, true]) {
       receivedChallenge = createHash("sha256").update(payload.code_verifier).digest("base64url");
       return Response.json({
         user: { id: "user-test", app_metadata: { provider: "google" } },
-        token_type: "bearer", access_token: "fake-access", refresh_token: "fake-refresh",
-        expires_in: 3600
+        token_type: "bearer",
+        access_token: "fake-access",
+        refresh_token: "fake-refresh",
+        expires_in: 3600,
       });
     });
     const sb = createClient(issuer, "fixture", {
-      auth: { storage: localStorage, storageKey: "test-pkce-" + String(native), flowType: "pkce",
-        autoRefreshToken: false, persistSession: true, detectSessionInUrl: false },
-      global: { fetch: transport }
+      auth: {
+        storage: localStorage,
+        storageKey: "test-pkce-" + String(native),
+        flowType: "pkce",
+        autoRefreshToken: false,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+      global: { fetch: transport },
     });
     beginLogin(native);
     const start = await sb.auth.signInWithOAuth({
-      provider: "google", options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
+      provider: "google",
+      options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
     });
     expect(start.error).toBeNull();
     const auth = new URL(start.data.url!);

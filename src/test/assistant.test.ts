@@ -56,7 +56,7 @@ beforeEach(() => {
   balance = 0;
   database.requireRequestUser.mockResolvedValue({ supabase, userId: "test" });
   gateway.generateImage.mockResolvedValue("/9j/" + "A".repeat(570));
-  gateway.structuredAnswer.mockResolvedValue(output("One","Two","Three"));
+  gateway.structuredAnswer.mockResolvedValue(output("One", "Two", "Three"));
 });
 describe("credit checks and trusted execution", () => {
   for (const payload of [
@@ -234,7 +234,11 @@ describe("credit checks and trusted execution", () => {
     });
     expect(result.status).toBe(200);
     expect(balance).toBe(1);
-    expect(gateway.generateImage).toHaveBeenCalledWith(expect.any(String),expect.any(String),"data:image/jpeg;base64,/9j/AA==");
+    expect(gateway.generateImage).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      "data:image/jpeg;base64,/9j/AA==",
+    );
   });
   it("returns a real last-credit reply, no free continuation", async () => {
     balance = 1;
@@ -269,27 +273,46 @@ describe("credit checks and trusted execution", () => {
     expect(analyzeImageRequest("/image detailed logo").credits).toBe(3);
   });
   it("delivers three distinct English replies and one assistant answer", async () => {
-    balance=4;
-    const replies=await request({mode:"reply",text:"Kaise ho?",language:"English",tone:"Friendly"});
+    balance = 4;
+    const replies = await request({
+      mode: "reply",
+      text: "Kaise ho?",
+      language: "English",
+      tone: "Friendly",
+    });
     expect(replies.status).toBe(200);
     expect((await replies.json()).suggestions).toHaveLength(3);
-    expect(gateway.structuredAnswer).toHaveBeenCalledWith(expect.objectContaining({
-      instructions:expect.stringContaining("requested text in English"),assistant:false,
-      brief:expect.stringContaining("Friendly"),
-    }));
-    const answer=await request({mode:"assistant",custom:"Write a hook",language:"English"});
+    expect(gateway.structuredAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining("requested text in English"),
+        assistant: false,
+        brief: expect.stringContaining("Friendly"),
+      }),
+    );
+    const answer = await request({
+      mode: "assistant",
+      custom: "Write a hook",
+      language: "English",
+    });
     expect(answer.status).toBe(200);
     expect((await answer.json()).suggestions).toHaveLength(1);
-    expect(gateway.structuredAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
-      instructions:expect.stringContaining("requested text in English"),assistant:true,
-    }));
+    expect(gateway.structuredAnswer).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining("requested text in English"),
+        assistant: true,
+      }),
+    );
   });
-  for (const mode of ["reply","assistant"]) {
-    for (const status of [429,50301]) {
-      it("refunds "+mode+" after Gemini status "+status, async () => {
-        balance=4;
-        gateway.structuredAnswer.mockRejectedValueOnce({status});
-        const response=await request({mode,text:"Can we meet tomorrow?",custom:"Write one line"});
+  for (const mode of ["reply", "assistant"]) {
+    for (const status of [429, 50301]) {
+      it("refunds " + mode + " after Gemini status " + status, async () => {
+        balance = 4;
+        gateway.structuredAnswer.mockRejectedValueOnce({ status });
+        const response = await request({
+          mode,
+          text: "Can we meet tomorrow?",
+          custom: "Write one line",
+        });
         expect(response.status).toBe(502);
         expect(gateway.structuredAnswer).toHaveBeenCalledTimes(1);
         expect(balance).toBe(4);

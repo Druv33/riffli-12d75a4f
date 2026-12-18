@@ -79,8 +79,14 @@ export const Route = createFileRoute("/api/play-billing-verify")({
             balance: result.balance,
           });
         } catch (err) {
-          console.error("Play Billing verify error:", err instanceof Error ? err.message : "unknown");
-          return Response.json({ error: "Could not verify Google Play purchase." }, { status: 500 });
+          console.error(
+            "Play Billing verify error:",
+            err instanceof Error ? err.message : "unknown",
+          );
+          return Response.json(
+            { error: "Could not verify Google Play purchase." },
+            { status: 500 },
+          );
         }
       },
     },

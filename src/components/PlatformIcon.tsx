@@ -6,16 +6,24 @@ const CUSTOM_ICON_STORAGE = "riffli-custom-app-icons-v1";
 export function saveCustomAppIcon(appName: string, iconDataUrl: string): void {
   if (typeof window === "undefined" || !iconDataUrl) return;
   try {
-    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<string, string>;
+    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<
+      string,
+      string
+    >;
     map[appName.trim().toLowerCase()] = iconDataUrl;
     localStorage.setItem(CUSTOM_ICON_STORAGE, JSON.stringify(map));
-  } catch {}
+  } catch {
+    /* A full device cache can still use the bundled icon. */
+  }
 }
 
 export function getCustomAppIcon(appName: string): string | null {
   if (typeof window === "undefined") return null;
   try {
-    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<string, string>;
+    const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<
+      string,
+      string
+    >;
     return map[appName.trim().toLowerCase()] || null;
   } catch {
     return null;
@@ -28,8 +36,16 @@ const CUSTOM_BRAND_STYLES: Record<string, { bg: string; fg: string; text: string
   happn: { bg: "linear-gradient(135deg, #00A8E8 0%, #007EA7 100%)", fg: "#FFFFFF", text: "h" },
   boo: { bg: "linear-gradient(135deg, #4FE3C1 0%, #2EC4B6 100%)", fg: "#0F172A", text: "B" },
   "dil mil": { bg: "linear-gradient(135deg, #FF4D6D 0%, #C9184A 100%)", fg: "#FFFFFF", text: "DM" },
-  trulymadly: { bg: "linear-gradient(135deg, #FF5E7E 0%, #E63946 100%)", fg: "#FFFFFF", text: "TM" },
-  quackquack: { bg: "linear-gradient(135deg, #FF7B54 0%, #E04F26 100%)", fg: "#FFFFFF", text: "QQ" },
+  trulymadly: {
+    bg: "linear-gradient(135deg, #FF5E7E 0%, #E63946 100%)",
+    fg: "#FFFFFF",
+    text: "TM",
+  },
+  quackquack: {
+    bg: "linear-gradient(135deg, #FF7B54 0%, #E04F26 100%)",
+    fg: "#FFFFFF",
+    text: "QQ",
+  },
   schmooze: { bg: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)", fg: "#FFFFFF", text: "S" },
   grindr: { bg: "linear-gradient(135deg, #FFB703 0%, #FB8500 100%)", fg: "#1C1917", text: "G" },
   notion: { bg: "linear-gradient(135deg, #27272A 0%, #18181B 100%)", fg: "#FFFFFF", text: "N" },
@@ -63,11 +79,19 @@ function getInitials(name: string): string {
   return (name.trim().slice(0, 2) || "A").toUpperCase();
 }
 
-export function PlatformIcon({ name, className = "size-10" }: { name: string; className?: string }) {
+export function PlatformIcon({
+  name,
+  className = "size-10",
+}: {
+  name: string;
+  className?: string;
+}) {
   const cachedNativeIcon = getCustomAppIcon(name);
   if (cachedNativeIcon) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card shadow-xs ${className}`}>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card shadow-xs ${className}`}
+      >
         <img src={cachedNativeIcon} alt={`${name} icon`} className="size-full object-cover" />
       </span>
     );
@@ -75,14 +99,22 @@ export function PlatformIcon({ name, className = "size-10" }: { name: string; cl
   const src = PLATFORM_ICONS[name];
   if (src) {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-card ${className}`}>
-        <img src={src} alt={`${name} icon`} className="size-full rounded-[inherit] object-contain p-1" />
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-card ${className}`}
+      >
+        <img
+          src={src}
+          alt={`${name} icon`}
+          className="size-full rounded-[inherit] object-contain p-1"
+        />
       </span>
     );
   }
   if (name === "Business chat") {
     return (
-      <span className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-[#2B2623] text-white shadow-xs ${className}`}>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl bg-[#2B2623] text-white shadow-xs ${className}`}
+      >
         <BriefcaseBusiness className="size-5" />
       </span>
     );

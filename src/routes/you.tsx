@@ -111,7 +111,9 @@ export function You() {
       clearCachedAccount();
       try {
         localStorage.removeItem("riffli-state-v1");
-      } catch {}
+      } catch {
+        /* Finish signing out even when local storage is disabled. */
+      }
       setShowDeleteModal(false);
       toast.success("Your Riffli account and data have been deleted.");
       await signOut();

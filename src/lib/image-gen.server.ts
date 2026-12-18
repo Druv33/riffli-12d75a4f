@@ -1,4 +1,4 @@
-import {generateImage} from "./gemini.server";
+import { generateImage } from "./gemini.server";
 
 export type ImageComplexity = {
   isImageRequest: boolean;
@@ -99,8 +99,8 @@ export function analyzeImageRequest(command: string, goal?: string): ImageComple
 
 export async function generateAssistantImage(spec: ImageComplexity, reference?: string) {
   const prompt = spec.cleanPrompt.trim().slice(0, 1200);
-  const ratio=spec.width>spec.height?"16:9":spec.height>spec.width?"9:16":"1:1";
-  const data=await generateImage(prompt,ratio,reference);
+  const ratio = spec.width > spec.height ? "16:9" : spec.height > spec.width ? "9:16" : "1:1";
+  const data = await generateImage(prompt, ratio, reference);
   if (!data || data.length < 500 || data.length > 4_100_000)
     throw new Error("Empty or oversized picture");
   const mime = data.startsWith("/9j/")

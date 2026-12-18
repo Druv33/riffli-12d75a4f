@@ -173,20 +173,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const native = isAndroidApp();
         const { url, key } = publicConfig();
         // Explain incomplete provider setup before opening a bare GoTrue error page.
-        const settings = await fetch(url+"/auth/v1/settings", {
-          headers: {apikey:key}, cache:"no-store", signal: AbortSignal.timeout(4000)
-        }).then(r=>r.ok?r.json():null).catch(()=>null);
+        const settings = await fetch(url + "/auth/v1/settings", {
+          headers: { apikey: key },
+          cache: "no-store",
+          signal: AbortSignal.timeout(4000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
         if (settings?.external?.google === false) {
           toast.error("Google sign-in is not enabled yet. Please try again after setup.");
           return;
         }
         beginLogin(native);
-        const redirectTo=location.origin+(native?"/auth/native":"/auth/callback");
-        const {data,error}=await supabase.auth.signInWithOAuth({
-          provider:"google", options:{redirectTo, skipBrowserRedirect:true, queryParams:{prompt:"select_account"}}
+        const redirectTo = location.origin + (native ? "/auth/native" : "/auth/callback");
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+            skipBrowserRedirect: true,
+            queryParams: { prompt: "select_account" },
+          },
         });
-        if (error || !data.url || new URL(data.url).origin!==url) throw new Error("Google unavailable");
-        if (native) await Riff.openBrowser({url:data.url});
+        if (error || !data.url || new URL(data.url).origin !== url)
+          throw new Error("Google unavailable");
+        if (native) await Riff.openBrowser({ url: data.url });
         else location.assign(data.url);
       },
       signOut: async () => {
@@ -197,12 +207,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await Riff.clearAuthTokens().catch(() => {});
         }
         await supabase.auth.signOut();
-        localStorage.removeItem("riffli-state-v1");
         try {
+          localStorage.removeItem("riffli-state-v1");
           for (const k of Object.keys(localStorage)) {
             if (k.startsWith("riffli-account-cache-v1:")) localStorage.removeItem(k);
           }
-        } catch {}
+        } catch {
+          /* Always leave the signed-out screen, including private browsing. */
+        }
         window.location.replace(window.location.origin);
       },
     }),

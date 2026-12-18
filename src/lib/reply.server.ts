@@ -1,4 +1,4 @@
-import {structuredAnswer} from "./gemini.server";
+import { structuredAnswer } from "./gemini.server";
 import { runSilentBrainResearch } from "./brain-research.server";
 import { analyzeImageRequest } from "./image-gen.server";
 
@@ -269,7 +269,9 @@ export function normalizeParsedResult(
 
   if (result.suggestions.length === 0) {
     const loose = parsed as Record<string, unknown>;
-    const fallbackText = String(loose["answer"] ?? loose["reply"] ?? loose["response"] ?? loose["text"] ?? "").trim();
+    const fallbackText = String(
+      loose["answer"] ?? loose["reply"] ?? loose["response"] ?? loose["text"] ?? "",
+    ).trim();
     if (fallbackText) {
       result.suggestions = [{ label: isAssistant ? "Riff Answer" : "Natural", text: fallbackText }];
     }
@@ -349,14 +351,26 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
 </screen_or_conversation>`;
 
   let failure = "";
-  for(let n=0;n<2;n++){
+  for (let n = 0; n < 2; n++) {
     try {
-      const instructions=systemPrompt+
-       (i.language==="Auto"?"":"\nAlways produce the requested text in "+i.language+". This overrides inferred conversation language.")+
-       (n?"\nCheck each draft for uniqueness and match the requested schema.":"");
-      const raw=await structuredAnswer({instructions,brief,images:allImages,schema,assistant:isAssistant});
+      const instructions =
+        systemPrompt +
+        (i.language === "Auto"
+          ? ""
+          : "\nAlways produce the requested text in " +
+            i.language +
+            ". This overrides inferred conversation language.") +
+        (n ? "\nCheck each draft for uniqueness and match the requested schema." : "");
+      const raw = await structuredAnswer({
+        instructions,
+        brief,
+        images: allImages,
+        schema,
+        assistant: isAssistant,
+      });
       const r = normalizeParsedResult(raw, isAssistant, i.text + " " + (i.custom || ""));
-      if(!isAssistant&&!r.blocked&&r.suggestions.length!==3)throw new Error("Incomplete drafts");
+      if (!isAssistant && !r.blocked && r.suggestions.length !== 3)
+        throw new Error("Incomplete drafts");
       if (isAssistant && brainResearch.brief && !r.blocked) {
         const links = [...new Set(brainResearch.brief.match(/https?:\/\/[^\s]+/g) ?? [])].slice(
           0,
@@ -367,10 +381,22 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
       return r;
     } catch (e) {
       const status = (e as { status?: number })?.status;
-      if(status===422){failure="Riff paused on sensitive content.";break;}
-      if(status===429){failure="The Gemini quota is busy. Try again later.";break;}
-      if(status===50301||status===401||status===403||status===400||status===404){
-        failure="The AI connection needs attention. Please try again after setup.";
+      if (status === 422) {
+        failure = "Riff paused on sensitive content.";
+        break;
+      }
+      if (status === 429) {
+        failure = "The Gemini quota is busy. Try again later.";
+        break;
+      }
+      if (
+        status === 50301 ||
+        status === 401 ||
+        status === 403 ||
+        status === 400 ||
+        status === 404
+      ) {
+        failure = "The AI connection needs attention. Please try again after setup.";
         break;
       }
     }

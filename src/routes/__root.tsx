@@ -14,7 +14,7 @@ import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 
 import { AuthProvider } from "@/lib/auth";
-import { openingArt,preloadCoreAssets } from "@/lib/preload-assets";
+import { openingArt, preloadCoreAssets } from "@/lib/preload-assets";
 
 function NotFoundComponent() {
   return (
@@ -82,16 +82,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#FFFBF5" },
       { title: "Riffli — Your words, just better" },
-      { name: "description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
-      
+      {
+        name: "description",
+        content:
+          "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages.",
+      },
+
       { property: "og:title", content: "Riffli — Your words, just better" },
-      { property: "og:description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
+      {
+        property: "og:description",
+        content:
+          "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      
     ],
     links: [
-      ...openingArt.map(href=>({rel:"preload",href,as:"image"})),
+      ...openingArt.map((href) => ({ rel: "preload", href, as: "image" })),
       {
         rel: "stylesheet",
         href: appCss,
@@ -99,8 +106,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "preload", href: "/fonts/bricolage-grotesque.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
-      { rel: "preload", href: "/fonts/outfit.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+      {
+        rel: "preload",
+        href: "/fonts/bricolage-grotesque.woff2",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
+      {
+        rel: "preload",
+        href: "/fonts/outfit.woff2",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -134,7 +153,10 @@ function RootComponent() {
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <Toaster position="top-center" toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }} />
+        <Toaster
+          position="top-center"
+          toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }}
+        />
       </AuthProvider>
     </QueryClientProvider>
   );

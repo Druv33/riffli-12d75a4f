@@ -7,7 +7,10 @@ describe("credit wallet offer", () => {
     expect(STARTER_CREDITS).toBe(20);
   });
   it("has no subscription and offers exactly two non-expiring top-up packs", () => {
-    expect(CREDIT_PACKS.map((p) => [p.price, p.credits])).toEqual([[99, 150], [299, 500]]);
+    expect(CREDIT_PACKS.map((p) => [p.price, p.credits])).toEqual([
+      [99, 150],
+      [299, 500],
+    ]);
     expect(CREDIT_PACKS).toHaveLength(2);
   });
 });

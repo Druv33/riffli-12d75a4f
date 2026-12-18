@@ -2,7 +2,7 @@ import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { X, Check, Coins, Infinity, ShieldCheck, Lock } from "lucide-react";
+import { X, Check, Coins, Infinity as InfinityIcon, ShieldCheck, Lock } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { CREDIT_PACKS, useAccount, useRefreshAccount, type CreditPack } from "@/lib/account";
@@ -11,7 +11,11 @@ import { PlayBilling, isAndroidApp, type PlayPurchaseResult } from "@/lib/native
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/pro")({
-  head: () => pageMeta("Credits · Riffli", "Top up Riffli credits with no subscription and no expiry via Google Play."),
+  head: () =>
+    pageMeta(
+      "Credits · Riffli",
+      "Top up Riffli credits with no subscription and no expiry via Google Play.",
+    ),
   component: Credits,
 });
 
@@ -35,11 +39,18 @@ function detectLocalCurrency(): CurrencyCode {
     if (tz === "Asia/Kolkata" || tz === "Asia/Calcutta" || lang.endsWith("-IN")) return "INR";
     if (tz.startsWith("Europe/London") || lang.endsWith("-GB")) return "GBP";
     if (tz.startsWith("Asia/Dubai") || lang.endsWith("-AE")) return "AED";
-    if (tz.startsWith("America/Toronto") || tz.startsWith("America/Vancouver") || lang.endsWith("-CA")) return "CAD";
+    if (
+      tz.startsWith("America/Toronto") ||
+      tz.startsWith("America/Vancouver") ||
+      lang.endsWith("-CA")
+    )
+      return "CAD";
     if (tz.startsWith("Australia/") || lang.endsWith("-AU")) return "AUD";
     if (
       tz.startsWith("Europe/") ||
-      ["-DE", "-FR", "-ES", "-IT", "-NL", "-PT", "-IE", "-BE", "-AT", "-FI"].some((r) => lang.endsWith(r))
+      ["-DE", "-FR", "-ES", "-IT", "-NL", "-PT", "-IE", "-BE", "-AT", "-FI"].some((r) =>
+        lang.endsWith(r),
+      )
     ) {
       return "EUR";
     }
@@ -175,7 +186,9 @@ function Credits() {
       if (msg.includes("USER_CANCELED")) {
         // User dismissed Google Play sheet cleanly
       } else if (msg.includes("PURCHASE_PENDING")) {
-        toast("Payment pending in Google Play. Credits will be added automatically once completed.");
+        toast(
+          "Payment pending in Google Play. Credits will be added automatically once completed.",
+        );
       } else if (msg.includes("ITEM_ALREADY_OWNED")) {
         toast("Syncing your previous Google Play purchase…");
         try {
@@ -188,8 +201,14 @@ function Credits() {
         } catch {
           toast.error("Please reopen this page to finish syncing your purchase.");
         }
-      } else if (msg.includes("(5)") || msg.includes("DEVELOPER_ERROR") || msg.includes("not configured for billing")) {
-        toast.error("Install this version from Google Play (Internal Testing or Store) to complete purchases.");
+      } else if (
+        msg.includes("(5)") ||
+        msg.includes("DEVELOPER_ERROR") ||
+        msg.includes("not configured for billing")
+      ) {
+        toast.error(
+          "Install this version from Google Play (Internal Testing or Store) to complete purchases.",
+        );
       } else {
         toast.error(msg || "Could not complete Google Play purchase.");
       }
@@ -208,7 +227,11 @@ function Credits() {
           <p className="section-label mb-0">RIFFLI WALLET</p>
           <h1 className="font-display text-3xl font-extrabold">Credits, not commitments.</h1>
         </div>
-        <Link to="/" aria-label="Close" className="press grid size-10 place-items-center rounded-full bg-muted">
+        <Link
+          to="/"
+          aria-label="Close"
+          className="press grid size-10 place-items-center rounded-full bg-muted"
+        >
           <X className="size-5" />
         </Link>
       </div>
@@ -218,18 +241,27 @@ function Credits() {
         <p className="text-sm font-extrabold text-warm-foreground">YOUR BALANCE</p>
         {isSignedIn ? (
           <>
-            <p className="mt-1 font-display text-5xl font-extrabold">{account.data?.balance ?? 0}</p>
+            <p className="mt-1 font-display text-5xl font-extrabold">
+              {account.data?.balance ?? 0}
+            </p>
             <p className="font-bold text-warm-foreground">credits ready</p>
           </>
         ) : (
           <>
             <p className="mt-1 font-display text-3xl font-extrabold">Sign in to top up</p>
-            <p className="text-sm font-bold text-warm-foreground">New accounts start with 20 free credits</p>
+            <p className="text-sm font-bold text-warm-foreground">
+              New accounts start with 20 free credits
+            </p>
           </>
         )}
         <div className="mt-4 flex flex-wrap gap-2 text-xs font-extrabold">
-          <span className="flex items-center gap-1 rounded-full bg-card/70 px-3 py-1.5"><Infinity className="size-3.5" />Never expire</span>
-          <span className="rounded-full bg-card/70 px-3 py-1.5">1 credit / Reply · 1–3 / Assistant</span>
+          <span className="flex items-center gap-1 rounded-full bg-card/70 px-3 py-1.5">
+            <InfinityIcon className="size-3.5" />
+            Never expire
+          </span>
+          <span className="rounded-full bg-card/70 px-3 py-1.5">
+            1 credit / Reply · 1–3 / Assistant
+          </span>
         </div>
       </div>
 
@@ -256,7 +288,10 @@ function Credits() {
           const fallbackPrice = REGIONAL_PRICES[cur][pack.id];
           const displayPrice = playPrices[pack.playProductId] || fallbackPrice;
           return (
-            <article key={pack.id} className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}>
+            <article
+              key={pack.id}
+              className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}
+            >
               {i === 1 && (
                 <span className="absolute right-4 top-0 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-xs font-black text-primary-foreground">
                   BEST VALUE
@@ -268,7 +303,9 @@ function Credits() {
                 </span>
                 <div className="flex-1">
                   <p className="text-lg font-black">{pack.credits} credits</p>
-                  <p className="text-xs font-semibold text-muted-foreground">{pack.name} · {pack.note}</p>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {pack.name} · {pack.note}
+                  </p>
                 </div>
                 <p className="text-2xl font-black">{displayPrice}</p>
               </div>
@@ -289,12 +326,22 @@ function Credits() {
 
       <div className="mt-5 rounded-2xl border border-border bg-accent/70 p-4">
         <p className="flex items-center gap-2 font-extrabold text-accent-foreground">
-          <ShieldCheck className="size-5" />Fair-use promise
+          <ShieldCheck className="size-5" />
+          Fair-use promise
         </p>
         <div className="mt-2 space-y-1 text-sm font-semibold text-muted-foreground">
-          <p className="flex gap-2"><Check className="size-4 shrink-0" />Reply Mode is always 1 credit; Assistant Mode uses 1–3 credits based on task complexity.</p>
-          <p className="flex gap-2"><Check className="size-4 shrink-0" />Failed requests are automatically refunded.</p>
-          <p className="flex gap-2"><Check className="size-4 shrink-0" />Credits add instantly after Google Play confirmation.</p>
+          <p className="flex gap-2">
+            <Check className="size-4 shrink-0" />
+            Reply Mode is always 1 credit; Assistant Mode uses 1–3 credits based on task complexity.
+          </p>
+          <p className="flex gap-2">
+            <Check className="size-4 shrink-0" />
+            Failed requests are automatically refunded.
+          </p>
+          <p className="flex gap-2">
+            <Check className="size-4 shrink-0" />
+            Credits add instantly after Google Play confirmation.
+          </p>
         </div>
       </div>
 
@@ -304,11 +351,17 @@ function Credits() {
       </p>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
-        <Link to="/terms" className="underline underline-offset-2">Terms &amp; Refund Policy</Link>
+        <Link to="/terms" className="underline underline-offset-2">
+          Terms &amp; Refund Policy
+        </Link>
         <span>·</span>
-        <Link to="/privacy" className="underline underline-offset-2">Privacy Policy</Link>
+        <Link to="/privacy" className="underline underline-offset-2">
+          Privacy Policy
+        </Link>
         <span>·</span>
-        <a href="mailto:rr3084202@gmail.com" className="underline underline-offset-2">Support</a>
+        <a href="mailto:rr3084202@gmail.com" className="underline underline-offset-2">
+          Support
+        </a>
       </div>
     </main>
   );

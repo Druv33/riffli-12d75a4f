@@ -28,6 +28,9 @@ export function usePhoneStatus() {
   useEffect(() => {
     if (!native) return;
     let disposed = false;
+    const invalidateStatus = () => {
+      serial.current += 1;
+    };
     let unsubscribe: (() => void) | undefined;
     let later: number | undefined;
     const onResume = () => {
@@ -47,7 +50,7 @@ export function usePhoneStatus() {
       .catch(() => {});
     return () => {
       disposed = true;
-      serial.current++;
+      invalidateStatus();
       window.clearTimeout(later);
       unsubscribe?.();
       window.removeEventListener("focus", onResume);

@@ -7,10 +7,20 @@ import { toast } from "sonner";
 import { Shell } from "@/components/Shell";
 import { Riff } from "@/components/Riff";
 import { AppGate } from "@/components/AppGate";
-import { deleteCloudReply, deleteContact, saveContact, useAccount, useRefreshAccount } from "@/lib/account";
+import {
+  deleteCloudReply,
+  deleteContact,
+  saveContact,
+  useAccount,
+  useRefreshAccount,
+} from "@/lib/account";
 
 export const Route = createFileRoute("/saved")({
-  head: () => pageMeta("Saved & memory · Riffli", "Your private saved replies and contact memory, synced securely to your Google account."),
+  head: () =>
+    pageMeta(
+      "Saved & memory · Riffli",
+      "Your private saved replies and contact memory, synced securely to your Google account.",
+    ),
   component: SavedPage,
 });
 
@@ -24,7 +34,16 @@ function SavedPage() {
   );
 }
 
-const CONTACT_ROLES = ["Client", "Boss", "Colleague", "Friend", "Partner", "Family", "Customer", "Other"] as const;
+const CONTACT_ROLES = [
+  "Client",
+  "Boss",
+  "Colleague",
+  "Friend",
+  "Partner",
+  "Family",
+  "Customer",
+  "Other",
+] as const;
 
 function Saved() {
   const account = useAccount();
@@ -79,7 +98,9 @@ function Saved() {
           <div className="mt-5 space-y-3">
             {account.data!.saved.map((r) => (
               <article key={r.id} className="anim-pop card-soft rounded-[18px] p-4">
-                <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-extrabold">{r.label}</span>
+                <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-extrabold">
+                  {r.label}
+                </span>
                 <p className="mt-2 text-[17px] font-semibold">{r.text}</p>
                 <div className="mt-3 flex gap-2">
                   <Button
@@ -119,7 +140,10 @@ function Saved() {
         <>
           <div className="mt-4 flex items-center gap-2 rounded-2xl border border-border/80 bg-card/80 px-3.5 py-2.5 text-xs font-semibold text-muted-foreground">
             <Sparkles className="size-4 shrink-0 text-[#EE5336]" />
-            <span>Riff automatically remembers key people &amp; preferences as you chat. Add or delete anything anytime.</span>
+            <span>
+              Riff automatically remembers key people &amp; preferences as you chat. Add or delete
+              anything anytime.
+            </span>
           </div>
           {(account.data?.contacts.length ?? 0) === 0 ? (
             <Empty text="Add a client, friend, partner or personal preference. Riff uses this memory to make every reply and action smarter." />
@@ -131,7 +155,11 @@ function Saved() {
                   <article key={c.id} className="card-soft rounded-[20px] p-4">
                     <div className="flex items-center gap-3">
                       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-display text-lg font-black text-secondary-foreground">
-                        {isAuto ? <Sparkles className="size-5 text-[#EE5336]" /> : c.name.slice(0, 1).toUpperCase()}
+                        {isAuto ? (
+                          <Sparkles className="size-5 text-[#EE5336]" />
+                        ) : (
+                          c.name.slice(0, 1).toUpperCase()
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         <h2 className="truncate font-black">{c.name}</h2>
@@ -154,8 +182,14 @@ function Saved() {
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
-                    {c.goal && <p className="mt-3 rounded-xl bg-butter/60 p-3 text-sm font-bold">Goal: {c.goal}</p>}
-                    {c.notes && <p className="mt-2 text-sm font-semibold text-muted-foreground">{c.notes}</p>}
+                    {c.goal && (
+                      <p className="mt-3 rounded-xl bg-butter/60 p-3 text-sm font-bold">
+                        Goal: {c.goal}
+                      </p>
+                    )}
+                    {c.notes && (
+                      <p className="mt-2 text-sm font-semibold text-muted-foreground">{c.notes}</p>
+                    )}
                   </article>
                 );
               })}
@@ -185,7 +219,15 @@ function Empty({ text }: { text: string }) {
   );
 }
 
-function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+function ContactModal({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("Client");
   const [goal, setGoal] = useState("");
@@ -221,7 +263,9 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-black">Add person or memory</h2>
-              <p className="text-sm font-medium text-muted-foreground">Context makes every future reply &amp; action smarter.</p>
+              <p className="text-sm font-medium text-muted-foreground">
+                Context makes every future reply &amp; action smarter.
+              </p>
             </div>
             <button
               type="button"
@@ -298,7 +342,12 @@ function ContactModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
             onClick={async () => {
               setBusy(true);
               try {
-                await saveContact({ name: name.trim(), role, goal: goal.trim(), notes: notes.trim() });
+                await saveContact({
+                  name: name.trim(),
+                  role,
+                  goal: goal.trim(),
+                  notes: notes.trim(),
+                });
                 setName("");
                 setRole("Client");
                 setGoal("");

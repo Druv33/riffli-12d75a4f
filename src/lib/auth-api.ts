@@ -32,7 +32,14 @@ export async function requireRequestUser(request: Request) {
     auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
   });
   const { data, error } = await supabase.auth.getClaims(token);
-  if (error || !data?.claims?.sub || data.claims.iss !== url+"/auth/v1" || data.claims.role !== "authenticated" || data.claims.app_metadata?.provider !== "google") throw new Error("Your session expired — sign in again");
+  if (
+    error ||
+    !data?.claims?.sub ||
+    data.claims.iss !== url + "/auth/v1" ||
+    data.claims.role !== "authenticated" ||
+    data.claims.app_metadata?.provider !== "google"
+  )
+    throw new Error("Your session expired — sign in again");
   return { supabase, userId: data.claims.sub };
 }
 
@@ -85,7 +92,7 @@ export async function refundCredit(
       /* retry the same unit */
     }
   }
-  console.error("Credit refund needs reconciliation",userId);
+  console.error("Credit refund needs reconciliation", userId);
 }
 
 /**

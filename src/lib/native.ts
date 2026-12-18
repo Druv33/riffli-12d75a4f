@@ -1,7 +1,22 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
-export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean; mic?: boolean; voiceActive?: boolean; voiceConsent?: boolean; notifications?: boolean; version?: string };
-export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
+export type RiffStatus = {
+  overlay: boolean;
+  reader: boolean;
+  running: boolean;
+  background?: boolean;
+  mic?: boolean;
+  voiceActive?: boolean;
+  voiceConsent?: boolean;
+  notifications?: boolean;
+  version?: string;
+};
+export type NativeAppControl = {
+  app_name: string;
+  package_name: string | null;
+  enabled: boolean;
+  mode: string;
+};
 export type InstalledAppInfo = { name: string; packageName: string; icon: string };
 
 type RiffNative = {
@@ -74,7 +89,8 @@ type PlayBillingNative = {
 
 export const Riff = registerPlugin<RiffNative>("Riff");
 export const PlayBilling = registerPlugin<PlayBillingNative>("PlayBilling");
-export const isAndroidApp = () => typeof window !== "undefined" && Capacitor.getPlatform() === "android";
+export const isAndroidApp = () =>
+  typeof window !== "undefined" && Capacitor.getPlatform() === "android";
 
 export function getSupabasePublicConfig(): { supabaseUrl: string; supabaseKey: string } {
   return {

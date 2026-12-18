@@ -6,7 +6,7 @@ import { refundCredit, reserveCredit } from "./auth-api";
 
 const schema = z.object({
   text: z.string().max(6000),
-  image: z.string().max(8_000_000).optional(),
+  image: z.string().max(3_000_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/).optional(),
   platform: z.string().max(40),
   tone: z.string().max(40),
   goal: z.string().max(80),

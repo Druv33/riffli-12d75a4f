@@ -10,9 +10,9 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+import { publicConfig } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { beginNativeLogin } from "@/lib/native-auth";
+import { beginLogin } from "@/lib/native-auth";
 import { Riff, isAndroidApp } from "@/lib/native";
 
 type AuthContextValue = {
@@ -45,25 +45,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The native OAuth routes own the session transition. Don't restore stale
     // Android credentials while a different Google account is being installed.
     if (["/auth/native", "/auth/callback"].includes(location.pathname.replace(/\/$/, ""))) return;
-    if (location.pathname === "/" && !isAndroidApp()) {
-      // Preserve a token-only or code return before initialising the site session.
-      // A pending Android launch belongs to this browser tab for 15 minutes.
-      try {
-        const pending = JSON.parse(sessionStorage.getItem("riffli.native.v2") || "null");
-        const qp = new URLSearchParams(location.search);
-        const hp = new URLSearchParams(location.hash.slice(1));
-        if (
-          pending?.started &&
-          Date.now() - pending.created < 900000 &&
-          (hp.has("access_token") || hp.has("error") || qp.has("error") || qp.has("code"))
-        ) {
-          location.replace("/auth/native" + location.search + location.hash);
-          return;
-        }
-      } catch {
-        /* Normal web sign-in remains available without tab storage. */
-      }
-    }
     let mounted = true;
     const safetyTimer = window.setTimeout(() => {
       if (mounted) setLoading(false);
@@ -189,19 +170,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       signIn: async () => {
-        // In the Android app, sign in inside an in-app Chrome Custom Tab so the user's phone Google accounts appear with 1-tap login.
-        if (isAndroidApp()) {
-          const request = await beginNativeLogin();
-          await Riff.openBrowser({
-            url: `${window.location.origin}/auth/native?${new URLSearchParams(request)}`,
-          });
+        const native = isAndroidApp();
+        const { url, key } = publicConfig();
+        // Explain incomplete provider setup before opening a bare GoTrue error page.
+        const settings = await fetch(url+"/auth/v1/settings", {
+          headers: {apikey:key}, cache:"no-store", signal: AbortSignal.timeout(4000)
+        }).then(r=>r.ok?r.json():null).catch(()=>null);
+        if (settings?.external?.google === false) {
+          toast.error("Google sign-in is not enabled yet. Please try again after setup.");
           return;
         }
-        const result = await lovable.auth.signInWithOAuth("google", {
-          redirect_uri: window.location.origin,
-          extraParams: { prompt: "select_account" },
+        beginLogin(native);
+        const redirectTo=location.origin+(native?"/auth/native":"/auth/callback");
+        const {data,error}=await supabase.auth.signInWithOAuth({
+          provider:"google", options:{redirectTo, skipBrowserRedirect:true, queryParams:{prompt:"select_account"}}
         });
-        if (result.error) toast.error(result.error.message || "Google sign-in could not start");
+        if (error || !data.url || new URL(data.url).origin!==url) throw new Error("Google unavailable");
+        if (native) await Riff.openBrowser({url:data.url});
+        else location.assign(data.url);
       },
       signOut: async () => {
         signingOutRef.current = true;

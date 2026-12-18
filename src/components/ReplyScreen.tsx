@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
+import { Character } from "./PhoneStory";
 import { PlatformPicker } from "./PlatformPicker";
 import { SheetPicker } from "./SheetPicker";
 import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
@@ -42,6 +43,7 @@ export function ReplyScreen() {
   useNativeCreditAlert(left);
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
+  const [assistant,chooseMode]=useState(false);
   const [goal, setGoal] = useState("Reply to a message");
   const [result, setResult] = useState<ReplyResult & { offline?: boolean }>();
   const [editing, setEditing] = useState<number | null>(null);
@@ -56,14 +58,29 @@ export function ReplyScreen() {
   useEffect(() => { if (isAndroidApp()) RiffNative.takeSharedText().then((r) => r.text && setText(r.text)).catch(() => {}); }, []);
 
   const m = useMutation({
-    mutationFn: (tweak?: string) => {
+    mutationFn: async (tweak?: string) => {
       if (!account.session) throw new Error("Sign in again");
+      if(assistant){
+        const command=text.trim()||"Explain this screenshot.";
+        if(command.length>1600)throw new Error("Keep your question under 1,600 characters.");
+        if(image && image.length>1500000)throw new Error("Choose a smaller screenshot.");
+        const response=await fetch("/api/reply",{
+          method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+account.session.access_token},
+          body:JSON.stringify({mode:"assistant",custom:command,goal:"Assist",platform:s.platform,
+            language:profile?.language??s.language,tone:profile?.tone??s.style,attachment:image,
+            autoMemory:s.autoMemory,previousSteps:result?.suggestions[0]?.text?.slice(-1100)})
+        });
+        if(!response.headers.get("content-type")?.includes("application/json"))throw new Error("Couldn’t reach Riff. Try again.");
+        const payload=await response.json() as ReplyResult;
+        if(!response.ok&&!payload.error)throw new Error("Riff couldn’t complete this request.");
+        return payload;
+      }
       const contactContext = contact ? `Contact: ${contact.name}; Role: ${contact.role}; Goal: ${contact.goal || "None"}; Memory: ${contact.notes || "None"}` : undefined;
       return fn({ data: {
         text, image, platform: s.platform, goal, tone: profile?.tone ?? s.style,
         language: profile?.language ?? s.language, length: profile?.length ?? s.length, emoji: profile?.emoji ?? s.emoji,
         formality: s.formality, playfulness: s.playfulness, directness: s.directness, contactContext,
-        custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n") || undefined,
+        custom: [s.custom, tweak && `Make all answers: ${tweak}. Previous answers to avoid repeating: ${result?.suggestions.map((x) => x.text).join(" | ")}`].filter(Boolean).join("\n").slice(0,1000) || undefined,
         reference: generationReference(account.session.user.id, () => crypto.randomUUID()),
       } });
     },
@@ -91,6 +108,7 @@ export function ReplyScreen() {
   });
   const run = (tweak?: string) => {
     if (!account.session) { toast.error("Sign in with Google first"); return; }
+    if(!assistant && text.length>6000){toast("Shorten the text to 6,000 characters.");return;}
     if (!text.trim() && !image) { toast("Paste text or add a screenshot first"); return; }
     if (left <= 0) {
       setTopUpMessage("You're out of credits. Top up a pack to keep using Reply & Assistant.");
@@ -112,20 +130,26 @@ export function ReplyScreen() {
       <span className="font-display text-2xl font-bold">riffli</span>
       <Link to="/pro" className="press flex items-center gap-1.5 rounded-full bg-butter px-3 py-1.5 text-xs font-extrabold text-warm-foreground"><Coins className="size-3.5" />{left} credits</Link>
     </header>
-    <div className="flex items-center gap-3"><Riff mood={m.isPending ? "thinking" : mood} size={70} /><div><h1 className="text-[25px] font-bold leading-tight">{m.isPending ? "Reading the vibe…" : "What's on your screen?"}</h1><p className="text-sm font-semibold text-muted-foreground">Riff will figure out the best next move.</p></div></div>
+    <div className="flex rounded-full bg-[#f4eee6] p-1" role="group" aria-label="Choose mode">
+      {["Reply","Assistant"].map((name,i)=><button key={name} type="button" disabled={m.isPending} aria-pressed={assistant===(i===1)}
+      className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full font-bold text-[#6a5146] aria-pressed:bg-white aria-pressed:text-[#2c1b12] aria-pressed:shadow-sm"
+      onClick={()=>{if(assistant!==(i===1)){chooseMode(i===1);setResult(undefined);setEditing(null);setMood("happy");haptic()}}}>
+      <Character size={26} red={i===1}/>{name}</button>)}
+    </div>
+    <div className="flex items-center gap-3"><Riff mood={m.isPending ? "thinking" : mood} size={70} /><div><h1 className="text-[25px] font-bold leading-tight">{m.isPending ? "Thinking…" : assistant?"What can I help with?":"What's on your screen?"}</h1><p className="text-sm font-semibold text-muted-foreground">{assistant?"Ask a question or attach your screen.":"Get three replies in your own style."}</p></div></div>
     <div className="composer-surface rounded-[22px] p-4">
       <div className="mb-2 flex items-center gap-2"><PlatformPicker />{profile?.tone && <span className="text-xs font-bold text-muted-foreground">{profile.tone}</span>}</div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Message, article or question" rows={4} placeholder={PLACEHOLDERS[s.language] ?? PLACEHOLDERS["Auto"]} className="w-full resize-none bg-transparent text-[16px] font-medium leading-relaxed outline-hidden placeholder:text-muted-foreground/60" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Message, article or question" rows={4} maxLength={assistant?1600:6000} placeholder={assistant?"Ask Riff to explain, plan or write something…":PLACEHOLDERS[s.language] ?? PLACEHOLDERS["Auto"]} className="w-full resize-none bg-transparent text-[16px] font-medium leading-relaxed outline-hidden placeholder:text-muted-foreground/60" />
       {image && <div className="relative mb-2 inline-block"><img src={image} alt="Uploaded screen" className="h-24 rounded-2xl border border-border object-cover" /><Button variant="ghost" onClick={() => setImage(undefined)} aria-label="Remove screenshot" className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm"><X className="size-3.5" /></Button></div>}
-      <div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={paste} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ClipboardPaste className="size-4" />Paste</Button><Button variant="ghost" onClick={() => fileRef.current?.click()} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ImagePlus className="size-4" />Screenshot</Button><input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setImage(await shrink(f)); e.target.value = ""; }} /><AdvancedSheet /></div>
+      <div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={paste} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ClipboardPaste className="size-4" />Paste</Button><Button variant="ghost" onClick={() => fileRef.current?.click()} className="press flex items-center gap-1.5 rounded-full bg-muted px-3 py-2 text-sm font-bold"><ImagePlus className="size-4" />Screenshot</Button><input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if(f){try{const photo=await shrink(f);if(photo.length>3000000)throw new Error();setImage(photo)}catch{toast.error("Choose a smaller, readable image.")}}e.target.value = ""; }} /><AdvancedSheet /></div>
     </div>
-    <div className="flex items-center justify-between gap-3"><span className="section-label mb-0">I want Riff to</span><SheetPicker title="Choose a smart action" description="No prompt writing needed" ariaLabel="Smart action" value={goal} options={GOALS} onChange={setGoal} triggerClassName="max-w-[72%]" /></div>
+    {!assistant&&<> <div className="flex items-center justify-between gap-3"><span className="section-label mb-0">I want Riff to</span><SheetPicker title="Choose a smart action" description="No prompt writing needed" ariaLabel="Smart action" value={goal} options={GOALS} onChange={setGoal} triggerClassName="max-w-[72%]" /></div>
     {account.data && account.data.contacts.length > 0 && <div className="flex min-w-0 items-center gap-2"><span className="shrink-0 text-xs font-extrabold text-muted-foreground">MEMORY</span><SheetPicker title="Who is this about?" description="Use their role, goal and saved context" value={contactId} options={[{ value: "", label: "No contact memory" }, ...account.data.contacts.map((c) => ({ value: c.id, label: `${c.name} · ${c.role}` }))]} onChange={setContactId} triggerClassName="min-w-0 flex-1 overflow-hidden" /></div>}
-    <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">{TONES.map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{toneLabel(t, "Auto-tone")}</Chip>)}</div>
-    <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">{m.isPending ? <><span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-primary-foreground" style={{ animation: `dot 1s ${i * .15}s infinite` }} />)}</span><span>Finding your best answer…</span></> : <><Send className="size-4" />Ask Riff · 1 credit</>}</Button>
+    <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">{TONES.map((t) => <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>{toneLabel(t, "Auto-tone")}</Chip>)}</div></>}
+    <Button variant="ghost" onClick={() => run()} disabled={m.isPending} className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold">{m.isPending ? <><span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-primary-foreground" style={{ animation: `dot 1s ${i * .15}s infinite` }} />)}</span><span>Finding your best answer…</span></> : <><Send className="size-4" />{assistant?"Ask Riff · 1–3 credits":"Get replies · 1 credit"}</>}</Button>
     {result && result.suggestions.length > 0 && <section className="space-y-3 pt-1">
-      <div className="flex items-center justify-between"><h2 className="text-lg font-black">{goal === "Summarize this screen" ? "Your summary" : goal === "Guide me" ? "Your next moves" : "Riff's answer"}</h2>{result.offline ? <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground"><WifiOff className="size-3.5" />Offline templates</span> : <span className="text-xs font-bold text-muted-foreground">{result.language} · {result.script}</span>}</div>
-      {!result.offline && <div className="flex items-center gap-2 rounded-2xl bg-accent/60 px-3 py-2 text-xs font-extrabold text-accent-foreground"><Brain className="size-4" />{result.detectedTone}<span>·</span>{result.detectedMood}</div>}
+      <div className="flex items-center justify-between"><h2 className="text-lg font-black">{assistant?"Riff’s answer":goal === "Summarize this screen" ? "Your summary" : goal === "Guide me" ? "Your next moves" : "Riff's answer"}</h2>{result.offline ? <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground"><WifiOff className="size-3.5" />Offline templates</span> : <span className="text-xs font-bold text-muted-foreground">{result.language} · {result.script}</span>}</div>
+      {!result.offline && result.detectedTone && <div className="flex items-center gap-2 rounded-2xl bg-accent/60 px-3 py-2 text-xs font-extrabold text-accent-foreground"><Brain className="size-4" />{result.detectedTone}<span>·</span>{result.detectedMood}</div>}
       {result.generatedImageUrl && (
         <div className="anim-pop overflow-hidden rounded-[20px] border border-border bg-card p-3 shadow-xs">
           <img src={result.generatedImageUrl} alt={result.imagePrompt || "Generated by Riff"} className="w-full rounded-2xl object-cover" />
@@ -133,7 +157,7 @@ export function ReplyScreen() {
         </div>
       )}
       {result.suggestions.map((r, i) => <article key={i + r.text} style={{ animationDelay: `${i * 90}ms` }} className="anim-pop card-soft rounded-[18px] p-4"><span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold ${["bg-butter", "bg-secondary", "bg-accent"][i % 3]}`}>{r.label}</span>{editing === i ? <textarea autoFocus value={r.text} onChange={(e) => updateSuggestion(i, e.target.value)} onBlur={() => setEditing(null)} rows={3} className="mt-2 w-full resize-none rounded-2xl bg-muted p-3 text-[17px] font-semibold outline-hidden" /> : <p className="mt-2 whitespace-pre-wrap text-[17px] font-semibold leading-relaxed">{r.text}</p>}<div className="mt-3 flex items-center gap-1.5"><Button variant="ghost" onClick={() => copy(r.text)} className="press flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow-xs"><Copy className="size-4" />Copy</Button><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil className="size-4" /></IconBtn><IconBtn label="Save" onClick={() => save(r.text, r.label)}><Bookmark className="size-4" /></IconBtn>{"share" in navigator && <IconBtn label="Share" onClick={() => navigator.share({ text: r.text }).catch(() => {})}><Send className="size-4" /></IconBtn>}</div></article>)}
-      {!result.offline && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />Regenerate · 1 credit</span></Chip>{TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div>{result.nextStep && result.nextStep.trim().length > 0 && <div className="flex items-start gap-2 rounded-2xl border border-[#F3D5C8] bg-[#FFF8F4] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-foreground/85"><Lightbulb className="mt-0.5 size-3.5 shrink-0 text-[#EE5336]" /><span><strong className="font-extrabold text-[#D94A27]">Riff Tip: </strong>{result.nextStep}</span></div>}</>}
+      {!result.offline && <><div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"><Chip onClick={() => run()}><span className="flex items-center gap-1"><RefreshCw className="size-3.5" />{assistant?"Try again · 1–3 credits":"Regenerate · 1 credit"}</span></Chip>{!assistant&&TWEAKS.slice(0, 5).map((t) => <Chip key={t} onClick={() => run(t)}>{t}</Chip>)}</div>{result.nextStep && result.nextStep.trim().length > 0 && <div className="flex items-start gap-2 rounded-2xl border border-[#F3D5C8] bg-[#FFF8F4] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-foreground/85"><Lightbulb className="mt-0.5 size-3.5 shrink-0 text-[#EE5336]" /><span><strong className="font-extrabold text-[#D94A27]">Riff Tip: </strong>{result.nextStep}</span></div>}</>}
     </section>}
     {topUpOpen && (
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#231b27]/45 backdrop-blur-[3px] sm:items-center sm:p-5"

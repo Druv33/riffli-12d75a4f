@@ -11,6 +11,12 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.net.Uri;
+import java.io.InputStream;
+import java.io.IOException;
 
 public class MainActivity extends BridgeActivity {
     public static volatile boolean foreground = false;
@@ -50,6 +56,30 @@ public class MainActivity extends BridgeActivity {
             if (wv != null && wv.getSettings() != null) {
                 wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
                 wv.getSettings().setDomStorageEnabled(true);
+                // Resolve only packaged, same-origin media. Navigation, API and authentication stay on HTTPS.
+                final Uri origin = Uri.parse(getBridge().getServerUrl());
+                getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                    @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        Uri url = request.getUrl();
+                        String path = url.getPath();
+                        if (!request.isForMainFrame() && "GET".equals(request.getMethod())
+                            && "https".equals(url.getScheme()) && url.getAuthority() != null
+                            && url.getAuthority().equals(origin.getAuthority()) && path != null) {
+                            try {
+                                if (path.matches("/tour/(coffee|studio|friends|office|road)[.]jpg"))
+                                    return asset("image/jpeg", getAssets().open(path.substring(1)));
+                                if (path.matches("/fonts/(outfit|bricolage-grotesque)[.]woff2"))
+                                    return asset("font/woff2", getAssets().open(path.substring(1)));
+                                if (path.matches("/assets/riff_(arrow|bloom)-[A-Za-z0-9_-]+[.]webp"))
+                                    return asset("image/webp", getResources().openRawResource(path.contains("arrow") ? R.drawable.riff_arrow : R.drawable.riff_bloom));
+                            } catch (IOException | android.content.res.Resources.NotFoundException ignored) {}
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+                    private WebResourceResponse asset(String type, InputStream stream) {
+                        return new WebResourceResponse(type, null, stream);
+                    }
+                });
             }
         } catch (Exception ignored) {}
         readShare(getIntent());
@@ -101,7 +131,7 @@ public class MainActivity extends BridgeActivity {
         intent.removeExtra(EXTRA_OPEN_PATH);
         try {
             if (getBridge() == null || getBridge().getWebView() == null) return;
-            String base = getBridge().getServerUrl();
+            String base = RiffBubbleService.origin(this);
             String target = base + path;
             getBridge().getWebView().postDelayed(() -> {
                 try { getBridge().getWebView().loadUrl(target); } catch (Exception ignored) {}
@@ -109,14 +139,14 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    // Google sign-in runs in the phone browser (it knows the phone's Google accounts) and returns via an encrypted riffli://auth payload.
+    // Only forward the PKCE code. The initiating WebView holds the verifier.
     private void readAuth(Intent i) {
         if (i == null || i.getData() == null || (!"riffli".equals(i.getData().getScheme()) || !"auth".equals(i.getData().getHost()))) return;
         String frag = i.getData().getEncodedFragment();
         i.setData(null);
-        if (frag == null) return;
+        if (frag == null || !frag.matches("code=[a-zA-Z0-9._~-]{16,512}")) return;
         try {
-            String base = getBridge().getServerUrl();
+            String base = RiffBubbleService.origin(this);
             getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(base + "/auth/callback#" + frag));
         } catch (Exception ignored) {}
     }

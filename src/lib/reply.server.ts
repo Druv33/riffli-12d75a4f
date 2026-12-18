@@ -1,4 +1,4 @@
-import { streamResponse } from "@lovable.dev/ai-gateway";
+import {structuredAnswer} from "./gemini.server";
 import { runSilentBrainResearch } from "./brain-research.server";
 import { analyzeImageRequest } from "./image-gen.server";
 
@@ -215,87 +215,6 @@ export function computeAssistantCreditCost(
   return 1;
 }
 
-async function callGeminiDirect(
-  systemPrompt: string,
-  brief: string,
-  images: string[],
-): Promise<string> {
-  const key = (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"] || "").trim();
-  if (!key) throw new Error("No GEMINI_API_KEY");
-  const jsonGuide = `Output ONLY valid JSON with this exact shape:
-{"language":"...","script":"...","meaning":"...","summary":"...","detectedTone":"...","detectedMood":"...","nextStep":"...","memoryNote":"","blocked":false,"suggestions":[{"label":"...","text":"..."}]}`;
-  const parts: Array<
-    { text: string } | { inlineData: { mimeType: string; data: string } }
-  > = [{ text: `${systemPrompt}\n\n${jsonGuide}\n\n${brief}` }];
-  for (const img of images) {
-    const m = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(img || "");
-    if (m) parts.push({ inlineData: { mimeType: m[1]!, data: m[2]! } });
-  }
-  for (const gm of ["gemini-2.5-flash", "gemini-2.0-flash"] as const) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(22000),
-          body: JSON.stringify({
-            contents: [{ role: "user", parts }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature: 0.7,
-              ...(gm === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-            },
-          }),
-        },
-      );
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const txt = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      if (txt.trim()) return txt;
-    } catch {
-      // try next Gemini model
-    }
-  }
-  throw new Error("Gemini direct failed");
-}
-
-async function callLovableGateway(
-  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini",
-  systemPrompt: string,
-  brief: string,
-  images: string[],
-): Promise<string> {
-  const content: Array<
-    | { type: "input_text"; text: string }
-    | { type: "input_image"; image_url: string; detail: "auto" }
-  > = [{ type: "input_text", text: brief }];
-  for (const img of images) {
-    if (img && img.startsWith("data:image/")) {
-      content.push({ type: "input_image", image_url: img, detail: "auto" });
-    }
-  }
-  const stream = await streamResponse(
-    {
-      model,
-      instructions: systemPrompt,
-      input: [{ role: "user", content }],
-      text: { format: { type: "json_schema", name: "riffli_smart_result", schema, strict: true } },
-    },
-    { signal: AbortSignal.timeout(22000) },
-  );
-  let out = "";
-  for await (const ev of stream) {
-    if (ev.type === "response.output_text.delta" && typeof ev.delta === "string") out += ev.delta;
-    else if (ev.type === "response.output_text.done" && !out && typeof (ev as { text?: string }).text === "string") {
-      out = (ev as { text: string }).text;
-    }
-  }
-  return out;
-}
-
 export function normalizeParsedResult(
   raw: string,
   isAssistant: boolean,
@@ -429,25 +348,15 @@ ${i.contactContext ? `Known contact role, goal and memory: ${i.contactContext}` 
 ${i.text || (allImages.length ? "Use visible messages" : "No conversation available")}
 </screen_or_conversation>`;
 
-  const models = [
-    "openai/gpt-5.4-mini",
-    "openai/gpt-5-mini",
-    "gemini-direct",
-  ] as const;
   let failure = "";
-  for (let n = 0; n < models.length; n++) {
+  for(let n=0;n<2;n++){
     try {
-      const m = models[n]!;
-      const sys =
-        systemPrompt +
-        (n
-          ? "\nRecheck the output. Base each reply on the visible words. Never invent a missing image or attachment."
-          : "");
-      const raw =
-        m === "gemini-direct"
-          ? await callGeminiDirect(sys, brief, allImages)
-          : await callLovableGateway(m, sys, brief, allImages);
+      const instructions=systemPrompt+
+       (i.language==="Auto"?"":"\nAlways produce the requested text in "+i.language+". This overrides inferred conversation language.")+
+       (n?"\nCheck each draft for uniqueness and match the requested schema.":"");
+      const raw=await structuredAnswer({instructions,brief,images:allImages,schema,assistant:isAssistant});
       const r = normalizeParsedResult(raw, isAssistant, i.text + " " + (i.custom || ""));
+      if(!isAssistant&&!r.blocked&&r.suggestions.length!==3)throw new Error("Incomplete drafts");
       if (isAssistant && brainResearch.brief && !r.blocked) {
         const links = [...new Set(brainResearch.brief.match(/https?:\/\/[^\s]+/g) ?? [])].slice(
           0,
@@ -458,15 +367,10 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
       return r;
     } catch (e) {
       const status = (e as { status?: number })?.status;
-      if (status === 401 || status === 402 || status === 403 || status === 429) {
-        failure =
-          status === 429
-            ? "The AI service is busy. Try again shortly."
-            : "The AI provider is unavailable. Your app wallet is separate from provider access.";
-        if (n < models.length - 1 && (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"])) {
-          n = models.length - 2;
-          continue;
-        }
+      if(status===422){failure="Riff paused on sensitive content.";break;}
+      if(status===429){failure="The Gemini quota is busy. Try again later.";break;}
+      if(status===50301||status===401||status===403||status===400||status===404){
+        failure="The AI connection needs attention. Please try again after setup.";
         break;
       }
     }

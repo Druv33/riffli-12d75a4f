@@ -1,4 +1,4 @@
-import { transcribeAudio } from "@lovable.dev/ai-gateway";
+import { transcribeAudio } from "./gemini.server";
 import { z } from "zod";
 import { requireRequestUser, reserveCredits, refundCredits } from "./auth-api";
 import { generateReplies, computeAssistantCreditCost } from "./reply.server";
@@ -43,7 +43,7 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.1",
+    version: "3.0.2",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge"],
   });
 }
@@ -173,72 +173,15 @@ export async function handleBubble(request: Request) {
         v.getUint32(40, true) !== bytes.length - 44
       )
         return fail(400, "Bad audio format");
-      const file = new File([bytes], "command.wav", { type: "audio/wav" });
-      const geminiKey = (
-        process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"]
-      )?.trim();
-      const models = ["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"] as const;
-      for (const model of models) {
+      for (let attempt=0;attempt<2;attempt++) {
         try {
-          const res = await transcribeAudio(
-            { model, file, response_format: "json" },
-            { signal: AbortSignal.timeout(10000) },
-          );
-          const text = (typeof res === "string" ? res : res.text)?.trim().slice(0, 1050);
-          if (!text)
-            return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
-          return ok({ text, creditsRemaining: data.balance });
-        } catch (e) {
-          const code = Number(
-            (e as { status?: number; statusCode?: number })?.status ??
-              (e as { statusCode?: number })?.statusCode,
-          );
-          if ([401, 402, 403, 429].includes(code)) {
-            if (geminiKey) break;
-            return fail(
-              503,
-              "Voice service unavailable. Short local commands still work.",
-              "VOICE_PROVIDER",
-            );
+          const text=await transcribeAudio(raw.wav);
+          if(!text)return fail(422,"No words detected. Speak clearly and try again.","NO_SPEECH");
+          return ok({text,creditsRemaining:data.balance});
+        } catch(e) {
+          if([400,401,402,403,404,422,429,50301].includes(Number((e as {status?:number}).status))){
+            return fail(503,"Voice service unavailable. Short local commands still work.","VOICE_PROVIDER");
           }
-          // On a temporary error try the next transcription model.
-        }
-      }
-      if (geminiKey) {
-        try {
-          const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(12000),
-              body: JSON.stringify({
-                contents: [
-                  {
-                    role: "user",
-                    parts: [
-                      {
-                        text: "Transcribe the exact spoken words in this audio (any language: English, Hindi, Hinglish, Gujarati, etc.). Output ONLY the spoken transcript text with no quotes or extra commentary. If silence, output empty.",
-                      },
-                      { inlineData: { mimeType: "audio/wav", data: raw.wav } },
-                    ],
-                  },
-                ],
-                generationConfig: { temperature: 0 },
-              }),
-            },
-          );
-          if (gRes.ok) {
-            const gJson = (await gRes.json()) as {
-              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-            };
-            const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim().slice(0, 1050);
-            if (!text)
-              return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
-            return ok({ text, creditsRemaining: data.balance });
-          }
-        } catch {
-          // fall through
         }
       }
     } catch {

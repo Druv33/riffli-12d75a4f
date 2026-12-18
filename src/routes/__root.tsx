@@ -12,9 +12,9 @@ import { useEffect, type ReactNode } from "react";
 
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+
 import { AuthProvider } from "@/lib/auth";
-import { preloadCoreAssets } from "@/lib/preload-assets";
+import { openingArt,preloadCoreAssets } from "@/lib/preload-assets";
 
 function NotFoundComponent() {
   return (
@@ -41,10 +41,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -95,6 +91,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       
     ],
     links: [
+      ...openingArt.map(href=>({rel:"preload",href,as:"image"})),
       {
         rel: "stylesheet",
         href: appCss,

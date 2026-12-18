@@ -210,12 +210,6 @@ export async function deleteCloudReply(id: string) {
   if (error) throw error;
 }
 
-export async function topUpCredits(pack: CreditPack) {
-  const { data, error } = await supabase.rpc("demo_topup_riffli_credits", { p_pack: pack });
-  if (error) throw error;
-  return data;
-}
-
 export async function deleteAppControl(appName: string) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");

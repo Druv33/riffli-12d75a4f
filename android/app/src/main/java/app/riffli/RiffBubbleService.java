@@ -23,7 +23,7 @@ import java.util.*;
 public class RiffBubbleService extends Service {
     public static volatile boolean running = false;
     private static volatile RiffBubbleService activeInstance = null;
-    private static final String DEFAULT_API_BASE = "https://riffli.lovable.app";
+    private static final String DEFAULT_API_BASE = "https://riffli.vercel.app";
     public static volatile String apiBase = DEFAULT_API_BASE,
             tone = "Auto",
             language = "Auto",
@@ -323,7 +323,7 @@ public class RiffBubbleService extends Service {
             return START_NOT_STICKY;
         }
         SharedPreferences pref = getSharedPreferences("riff", MODE_PRIVATE);
-        apiBase = origin();
+        apiBase = origin(this);
         if (apiBase != null && apiBase.startsWith("https://")) {
             pref.edit().putString("apiBase", apiBase).apply();
         } else {
@@ -1323,7 +1323,7 @@ public class RiffBubbleService extends Service {
                             s.customInput.setText(words);
                         s.sayLine("On-device speech · Check the words");
                         s.setStatus(
-                                "Use “Hey Riff, scroll” or type. Longer commands need server 2.4.");
+                                "Try “Hey Riff, scroll” or type a longer command.");
                     });
     }
 
@@ -3848,8 +3848,8 @@ public class RiffBubbleService extends Service {
 
     // Trust only the origin baked into the APK by Capacitor, never a web-supplied token
     // destination.
-    private String origin() {
-        try (InputStream in = getAssets().open("capacitor.config.json");
+    static String origin(Context context) {
+        try (InputStream in = context.getAssets().open("capacitor.config.json");
                 Scanner scanner = new Scanner(in, "UTF-8")) {
             String value =
                     new JSONObject(scanner.useDelimiter("\\A").next())
@@ -3887,6 +3887,7 @@ public class RiffBubbleService extends Service {
     private volatile long nextVersionCheck;
     private final Object versionLock = new Object();
 
+    // A timeout (0) is inconclusive. Only a confirmed legacy server (22) needs reduced input.
     private int detectProtocol() {
         if (SystemClock.elapsedRealtime() < nextVersionCheck) return protocol;
         synchronized (versionLock) {
@@ -3948,7 +3949,7 @@ public class RiffBubbleService extends Service {
         if (who == null || !who.matches("[0-9a-fA-F-]{36}") || accessToken.isEmpty())
             throw new ApiProblem(401, "Sign in to check your credits.", 1);
         if (!supabaseUrl.matches("https://[a-zA-Z0-9.-]+/?") || supabaseKey.isEmpty())
-            throw new ApiProblem(503, "Open Riffli to sync your account or publish server 2.4.", 1);
+            throw new ApiProblem(503, "Open Riffli to sync your account.", 1);
         String url =
                 supabaseUrl.replaceAll("/+$", "")
                         + "/rest/v1/credit_wallets?select=balance&user_id=eq."
@@ -4004,7 +4005,7 @@ public class RiffBubbleService extends Service {
             } finally {
                 bmp.recycle();
             }
-        throw new ApiProblem(413, "This screen needs Riffli server 2.4. Try a text question.", 1);
+        throw new ApiProblem(413, "This screenshot is too large. Try a smaller image or a text question.", 1);
     }
 
     private JSONObject post(JSONObject request, int timeout) throws Exception {
@@ -4013,13 +4014,13 @@ public class RiffBubbleService extends Service {
             throw new ApiProblem(401, "Sign in to Riffli.", 1);
         if (request.has("mode")) {
             request.put("reference", "android-" + UUID.randomUUID());
-            if (detectProtocol() < 23) {
+            if (detectProtocol() == 22) {
                 String command = request.optString("custom");
                 if (request.has("attachment")
                         || command.matches("(?is)^/(image|edit)\\b.*")
                         || command.matches("(?is)^(remember |yaad rakho |याद रखो ).*"))
                     throw new ApiProblem(
-                            409, "Update the Riffli server to 2.4 for photo tools and memory.", 1);
+                            409, "Photo tools and memory are unavailable. Try again later.", 1);
                 if (command.length() > 1200)
                     throw new ApiProblem(413, "This server accepts up to 1,200 characters.", 1);
                 request.put("goal", shorten(request.optString("goal"), 120));
@@ -4030,10 +4031,10 @@ public class RiffBubbleService extends Service {
                         imgs.put(i, legacyJpeg(imgs.getString(i)));
             }
         }
-        if ("transcribe".equals(request.optString("action")) && detectProtocol() < 23)
+        if ("transcribe".equals(request.optString("action")) && detectProtocol() == 22)
             throw new ApiProblem(
                     409,
-                    "Long voice commands need the 2.4 server. Try “Hey Riff, scroll” or type.",
+                    "Long voice commands are unavailable. Try “Hey Riff, scroll” or type.",
                     1);
         byte[] payload = request.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -4078,7 +4079,7 @@ public class RiffBubbleService extends Service {
                     nextVersionCheck = 0;
                     throw new ApiProblem(
                             409,
-                            "The server is older than the app. Publish Riffli 2.4 in Lovable.",
+                            "Riffli could not read the request. Reopen the app and try again.",
                             1);
                 }
                 if (!who.equals(userId)) throw new IOException();
@@ -4112,14 +4113,14 @@ public class RiffBubbleService extends Service {
     }
 
     private void verifyBalance() throws Exception {
-        if (detectProtocol() < 23) {
+        if (detectProtocol() == 22) {
             legacyBalance();
             return;
         }
         JSONObject result = post(new JSONObject().put("action", "balance"), 6200);
         if (!result.optBoolean("verified") || result.optInt("creditsRemaining", -1) < 1)
             throw new ApiProblem(
-                    503, "Unable to verify credits. Publish the updated Riffli server first.", 1);
+                    503, "Unable to verify your credits. Check your connection and reopen Riffli.", 1);
     }
 
     private void problem(Exception error, String retry) {
@@ -4420,7 +4421,7 @@ public class RiffBubbleService extends Service {
     private void saveAnswerToCloud(String text, String label, ImageView saveBtn) {
         new Thread(
                         () -> {
-                            String base = origin();
+                            String base = origin(RiffBubbleService.this);
                             HttpURLConnection c = null;
                             try {
                                 c =

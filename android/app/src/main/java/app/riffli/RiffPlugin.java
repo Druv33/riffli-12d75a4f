@@ -137,8 +137,8 @@ public class RiffPlugin extends Plugin {
 
     @PluginMethod public void openBrowser(PluginCall call) {
         String url = call.getString("url", "");
-        if (url == null || url.isEmpty()) {
-            call.resolve();
+        if (!SignInRoute.allowed(url, RiffBubbleService.origin(getContext()))) {
+            call.reject("Start Google sign-in again inside Riffli.");
             return;
         }
         Uri uri = Uri.parse(url);
@@ -159,9 +159,14 @@ public class RiffPlugin extends Plugin {
                 customTabsIntent.launchUrl(getContext(), uri);
             }
         } catch (Exception e) {
-            Intent i = new Intent(Intent.ACTION_VIEW, uri);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, uri);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (RuntimeException unavailable) {
+                call.reject("Choose a browser to open Google sign-in.");
+                return;
+            }
         }
         call.resolve();
     }

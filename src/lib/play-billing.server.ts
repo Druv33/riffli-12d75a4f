@@ -92,14 +92,14 @@ export async function verifyWithGooglePlayApi(params: {
 }): Promise<{ verified: boolean; checkedRemotely: boolean; error?: string }> {
   const raw = (process.env["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] || "").trim();
   if (!raw) {
-    return { verified: true, checkedRemotely: false };
+    return { verified: false, checkedRemotely: false, error: "Google Play verification is not configured." };
   }
 
   try {
     const cleaned = raw.replace(/^\uFEFF/, "").trim();
     const sa = JSON.parse(cleaned) as GoogleServiceAccount;
     if (!sa.client_email || !sa.private_key) {
-      return { verified: true, checkedRemotely: false };
+      return { verified: false, checkedRemotely: false, error: "Google Play verification is not configured." };
     }
     sa.private_key = sa.private_key.replace(/\\n/g, "\n");
     const accessToken = await getGooglePlayAccessToken(sa);
@@ -157,57 +157,9 @@ export async function grantPlayBillingCredits(params: {
   const tokenHash = createHash("sha256").update(params.purchaseToken).digest("hex").slice(0, 32);
   const reference = `gplay:${tokenHash}`;
 
-  const { data: existing, error: lookupErr } = await admin
-    .from("credit_transactions")
-    .select("id")
-    .eq("reference", reference)
-    .maybeSingle();
-
-  if (lookupErr) {
-    console.error("Play Billing idempotency lookup failed:", lookupErr.message);
-    return { ok: false, error: "Database error", status: 500 };
-  }
-
-  const { data: wallet } = await admin
-    .from("credit_wallets")
-    .select("balance")
-    .eq("user_id", params.userId)
-    .maybeSingle();
-
-  const currentBalance = wallet?.balance ?? 0;
-
-  if (existing) {
-    return { ok: true, duplicate: true, creditsAdded: 0, balance: currentBalance };
-  }
-
-  const nextBalance = currentBalance + pack.credits;
-
-  const { error: walletErr } = await admin.from("credit_wallets").upsert(
-    {
-      user_id: params.userId,
-      balance: nextBalance,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-
-  if (walletErr) {
-    console.error("Play Billing wallet credit update failed:", walletErr.message);
-    return { ok: false, error: "Could not credit wallet", status: 500 };
-  }
-
-  const orderTag = params.orderId ? ` (${params.orderId})` : "";
-  const { error: txErr } = await admin.from("credit_transactions").insert({
-    user_id: params.userId,
-    amount: pack.credits,
-    kind: "purchase",
-    description: `Google Play · ${pack.name} (+${pack.credits} credits)${orderTag}`,
-    reference,
+  const {data,error}=await admin.rpc("credit_verified_purchase",{
+    p_user:params.userId,p_receipt:reference,p_amount:pack.credits,
   });
-
-  if (txErr) {
-    console.error("Play Billing transaction log insert failed:", txErr.message);
-  }
-
-  return { ok: true, duplicate: false, creditsAdded: pack.credits, balance: nextBalance };
+  if(error||!data)return {ok:false,error:"Could not credit wallet",status:500};
+  return {ok:true,duplicate:data.duplicate,creditsAdded:data.duplicate?0:pack.credits,balance:data.balance};
 }

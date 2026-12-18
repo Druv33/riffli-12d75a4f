@@ -64,6 +64,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const forwardNativeOAuthReturn = (hasSession: boolean) => {
+      if (typeof window === "undefined" || isAndroidApp()) return false;
+      if (window.location.pathname === "/auth/native") return false;
+      let pendingReq: string | null = null;
+      let pendingStarted: string | null = null;
+      try {
+        pendingReq = sessionStorage.getItem("riffli-native-request") || localStorage.getItem("riffli-native-request");
+        pendingStarted = sessionStorage.getItem("riffli-native-started") || localStorage.getItem("riffli-native-started");
+      } catch {}
+      if (!pendingReq || !pendingStarted) return false;
+      const qs = new URLSearchParams(window.location.search);
+      const hs = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      if (qs.get("error") || hs.get("error")) {
+        window.location.replace(`/auth/native${window.location.search}${window.location.hash}`);
+        return true;
+      }
+      if (hasSession) {
+        window.location.replace("/auth/native");
+        return true;
+      }
+      return false;
+    };
+
+    forwardNativeOAuthReturn(false);
+
     const pushToNative = (next: Session | null) => {
       if (!isAndroidApp() || !next?.access_token || !next?.refresh_token) return;
       Riff.syncAuthTokens({
@@ -77,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         if (!mounted) return;
         if (data.session) {
+          if (forwardNativeOAuthReturn(true)) return;
           setSession(data.session);
           setLoading(false);
           // Check if native background service holds a newer rotated refresh token
@@ -96,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
         if (next) {
+          if (forwardNativeOAuthReturn(true)) return;
           setSession(next);
           setLoading(false);
           pushToNative(next);

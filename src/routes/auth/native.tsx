@@ -41,6 +41,7 @@ function clearTemp(key: string) {
 // Opened in the phone browser by the Android app. Signs in with Google there, then hands the session back to the app.
 function NativeAuth() {
   const [msg, setMsg] = useState("Opening Google…");
+  const [detail, setDetail] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -48,8 +49,13 @@ function NativeAuth() {
   const retrySignIn = useCallback(() => {
     clearTemp(STARTED_KEY);
     setCanRetry(false);
+    setDetail(null);
     setLink(null);
     setMsg("Opening Google…");
+    // Strip any old ?error= params from URL before retrying
+    if (window.location.search.includes("error")) {
+      history.replaceState(null, "", "/auth/native");
+    }
     setAttempt((n) => n + 1);
   }, []);
 
@@ -88,22 +94,26 @@ function NativeAuth() {
         if (cancelled) return;
         setLink(url);
         setCanRetry(false);
+        setDetail(null);
         setMsg("Signed in! Returning you to Riffli…");
         clearTemp(REQ_KEY);
         clearTemp(STARTED_KEY);
         window.location.href = url;
-      } catch {
+      } catch (e) {
         done = false;
         setCanRetry(true);
+        setDetail(e instanceof Error ? e.message : "Could not seal session");
         setMsg("Sign-in didn't finish. Tap below to try again.");
       }
     };
 
     const oauthError = params.get("error") || hashParams.get("error");
+    const oauthDesc = params.get("error_description") || hashParams.get("error_description");
     if (oauthError) {
       clearTemp(STARTED_KEY);
       setCanRetry(true);
-      setMsg("Google sign-in was cancelled or failed. Tap below to try again.");
+      setDetail(oauthDesc ? `${oauthError}: ${oauthDesc}` : oauthError);
+      setMsg("Google sign-in didn't complete. Tap below to try again.");
       return;
     }
 
@@ -150,21 +160,23 @@ function NativeAuth() {
         if (!done && !cancelled) {
           clearTemp(STARTED_KEY);
           setCanRetry(true);
+          setDetail("Session not found after Google redirect");
           setMsg("Sign-in didn't finish. Tap below to try again.");
         }
         return;
       }
 
-      // 4. Fresh sign-in launch
+      // 4. Fresh sign-in launch — use root origin as redirect_uri (always whitelisted by Lovable Cloud Auth)
       await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       writeTemp(STARTED_KEY, request.state);
       const r = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: `${window.location.origin}/auth/native`,
+        redirect_uri: window.location.origin,
         extraParams: { prompt: "select_account" },
       });
       if (r.error) {
         clearTemp(STARTED_KEY);
         setCanRetry(true);
+        setDetail(r.error.message || String(r.error));
         setMsg("Google sign-in could not start. Tap below to try again.");
         return;
       }
@@ -188,6 +200,11 @@ function NativeAuth() {
       <div className="max-w-xs">
         <Riff mood={link ? "success" : canRetry ? "curious" : "thinking"} size={104} className="mx-auto" />
         <p className="mt-4 text-lg font-extrabold">{msg}</p>
+        {detail && (
+          <p className="mt-2 break-words rounded-xl bg-muted/80 px-3 py-2 text-xs font-semibold text-muted-foreground">
+            {detail}
+          </p>
+        )}
         {link && (
           <a href={link} className="btn-3d mt-5 inline-flex h-13 w-full items-center justify-center rounded-2xl px-8 font-black">
             Open Riffli

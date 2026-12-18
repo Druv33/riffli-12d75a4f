@@ -60,10 +60,39 @@ public class RiffPlugin extends Plugin {
         r.put("overlay", Settings.canDrawOverlays(getContext()));
         r.put("reader", RiffAccessibilityService.instance != null);
         r.put("running", RiffBubbleService.running);
+        r.put("voiceActive", HandsFreeService.active);
+        r.put("voiceConsent", getContext().getSharedPreferences("riff",Context.MODE_PRIVATE).getBoolean("voiceConsent3",false));
+        r.put("notifications", getContext().getSystemService(android.app.NotificationManager.class).areNotificationsEnabled());
+        try { r.put("version", getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName); }
+        catch (PackageManager.NameNotFoundException ignored) {}
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         r.put("background", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
         r.put("mic", getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         call.resolve(r);
+    }
+
+    @PluginMethod public void addTile(PluginCall call) {
+        if(android.os.Build.VERSION.SDK_INT<33){call.reject("Use Android Quick Settings → Edit.");return;}
+        getActivity().runOnUiThread(()->{
+            try{
+                android.app.Activity a=getActivity();
+                a.getSystemService(android.app.StatusBarManager.class).requestAddTileService(
+                    new android.content.ComponentName(a,RiffTile.class),"Floating Riff",
+                    android.graphics.drawable.Icon.createWithResource(a,R.drawable.ic_stat_riff),a.getMainExecutor(),
+                    result->{if(result==1 || result==2)call.resolve();else call.reject("Tile not added");});
+            }catch(RuntimeException e){call.reject("Use Android Quick Settings → Edit.");}
+        });
+    }
+
+    @PluginMethod public void pinWidget(PluginCall call) {
+        getActivity().runOnUiThread(()->{
+            try{
+                android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(getActivity());
+                if(m!=null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new android.content.ComponentName(getActivity(),RiffWidget.class),null,null))
+                   {call.resolve();return;}
+            }catch(RuntimeException ignored){}
+            call.reject("Select Riffli in your Home screen’s widget list.");
+        });
     }
 
     @PluginMethod public void openOverlaySettings(PluginCall call) { open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION); call.resolve(); }
@@ -291,20 +320,21 @@ public class RiffPlugin extends Plugin {
         RiffAccessibilityService.disabledPackages.clear();
         Set<String> enabledSet = new HashSet<>();
         Set<String> disabledSet = new HashSet<>();
+        Set<String> first=new HashSet<>();
         try {
             JSArray apps = call.getArray("apps", new JSArray());
             for (int i = 0; i < apps.length(); i++) {
                 JSONObject app = apps.getJSONObject(i);
+                String name = app.optString("app_name");
+                String pkg = "Gemini".equalsIgnoreCase(name) ? BubbleVisibility.GEMINI : app.optString("package_name");
                 if (app.optBoolean("enabled", true)) {
-                    String name = app.optString("app_name");
-                    String pkg = app.optString("package_name");
                     if (!name.isEmpty()) RiffAccessibilityService.enabledApps.add(name);
                     if (!pkg.isEmpty() && !"null".equals(pkg)) {
                         RiffAccessibilityService.enabledPackages.add(pkg);
                         enabledSet.add(pkg);
+                        if(app.optString("mode","reply").matches("assistant|guide|summary"))first.add(pkg);
                     }
                 } else {
-                    String pkg = app.optString("package_name");
                     if (!pkg.isEmpty() && !"null".equals(pkg)) {
                         RiffAccessibilityService.disabledPackages.add(pkg);
                         disabledSet.add(pkg);
@@ -312,10 +342,15 @@ public class RiffPlugin extends Plugin {
                 }
             }
         } catch (Exception ignored) {}
+        RiffAccessibilityService.assistantFirst=first;
         SharedPreferences.Editor ed = getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
+            .putStringSet("assistantFirst",first)
             .putString("accessToken", token)
             .remove("customApiKey")
             .putString("userId", userId)
+            .putString("replyStyle",call.getString("replyStyle",""))
+            .putString("replyLength",call.getString("replyLength","Short"))
+            .putString("emojiStyle",call.getString("emojiStyle","Match conversation"))
             .putBoolean("autoMemory", autoMem)
             .putBoolean("bubbleEnabled", true)
             .putStringSet("enabledPackages", enabledSet)

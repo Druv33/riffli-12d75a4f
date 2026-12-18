@@ -1,12 +1,16 @@
-import happy from "@/assets/riff-happy.webp.asset.json";
-import thinking from "@/assets/riff-thinking.webp.asset.json";
-import wink from "@/assets/riff-wink.webp.asset.json";
-import sleep from "@/assets/riff-sleep.webp.asset.json";
-import pro from "@/assets/riff-pro.webp.asset.json";
-
+import bloom from "../../android/app/src/main/res/drawable-nodpi/riff_bloom.webp";
+import arrow from "../../android/app/src/main/res/drawable-nodpi/riff_arrow.webp";
 export type Mood = "happy" | "thinking" | "wink" | "success" | "pro" | "sleep" | "curious";
 
-const SRC: Record<Mood, string> = { happy: happy.url, curious: happy.url, thinking: thinking.url, wink: wink.url, success: wink.url, pro: pro.url, sleep: sleep.url };
+const SRC: Record<Mood, string> = {
+  happy: bloom,
+  curious: arrow,
+  thinking: arrow,
+  wink: bloom,
+  success: bloom,
+  pro: arrow,
+  sleep: bloom,
+};
 const ANIM: Record<Mood, string> = {
   happy: "riff-breathe 3.2s ease-in-out infinite",
   curious: "riff-tilt 2.4s ease-in-out infinite",
@@ -17,10 +21,21 @@ const ANIM: Record<Mood, string> = {
   sleep: "riff-breathe 4.5s ease-in-out infinite",
 };
 
-/** Riff — Riffli's original 3D clay mascot. */
-export function Riff({ mood = "happy", size = 120, className = "" }: { mood?: Mood; size?: number; className?: string }) {
+/** Riff — Riffli's original bloom and pointer. */
+export function Riff({
+  mood = "happy",
+  size = 120,
+  className = "",
+}: {
+  mood?: Mood;
+  size?: number;
+  className?: string;
+}) {
   return (
-    <span className={`relative inline-block shrink-0 ${className}`} style={{ width: size, height: size }}>
+    <span
+      className={`relative inline-block shrink-0 ${className}`}
+      style={{ width: size, height: size }}
+    >
       <span className="absolute inset-x-[18%] bottom-[2%] h-[8%] rounded-[50%] bg-foreground/10 blur-[3px]" />
       <img
         src={SRC[mood]}

@@ -16,6 +16,9 @@ const task = z.object({
   attachment: img.optional(),
   platform: z.string().max(180).default("Android"),
   language: z.string().max(40).default("Auto"),
+  replyStyle: z.string().max(800).optional(),
+  replyLength: z.string().max(40).optional(),
+  emojiStyle: z.string().max(40).optional(),
   tone: z.string().max(40).default("Auto"),
   goal: z.string().max(1200).default("Reply to a message"),
   custom: z.string().max(1600).default(""),
@@ -40,8 +43,8 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "2.9.0",
-    features: ["balance", "transcribe", "attachment", "post", "draft"],
+    version: "3.0.0",
+    features: ["balance", "transcribe", "attachment", "post", "draft", "charge"],
   });
 }
 export async function handleBubble(request: Request) {
@@ -73,9 +76,17 @@ export async function handleBubble(request: Request) {
         )
       : null;
   if (raw.action === "charge") {
-    const reserved = await reserveCredits(auth.user.id, 1, "assistant_action");
-    if (!reserved.ok) return noCredits(1, reserved.balance ?? 0);
-    return ok({ ok: true, creditsUsed: 1, creditsRemaining: reserved.balance ?? 0 });
+    try {
+      const ref = userId + ":" + crypto.randomUUID();
+      const { balance } = await reserveCredits(supabase, userId, ref, 1);
+      return ok({ ok: true, creditsUsed: 1, creditsRemaining: balance });
+    } catch (e) {
+      return /NO_CREDITS|insufficient|not enough|zero credits|out of credits/i.test(
+        String((e as { message?: string })?.message ?? e),
+      )
+        ? topUp(1, 0)
+        : unavailable();
+    }
   }
   if (raw.action === "balance" || raw.action === "transcribe" || memoryCommand) {
     const { data, error } = await supabase
@@ -163,6 +174,9 @@ export async function handleBubble(request: Request) {
       )
         return fail(400, "Bad audio format");
       const file = new File([bytes], "command.wav", { type: "audio/wav" });
+      const geminiKey = (
+        process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"]
+      )?.trim();
       const models = ["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"] as const;
       for (const model of models) {
         try {
@@ -174,11 +188,22 @@ export async function handleBubble(request: Request) {
           if (!text)
             return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
           return ok({ text, creditsRemaining: data.balance });
-        } catch {
-          // fallback to Gemini / Whisper below
+        } catch (e) {
+          const code = Number(
+            (e as { status?: number; statusCode?: number })?.status ??
+              (e as { statusCode?: number })?.statusCode,
+          );
+          if ([401, 402, 403, 429].includes(code)) {
+            if (geminiKey) break;
+            return fail(
+              503,
+              "Voice service unavailable. Short local commands still work.",
+              "VOICE_PROVIDER",
+            );
+          }
+          // On a temporary error try the next transcription model.
         }
       }
-      const geminiKey = process.env.GEMINI_API_KEY?.trim();
       if (geminiKey) {
         try {
           const gRes = await fetch(
@@ -262,10 +287,13 @@ export async function handleBubble(request: Request) {
         "Write three public comments about only the supplied post. No imaginary private chat.";
   }
   const spec = assistant ? analyzeImageRequest(command) : null;
-  if (assistant && spec?.isImageRequest) {
+  if (assistant && /^\/edit\s/i.test(command) && !d.attachment)
+    return fail(400, "Attach a reference photo to edit.");
+  // Preserve the 2.8 text-first experience. Paid artwork needs an explicit slash command.
+  if (assistant && spec?.isImageRequest && !/^\/(?:image|edit)\s/i.test(command)) {
     return fail(
       400,
-      "Image generation is turned off. Riff Assistant focuses on Profile/Dating analysis, Research, Q&A, Reels & Scroll.",
+      "For image generation, type /image followed by a description. This uses 1–3 credits.",
     );
   }
   const cost = computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
@@ -319,8 +347,9 @@ export async function handleBubble(request: Request) {
       images: d.attachment ? [d.attachment] : d.images,
       contactContext: memory,
       previousSteps: assistant ? d.previousSteps : undefined,
-      length: assistant ? "Detailed" : "Short",
-      emoji: "Match conversation",
+      custom: assistant ? d.custom : [d.custom, d.replyStyle].filter(Boolean).join("\n"),
+      length: assistant ? "Detailed" : d.replyLength || "Short",
+      emoji: (!assistant && d.emojiStyle) || "Match conversation",
       formality: 2,
       playfulness: 3,
       directness: 3,

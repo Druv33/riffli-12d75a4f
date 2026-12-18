@@ -38,12 +38,14 @@ public final class VoiceCaptureActivity extends Activity {
                 .setTitle("Use hands-free commands?")
                 .setMessage(
                         "While the floating assistant is active, Riffli uses your microphone in the"
-                            + " background to detect “Hey Riff” on this device. After a match,"
-                            + " longer commands may be sent for transcription. Nearby voices and"
-                            + " audio can trigger it.\n\n"
-                            + "It pauses when locked and resumes on enabled screens, including Home"
-                            + " if enabled. Stop voice from the notification or type “stop"
-                            + " listening”. You can still type if you decline.")
+                            + " background to detect “Hey Riff” and local navigation commands on"
+                            + " this device. After the wake phrase, longer commands may be sent for"
+                            + " transcription. Nearby voices and audio can trigger it.\n\n"
+                            + "It pauses in Reply and when locked. It resumes in Assistant on"
+                            + " enabled screens, including Home if enabled. Stop voice from the"
+                            + " notification or type “stop listening”. You can still type if you"
+                            + " decline. Use Share screen separately to attach one still with"
+                            + " Android permission.")
                 .setPositiveButton(
                         "Allow hands-free",
                         (d, b) -> {
@@ -62,6 +64,12 @@ public final class VoiceCaptureActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("waiting", waiting);
         super.onSaveInstanceState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (!isChangingConfigurations()) RiffBubbleService.voicePermissionClosed();
+        super.onDestroy();
     }
 
     private boolean granted() {

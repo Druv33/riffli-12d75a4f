@@ -104,8 +104,7 @@ export async function generateAssistantImage(spec: ImageComplexity, reference?: 
   const quality = spec.credits === 1 ? "low" : spec.credits === 2 ? "medium" : "high";
   const options = { signal: AbortSignal.timeout(95_000) };
   let data: string | undefined;
-  for (const model of ["openai/gpt-image-1", "openai/gpt-image-2"] as const) {
-    try {
+  const model = "openai/gpt-image-2" as const;
       const fields = {
         model,
         prompt,
@@ -128,11 +127,6 @@ export async function generateAssistantImage(spec: ImageComplexity, reference?: 
           )
         : await generateImage(fields, options);
       data = response.data?.[0]?.b64_json;
-      if (data && data.length >= 500) break;
-    } catch {
-      // try fallback image model
-    }
-  }
   if (!data || data.length < 500 || data.length > 9_500_000)
     throw new Error("Empty or oversized picture");
   const mime = data.startsWith("/9j/")

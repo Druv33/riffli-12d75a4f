@@ -11,7 +11,7 @@ final class Shortcuts {
     static final Pattern CREATE =
             Pattern.compile(
                     "^(?:learn|teach|save) shortcut ([\\p{L}\\p{M} ]{2,32}?)(?:\\s*=\\s*| to |"
-                        + " means )(.{2,90})$");
+                        + " equals | means )(.{2,90})$");
     static final Pattern USE =
             Pattern.compile("^(run|forget|delete) shortcut ([\\p{L}\\p{M} ]{2,32})$");
     final String name, target;
@@ -51,7 +51,7 @@ final class Shortcuts {
                 return true;
             case PLAN:
                 TaskPlan p = TaskPlan.parse(cmd.arg);
-                return p != null && !p.cart && !p.app.isEmpty();
+                return p != null && p.goal == TaskPlan.Goal.SEARCH && !p.cart && !p.app.isEmpty();
             default:
                 return false;
         }

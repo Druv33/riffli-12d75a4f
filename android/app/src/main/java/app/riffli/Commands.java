@@ -43,6 +43,8 @@ final class Commands {
         UNMUTE,
         MUTE,
         TAP,
+        LONG_PRESS,
+        DRAG,
         NOTE,
         MATH,
         TYPE,
@@ -76,22 +78,46 @@ final class Commands {
                         .replaceFirst("(?i)^(?:please|hey riff)[, ]+", "")
                         .replaceAll("\\s+", " ");
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
+        // Keep free-form questions/drafts unchanged. Normalise only named navigation requests.
+        if (q.matches(
+                "(?:जेमिनी|जैमिनी|व्हाट्सएप|व्हाट्सऐप|इंस्टाग्राम|यूट्यूब|જેમિની|ઇન્સ્ટાગ્રામ|યુટ્યુબ|વોટ્સએપ|gemini|instagram|whatsapp|youtube)"
+                    + " (?:खोलो|ओपन करो|ખોલો|ઓપન કરો)")) {
+            String name = q.substring(0, q.indexOf(' '));
+            q =
+                    "open "
+                            + switch (name) {
+                                case "जेमिनी", "जैमिनी", "જેમિની" -> "gemini";
+                                case "व्हाट्सएप", "व्हाट्सऐप", "વોટ્સએપ" -> "whatsapp";
+                                case "इंस्टाग्राम", "ઇન્સ્ટાગ્રામ" -> "instagram";
+                                case "यूट्यूब", "યુટ્યુબ" -> "youtube";
+                                default -> name;
+                            };
+        }
+        if (q.matches(
+                "રીલ્સ? ખોલો|ઇન્સ્ટાગ્રામ રીલ્સ ખોલો|इंस्टाग्राम रील्स खोलो|insta reels kholo"))
+            return cmd(Kind.REELS);
+        if (q.matches("(મારી )?રીલ્સ ગણો|मेरी रील्स गिनो|meri reels gino"))
+            return cmd(Kind.START_COUNT);
+        if (q.matches("સાંભળવાનું બંધ કરો|आवाज़ बंद करो|सुनना बंद करो")) return cmd(Kind.VOICE_OFF);
+        if (q.matches("અટકો|રોકો|રોકાઈ જાઓ|કામ બંધ કરો")) return cmd(Kind.STOP);
+        if (q.matches("જવાબ લખો|જવાબ આપો|जवाब लिखो|जवाब दो|रिप्लाई दो")) return cmd(Kind.REPLY);
         if (q.matches(
                 "(take |save |capture )?(a |this )?(screenshot|screen shot)( lo| le lo| le| save"
                         + " karo)?|स्क्रीनशॉट लो")) return cmd(Kind.SCREENSHOT);
-        if (q.matches("(show me where|locate button|highlight|point to|show button) .{2,55}"))
+        if (q.matches(
+                "(show me where|where is|locate button|highlight|point to|show button|दिखाओ)"
+                    + " .{2,55}"))
             return new Commands(
                     Kind.GUIDE,
                     q.replaceFirst(
-                                    "^(show me where|locate button|highlight|point to|show button)"
-                                            + " (the )?",
+                                    "^(show me where|where is|locate button|highlight|point to|show"
+                                        + " button|दिखाओ) (the )?",
                                     "")
                             .replaceFirst("( button)?( is)?[?]?$", ""));
         if (q.matches(
                 "(?:add(?: it| this| one)? to (?:my |the )?cart|review (?:these )?items|(?:isko"
                     + " |usko )?(?:cart (?:me|mai|mein) add|add to cart) (?:karo|kar do)|कार्ट में"
-                    + " जोड़ो)"))
-            return cmd(Kind.CART_REVIEW);
+                    + " जोड़ो)")) return cmd(Kind.CART_REVIEW);
         if (Shortcuts.parse(q) != null) return new Commands(Kind.SHORTCUT, q);
         if (q.matches(
                 "(?:tap|select tab|click|press) (?:the"
@@ -106,9 +132,29 @@ final class Commands {
                         + " dikhao")) return cmd(Kind.HELP);
         if (TaskPlan.parse(q) != null) return new Commands(Kind.PLAN, q);
         if (q.matches(
+                ".*(?:draft (?:a )?reply|reply draft|first post|top post|pehli post|पहली"
+                    + " पोस्ट|रिप्लाई ड्राफ्ट).*"))
+            return new Commands(Kind.ASK, raw);
+        if (q.startsWith("long press ")
+                || q.startsWith("press and hold ")
+                || q.startsWith("long-press ")) {
+            String name = q.replaceFirst("^(long press|long-press|press and hold) (?:the )?", "");
+            return TaskPlan.safeLabel(name)
+                    ? new Commands(Kind.LONG_PRESS, name)
+                    : new Commands(Kind.ASK, raw);
+        }
+        if (q.startsWith("drag ")) {
+            String[] pair = q.substring(5).split(" to ", -1);
+            return pair.length == 2
+                            && !pair[0].equals(pair[1])
+                            && TaskPlan.safeLabel(pair[0])
+                            && TaskPlan.safeLabel(pair[1])
+                    ? new Commands(Kind.DRAG, q.substring(5))
+                    : new Commands(Kind.ASK, raw);
+        }
+        if (q.matches(
                 "(?:ब्लिंकिट|blink it|blinkit) (?:खोलो|ओपन करो|open karo|khol do|kholo)|open blink"
-                    + " it"))
-            return new Commands(Kind.OPEN, "blinkit");
+                        + " it")) return new Commands(Kind.OPEN, "blinkit");
         if (q.matches("voice on|enable voice|start listening|resume voice"))
             return cmd(Kind.VOICE_ON);
         if (q.matches("stop listening|mute voice|disable voice|voice off|सुनना बंद करो"))
@@ -150,7 +196,9 @@ final class Commands {
                 Pattern.compile(
                                 "(?:.*\\balarm\\b.*?)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)?.*")
                         .matcher(q);
-        if (q.contains("alarm") && alarm.matches() && !q.matches("^(?:what|why|how|explain|can i).*")) {
+        if (q.contains("alarm")
+                && alarm.matches()
+                && !q.matches("^(?:what|why|how|explain|can i).*")) {
             int hr = Integer.parseInt(alarm.group(1));
             int min = alarm.group(2) != null ? Integer.parseInt(alarm.group(2)) : 0;
             String ampm = alarm.group(3) != null ? alarm.group(3).replace(".", "") : "";
@@ -159,17 +207,27 @@ final class Commands {
             if (hr >= 0 && hr <= 23 && min >= 0 && min <= 59)
                 return new Commands(Kind.ALARM, hr + ":" + (min < 10 ? "0" + min : "" + min));
         }
-        if (q.matches("(?:add|create|schedule|set)(?: a)? (?:calendar )?(?:event|meeting|reminder).*|.*calendar (?:me|mai|mein) (?:add|set).*")
+        if (q.matches(
+                        "(?:add|create|schedule|set)(?: a)? (?:calendar"
+                            + " )?(?:event|meeting|reminder).*|.*calendar (?:me|mai|mein)"
+                            + " (?:add|set).*")
                 && !q.matches("^(?:what|why|how|explain).*"))
             return new Commands(
                     Kind.CALENDAR,
                     input.replaceFirst(
-                            "(?i)^(?:add|create|schedule|set)(?: a)? (?:calendar )?(?:event|meeting|reminder)(?: for| called| titled)? ?",
-                            "").trim());
-        if (q.matches("(?:open |show |turn on |toggle )?(?:wifi|wi-fi|bluetooth|battery|display|brightness|sound|volume|location|app|mobile data|hotspot|airplane)? ?settings(?: open karo| kholo)?"))
+                                    "(?i)^(?:add|create|schedule|set)(?: a)? (?:calendar"
+                                        + " )?(?:event|meeting|reminder)(?: for| called| titled)?"
+                                        + " ?",
+                                    "")
+                            .trim());
+        if (q.matches(
+                "(?:open |show |turn on |toggle"
+                    + " )?(?:wifi|wi-fi|bluetooth|battery|display|brightness|sound|volume|location|app|mobile"
+                    + " data|hotspot|airplane)? ?settings(?: open karo| kholo)?"))
             return new Commands(Kind.SETTINGS, q);
         if (q.matches("(?:call|dial) [+]?[0-9][0-9 -]{4,16}"))
-            return new Commands(Kind.CALL, q.replaceFirst("^(?:call|dial) ", "").replaceAll("[^+0-9]", ""));
+            return new Commands(
+                    Kind.CALL, q.replaceFirst("^(?:call|dial) ", "").replaceAll("[^+0-9]", ""));
         if (q.contains("timer") && timer.matches()) {
             int seconds =
                     Integer.parseInt(timer.group(1))
@@ -193,20 +251,26 @@ final class Commands {
                 "(auto ?scroll|endless scroll|start scrolling|scroll endlessly)( every \\d{1,2}"
                         + " seconds?)?")) return new Commands(Kind.AUTO, q.replaceAll("\\D", ""));
         if (q.matches(
-                "scroll( down| bottom| end| karo| kar do)?|niche scroll( karo)?|end tak scroll|swipe up|next( (reel|short|video|page))?|agla"
-                        + " reel|niche (jao|karo)|स्क्रॉल( करो)?|अगली रील|નીચે જાઓ"))
+                "scroll( down| bottom| end| karo| kar do)?|niche scroll( karo)?|end tak"
+                    + " scroll|swipe up|next( (reel|short|video|page))?|agla reel|niche"
+                    + " (jao|karo)|स्क्रॉल( करो)?|अगली रील|નીચે જાઓ"))
             return cmd(Kind.NEXT);
         if (q.matches(
-                "scroll( up| top)|uper scroll( karo)?|upar scroll( karo)?|swipe down|previous( (reel|short|video|page))?|upar jao|ऊपर जाओ|ઉપર"
-                        + " જાઓ")) return cmd(Kind.PREV);
+                "scroll( up| top)|uper scroll( karo)?|upar scroll( karo)?|swipe down|previous("
+                    + " (reel|short|video|page))?|upar jao|ऊपर जाओ|ઉપર જાઓ")) return cmd(Kind.PREV);
         if (q.matches("(swipe left|left swipe)( karo| kar do)?|pass|nope|dislike"))
             return cmd(Kind.LEFT);
         if (q.matches("(swipe right|right swipe)( karo| kar do)?|like this( profile)?"))
             return cmd(Kind.RIGHT);
         if (q.matches("(go )?back|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
-        if (q.matches("(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+ (?:close|band) (?:kar|karo|kar do)")) return cmd(Kind.HOME);
-        if (q.matches(".*\\b(unmute|sound on|volume on|awaz on|voice unmute)\\b.*")) return cmd(Kind.UNMUTE);
-        if (q.matches(".*\\b(mute|sound off|awaz band)\\b.*") && !q.contains("voice")) return cmd(Kind.MUTE);
+        if (q.matches(
+                "(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+"
+                    + " (?:close|band) (?:kar|karo|kar do)"))
+            return cmd(Kind.HOME);
+        if (q.matches(".*\\b(unmute|sound on|volume on|awaz on|voice unmute)\\b.*"))
+            return cmd(Kind.UNMUTE);
+        if (q.matches(".*\\b(mute|sound off|awaz band)\\b.*") && !q.contains("voice"))
+            return cmd(Kind.MUTE);
         if (q.matches("recent apps|recents")) return cmd(Kind.RECENTS);
         if (q.matches("pause( (music|video|reel|playback))?")) return cmd(Kind.PAUSE);
         if (q.matches("resume( (music|video|reel|playback))?|play")) return cmd(Kind.RESUME);
@@ -221,23 +285,37 @@ final class Commands {
         if (q.matches("play .+ on spotify"))
             return new Commands(Kind.MUSIC, q.substring(5, q.length() - 11));
         if (q.matches("(?s)^(play|watch) (chess|first move).*")) return new Commands(Kind.ASK, raw);
-        if (q.matches("^(click|tap|press|hit|select) .+") || q.matches(".+ (dabao|click karo|tap karo)$")) {
+        if (q.matches("^(click|tap|press|hit|select) .+")
+                || q.matches(".+ (dabao|click karo|tap karo)$")) {
             String target =
                     q.replaceFirst("^(click|tap|press|hit|select) (on |the )?", "")
                             .replaceFirst(" (dabao|click karo|tap karo)$", "")
                             .trim();
-            if (!target.isEmpty() && target.length() <= 40) return new Commands(Kind.TAP, target);
+            if (target.matches(
+                    "(?iu).*(?:send|pay|place"
+                        + " order|confirm|proceed|checkout|buy|purchase|subscribe|transfer|delete|remove|submit|post|publish|allow|accept|agree|sign|approve|cart|order|unlock|install|भेज|भुगतान|ચૂકવ).*"))
+                return new Commands(Kind.ASK, raw);
+            if (TaskPlan.safeLabel(target) && target.length() <= 40)
+                return new Commands(Kind.TAP, target);
         }
         if (q.matches("^(make|create|add|save|write) (a )?(note|list) .+")
                 || q.matches(".+ (note|notes|list) (banao|likho|save karo).*")) {
             String noteBody =
-                    input.replaceFirst("(?i)^(make|create|add|save|write) (a )?(note|list)( saying| about| for|:)?\\s*", "")
-                            .replaceFirst("(?i)\\s*(note|notes|list) (banao|likho|save karo).*$", "")
+                    input.replaceFirst(
+                                    "(?i)^(make|create|add|save|write) (a )?(note|list)( saying|"
+                                        + " about| for|:)?\\s*",
+                                    "")
+                            .replaceFirst(
+                                    "(?i)\\s*(note|notes|list) (banao|likho|save karo).*$", "")
                             .trim();
             if (!noteBody.isEmpty()) return new Commands(Kind.NOTE, noteBody);
         }
-        if (q.matches("^(what is |calculate |solve )?\\d+(?:\\.\\d+)?\\s*(%|percent of|[+\\-*/x×÷])\\s*(of\\s+)?\\d+(?:\\.\\d+)?(\\s*[+\\-*/x×÷]\\s*\\d+(?:\\.\\d+)?)*\\??$")) {
-            return new Commands(Kind.MATH, q.replaceFirst("^(what is |calculate |solve )", "").replace("?", "").trim());
+        if (q.matches(
+                "^(what is |calculate |solve )?\\d+(?:\\.\\d+)?\\s*(%|percent"
+                    + " of|[+\\-*/x×÷])\\s*(of\\s+)?\\d+(?:\\.\\d+)?(\\s*[+\\-*/x×÷]\\s*\\d+(?:\\.\\d+)?)*\\??$")) {
+            return new Commands(
+                    Kind.MATH,
+                    q.replaceFirst("^(what is |calculate |solve )", "").replace("?", "").trim());
         }
         if (q.startsWith("type ")) return new Commands(Kind.TYPE, input.substring(5));
         if (q.matches("(search|find|look for|dhundo|खोजो) .*(job|vacanc|opening|hiring|नौकरी).*"))
@@ -286,6 +364,15 @@ final class Commands {
 
     static boolean screenNeeded(String q) {
         if (q == null || q.trim().isEmpty()) return true;
-        return !q.trim().matches("(?i)^(hi|hello|hey|thanks|thank you|ok|okay|bye)$");
+        // Keep general knowledge questions and private writing tasks independent of unrelated
+        // screens.
+        if (q.trim().startsWith("/image")) return false;
+        return java.util.regex.Pattern.compile(
+                        "(?iu)\\b(this|these|here|visible|screen|screenshot|above|current|that|on"
+                            + " display|selected|reel|shorts?|post|thread|page|chat|conversation|last"
+                            + " message|summari[sz]e|translate|"
+                            + "yeh?|yai|isko|iska|eska|usko|dikh|samjhao|ye|aa|aama)\\b|स्क्रीन|इसका|इसे|આનો|આને")
+                .matcher(q)
+                .find();
     }
 }

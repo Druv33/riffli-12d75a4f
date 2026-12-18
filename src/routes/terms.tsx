@@ -41,7 +41,7 @@ function Terms() {
           New accounts receive 20 welcome credits. Additional credit packs (Starter Pack: 150 credits; Pro Pack: 500 credits) are one-time purchases priced in your local currency through Google Play Billing with no recurring subscription. Purchased credits never expire.
         </p>
         <p>
-          <strong>Reply Mode</strong> always uses <strong>1 credit</strong> per generation. <strong>Assistant Mode</strong> uses <strong>1 to 3 credits</strong> depending on task complexity: <strong>1 credit</strong> for quick on-screen actions or brief answers; <strong>2 credits</strong> for writing posts, emails, summaries, translations, or web searches; and <strong>3 credits</strong> for deep research, multi-frame analysis, data extraction, or multi-step setup and creation tasks. Failed or safety-paused requests are automatically refunded in full.
+          <strong>Reply Mode</strong> always uses <strong>1 credit</strong> per generation. <strong>Assistant Mode</strong> uses <strong>1 to 3 credits</strong> depending on task complexity: <strong>1 credit</strong> for quick on-screen actions or brief answers; <strong>2 credits</strong> for writing posts, emails, summaries, translations, or web searches; and <strong>3 credits</strong> for deep research, multi-frame analysis, data extraction or complex creation tasks. Image tools use one to three credits. Supported local sequences use one credit on completion. Opening a chat and drafting a reply uses the single Reply charge. Failed or safety-paused requests are automatically refunded in full.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>
@@ -51,7 +51,7 @@ function Terms() {
 
         <h2>Prominent Accessibility &amp; Microphone disclosure</h2>
         <p>
-          Riffli checks the current app and available controls to display the floating assistant. User requests can read visible text, capture the current app window, insert drafts or trigger specific gestures. The optional Reel counter observes local feed changes. In hands-free mode the microphone listens locally for “Hey Riff” on enabled screens, even with the panel closed. After detection, a command clip may be sent for transcription. Use the notification or say “Hey Riff, stop listening” to stop voice. Review your drafts before sending.
+          Riffli checks the current app and available controls to display the floating assistant. User requests can read visible text, capture the current app window, insert drafts or trigger specific gestures. The optional Reel counter observes local feed changes. In hands-free mode the microphone listens locally for “Hey Riff” in Assistant on enabled screens, even with the panel closed. Switching to Reply pauses audio capture. Share screen requests a separate Android grant to attach one still for review. After detection, a command clip may be sent for transcription. Use the notification or say “Hey Riff, stop listening” to stop voice. Review your drafts before sending.
         </p>
 
         <h2>Third-party apps</h2>

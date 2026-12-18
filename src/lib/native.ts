@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
-export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean; mic?: boolean };
+export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean; mic?: boolean; voiceActive?: boolean; voiceConsent?: boolean; notifications?: boolean; version?: string };
 export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
 export type InstalledAppInfo = { name: string; packageName: string; icon: string };
 
@@ -11,6 +11,8 @@ type RiffNative = {
   openAppInfo(): Promise<void>;
   showSetupGuide(o: { title: string; body: string }): Promise<void>;
   hideSetupGuide(): Promise<void>;
+  pinWidget(): Promise<void>;
+  addTile(): Promise<void>;
   requestBackground(): Promise<void>;
 
   requestNotifications(): Promise<void>;
@@ -18,6 +20,9 @@ type RiffNative = {
   start(o: {
     apiBase: string;
     tone: string;
+    replyStyle?: string;
+    replyLength?: string;
+    emojiStyle?: string;
     language: string;
     accessToken: string;
     refreshToken?: string;

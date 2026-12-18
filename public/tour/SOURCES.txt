@@ -1,0 +1,11 @@
+Riffli onboarding photography
+Images from Unsplash, downloaded as JPEGs for bundled offline previews.
+License https://unsplash.com/license
+
+coffee.jpg  https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=950&q=80
+studio.jpg  https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=950&q=80
+road.jpg    https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=950&q=80
+friends.jpg https://images.unsplash.com/photo-1511632765486-a01980e01a18?w=950&q=80
+office.jpg  https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=950&q=80
+
+Conversations, people named in chats and message examples in the tour are fictional.

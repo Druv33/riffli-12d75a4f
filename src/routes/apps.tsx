@@ -16,10 +16,22 @@ import { deleteAppControl, saveAppControl, useAccount, useRefreshAccount } from 
 import { Riff as RiffNative, isAndroidApp, type InstalledAppInfo } from "@/lib/native";
 
 export const Route = createFileRoute("/apps")({
-  head: () => pageMeta("Apps & bubble controls · Riffli", "Choose where Floating Riff appears and personalize its language, tone and smart mode for each app."),
+  head: () =>
+    pageMeta(
+      "Apps & bubble controls · Riffli",
+      "Choose where Floating Riff appears and personalize its language, tone and smart mode for each app.",
+    ),
   component: AppsPage,
 });
-function AppsPage() { return <AppGate><Shell><Apps /></Shell></AppGate>; }
+function AppsPage() {
+  return (
+    <AppGate>
+      <Shell>
+        <Apps />
+      </Shell>
+    </AppGate>
+  );
+}
 
 const DEFAULT_PACKAGES: Record<string, string> = {
   "Home screen": "riffli.device.home",
@@ -62,7 +74,9 @@ const DEFAULT_PACKAGES: Record<string, string> = {
   Amazon: "in.amazon.mShop.android.shopping",
   Flipkart: "com.flipkart.android",
 };
-const ALL_APPS = Object.values(PLATFORMS).flat().filter((a) => a !== "Other App");
+const ALL_APPS = Object.values(PLATFORMS)
+  .flat()
+  .filter((a) => a !== "Other App");
 const BUILTIN_SET = new Set(ALL_APPS);
 
 function inferPackageForName(name: string): string | undefined {
@@ -101,15 +115,18 @@ function Apps() {
 
   const customApps = (account.data?.apps ?? []).map((a) => a.app_name);
   const visibleApps = [...new Set([...ALL_APPS, ...customApps])];
-  const isEnabled = (app: string) => account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
+  const isEnabled = (app: string) =>
+    account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
   const toggle = async (app: string, enabled: boolean) => {
     try {
-      const existingPkg = account.data?.apps.find((a) => a.app_name === app)?.package_name ?? undefined;
+      const existingPkg =
+        account.data?.apps.find((a) => a.app_name === app)?.package_name ?? undefined;
       await saveAppControl(
         app,
         enabled,
-        account.data?.apps.find((a) => a.app_name === app)?.mode || (app === "Home screen" || app === "Blinkit" ? "assistant" : "reply"),
-        existingPkg || inferPackageForName(app),
+        account.data?.apps.find((a) => a.app_name === app)?.mode ||
+          (app === "Home screen" || app === "Blinkit" || app === "Gemini" ? "assistant" : "reply"),
+        app === "Gemini" ? DEFAULT_PACKAGES["Gemini"] : existingPkg || inferPackageForName(app),
       );
       refresh();
       toast.success(`${app} bubble ${enabled ? "on" : "off"}`);
@@ -140,7 +157,12 @@ function Apps() {
         );
         if (matched?.icon) saveCustomAppIcon(cleanName, matched.icon);
       }
-      await saveAppControl(cleanName, true, "assistant", pkg?.trim() || inferPackageForName(cleanName));
+      await saveAppControl(
+        cleanName,
+        true,
+        "assistant",
+        pkg?.trim() || inferPackageForName(cleanName),
+      );
       refresh();
       setAdd(false);
       setCustomName("");
@@ -169,46 +191,88 @@ function Apps() {
           <h1 className="text-[30px] font-black">Apps</h1>
           <p className="font-semibold text-muted-foreground">Riff appears only where you want.</p>
         </div>
-        <Button variant="ghost" onClick={() => setAdd(true)} aria-label="Add custom app" className="press grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-xs">
+        <Button
+          variant="ghost"
+          onClick={() => setAdd(true)}
+          aria-label="Add custom app"
+          className="press grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-xs"
+        >
           <Plus className="size-5" />
         </Button>
       </div>
 
       <div className="mt-5 flex items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3">
         <Search className="size-4 text-muted-foreground" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" aria-label="Search apps" className="min-w-0 flex-1 bg-transparent font-semibold outline-hidden" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search apps"
+          aria-label="Search apps"
+          className="min-w-0 flex-1 bg-transparent font-semibold outline-hidden"
+        />
       </div>
 
       <div className="mt-4 space-y-1.5 rounded-2xl border border-border bg-accent/80 p-3.5 text-xs font-semibold leading-relaxed text-accent-foreground">
         <p className="font-black text-foreground">How Floating Riff works</p>
-        <p><b>1 Tap · Reply Mode:</b> 3 swipeable glass replies for chats, DMs, dating & comments.</p>
-        <p><b>2 Taps · Assistant Mode:</b> Voice/text Q&amp;A, Reels counter, scroll, profile &amp; dating analysis.</p>
-        <p className="text-muted-foreground">Auto-detect also switches automatically when a chat box is open.</p>
+        <p>Tap Riff in a chat for three drafts. Swipe to compare, then tap one to insert it.</p>
+        <p>
+          On other screens, tap the coral arrow to ask a question. In a chat, tap the flower and
+          choose Assistant.
+        </p>
       </div>
 
       {visibleApps
         .filter((app) => app.toLowerCase().includes(q.toLowerCase()))
         .map((app) => (
-          <div key={app} className="flex min-h-[74px] items-center gap-3 border-b border-border py-3">
-            <button onClick={() => setOpen(app)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <div
+            key={app}
+            className="flex min-h-[74px] items-center gap-3 border-b border-border py-3"
+          >
+            <button
+              onClick={() => setOpen(app)}
+              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            >
               {app === "Home screen" || app === "Blinkit" ? (
-                <span className={"grid size-11 shrink-0 place-items-center rounded-2xl " + (app==="Blinkit" ? "bg-[#FFE76A] text-[#382703]" : "bg-[#FFE2D4] text-[#A23518]")}>
-                  {app==="Blinkit" ? <ShoppingBag className="size-5"/> : <House className="size-5"/>}
+                <span
+                  className={
+                    "grid size-11 shrink-0 place-items-center rounded-2xl " +
+                    (app === "Blinkit"
+                      ? "bg-[#FFE76A] text-[#382703]"
+                      : "bg-[#FFE2D4] text-[#A23518]")
+                  }
+                >
+                  {app === "Blinkit" ? (
+                    <ShoppingBag className="size-5" />
+                  ) : (
+                    <House className="size-5" />
+                  )}
                 </span>
-              ) : <PlatformIcon name={app} className="size-11" />}
+              ) : (
+                <PlatformIcon name={app} className="size-11" />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{app}</span>
                 <span className="text-xs font-semibold text-muted-foreground">
-                  {app==="Home screen"?"Ask or launch apps from Home":app==="Blinkit"?"Search and review products":s.profiles[app]
-                    ? `${toneLabel(s.profiles[app].tone)} · ${s.profiles[app].language}`
-                    : account.data?.apps.find((a) => a.app_name === app)?.mode === "assistant"
-                      ? "Smart screen assistant"
-                      : "Auto-tone · Auto language"}
+                  {app === "Home screen"
+                    ? "Ask or launch apps from Home"
+                    : app === "Blinkit"
+                      ? "Search and review products"
+                      : app === "Gemini"
+                        ? "Includes Gemini in the Google app"
+                        : s.profiles[app]
+                          ? `${toneLabel(s.profiles[app].tone)} · ${s.profiles[app].language}`
+                          : account.data?.apps.find((a) => a.app_name === app)?.mode === "assistant"
+                            ? "Smart screen assistant"
+                            : "Auto-tone · Auto language"}
                 </span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
-            <Switch checked={isEnabled(app)} onCheckedChange={(v) => toggle(app, v)} aria-label={`${app} floating bubble`} />
+            <Switch
+              checked={isEnabled(app)}
+              onCheckedChange={(v) => toggle(app, v)}
+              aria-label={`${app} floating bubble`}
+            />
           </div>
         ))}
 
@@ -239,7 +303,9 @@ function Apps() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-black">Add any app</h2>
-                  <p className="text-sm font-medium text-muted-foreground">Pick from your phone (real app icon) or enter a name.</p>
+                  <p className="text-sm font-medium text-muted-foreground">
+                    Pick from your phone (real app icon) or enter a name.
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -255,7 +321,9 @@ function Apps() {
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {isAndroidApp() && (
                 <div>
-                  <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Installed on your phone</p>
+                  <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                    Installed on your phone
+                  </p>
                   <div className="mb-2.5 flex items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-2.5">
                     <Search className="size-4 text-muted-foreground" />
                     <input
@@ -266,7 +334,9 @@ function Apps() {
                     />
                   </div>
                   {loadingInstalled ? (
-                    <p className="py-3 text-center text-xs font-bold text-muted-foreground">Loading your installed apps…</p>
+                    <p className="py-3 text-center text-xs font-bold text-muted-foreground">
+                      Loading your installed apps…
+                    </p>
                   ) : filteredInstalled.length > 0 ? (
                     <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto pr-1">
                       {filteredInstalled.map((app) => (
@@ -277,11 +347,17 @@ function Apps() {
                           className="press flex items-center gap-2.5 rounded-2xl border border-border bg-card p-2.5 text-left hover:border-primary/50"
                         >
                           {app.icon ? (
-                            <img src={app.icon} alt={`${app.name} icon`} className="size-9 shrink-0 rounded-xl object-cover" />
+                            <img
+                              src={app.icon}
+                              alt={`${app.name} icon`}
+                              className="size-9 shrink-0 rounded-xl object-cover"
+                            />
                           ) : (
                             <PlatformIcon name={app.name} className="size-9" />
                           )}
-                          <span className="min-w-0 flex-1 truncate text-xs font-extrabold">{app.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-xs font-extrabold">
+                            {app.name}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -343,8 +419,14 @@ function ProfileSheet({
 }) {
   const s = useStore();
   const account = useAccount();
-  const p: AppProfile = (app && s.profiles[app]) || { tone: s.style, language: s.language, length: s.length, emoji: s.emoji };
-  const set = (patch: Partial<AppProfile>) => app && setState((st) => ({ profiles: { ...st.profiles, [app]: { ...p, ...patch } } }));
+  const p: AppProfile = (app && s.profiles[app]) || {
+    tone: s.style,
+    language: s.language,
+    length: s.length,
+    emoji: s.emoji,
+  };
+  const set = (patch: Partial<AppProfile>) =>
+    app && setState((st) => ({ profiles: { ...st.profiles, [app]: { ...p, ...patch } } }));
 
   return (
     <Drawer.Root open={!!app} onOpenChange={(o) => !o && onClose()}>
@@ -356,7 +438,9 @@ function ProfileSheet({
             {app && <PlatformIcon name={app} className="size-12" />}
             <div className="flex-1">
               <Drawer.Title className="text-2xl font-bold">{app}</Drawer.Title>
-              <Drawer.Description className="text-sm text-muted-foreground">Personal style &amp; floating controls</Drawer.Description>
+              <Drawer.Description className="text-sm text-muted-foreground">
+                Personal style &amp; floating controls
+              </Drawer.Description>
             </div>
             {isCustom && (
               <Button
@@ -375,16 +459,25 @@ function ProfileSheet({
             <Switch checked={enabled} onCheckedChange={onToggle} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-            <p className="mb-2 mt-4 text-xs font-extrabold uppercase text-muted-foreground">Default smart mode</p>
+            <p className="mb-2 mt-4 text-xs font-extrabold uppercase text-muted-foreground">
+              Default smart mode
+            </p>
             <SheetPicker
               title="Default mode"
-              description="You can change it in the popup anytime"
-              value={account.data?.apps.find((a) => a.app_name === app)?.mode || (app === "Home screen" || app === "Blinkit" ? "assistant" : "reply")}
+              description="Reply switches to Assistant outside chats. Choose Assistant to keep the arrow in chats too."
+              value={
+                ["assistant", "summary", "guide"].includes(
+                  account.data?.apps.find((a) => a.app_name === app)?.mode ??
+                    (["Home screen", "Blinkit", "Gemini"].includes(app ?? "")
+                      ? "assistant"
+                      : "reply"),
+                )
+                  ? "assistant"
+                  : "reply"
+              }
               options={[
-                { value: "reply", label: "Reply to chats" },
-                { value: "assistant", label: "Smart screen assistant" },
-                { value: "summary", label: "Summarize & explain" },
-                { value: "guide", label: "Guide me" },
+                { value: "reply", label: "Auto · Reply in chats" },
+                { value: "assistant", label: "Assistant first" },
               ]}
               onChange={(v) =>
                 app &&
@@ -402,16 +495,23 @@ function ProfileSheet({
                 </Chip>
               ))}
             </div>
-            <p className="mb-2 mt-5 text-xs font-extrabold uppercase text-muted-foreground">Language</p>
+            <p className="mb-2 mt-5 text-xs font-extrabold uppercase text-muted-foreground">
+              Language
+            </p>
             <SheetPicker
               title={`${app ?? "App"} language`}
               description="Choose default reply language"
               value={p.language}
-              options={LANGUAGES.map((l) => ({ value: l, label: l === "Auto" ? "Auto-match conversation" : l }))}
+              options={LANGUAGES.map((l) => ({
+                value: l,
+                label: l === "Auto" ? "Auto-match conversation" : l,
+              }))}
               onChange={(v) => set({ language: v })}
               triggerClassName="w-full h-12"
             />
-            <p className="mb-2 mt-5 text-xs font-extrabold uppercase text-muted-foreground">Length</p>
+            <p className="mb-2 mt-5 text-xs font-extrabold uppercase text-muted-foreground">
+              Length
+            </p>
             <div className="flex gap-2">
               {["Short", "Medium", "Detailed"].map((l) => (
                 <Chip key={l} active={p.length === l} onClick={() => set({ length: l })}>

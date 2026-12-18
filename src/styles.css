@@ -8,6 +8,9 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./tour.css";
+@font-face{font-family:"Outfit";font-weight:100 900;font-display:swap;src:url("/fonts/outfit.woff2") format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-weight:200 800;font-display:swap;src:url("/fonts/bricolage-grotesque.woff2") format("woff2")}
 
 @custom-variant dark (&:is(.dark *));
 

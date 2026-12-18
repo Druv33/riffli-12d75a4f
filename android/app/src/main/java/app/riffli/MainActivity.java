@@ -25,6 +25,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override public void onPause() {
         foreground = false;
+        getWindow().getDecorView().postDelayed(() -> {
+            if(!foreground && RiffAccessibilityService.instance!=null) RiffAccessibilityService.instance.refreshActiveApp();
+        }, 300);
         super.onPause();
     }
 

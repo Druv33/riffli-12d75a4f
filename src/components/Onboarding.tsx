@@ -1,741 +1,569 @@
-import { Button } from "@/components/ui/button";
-import { useState, useEffect, useRef } from "react";
+import { BloomIntro } from "./BloomIntro";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
-  BriefcaseBusiness,
-  Check,
-  ChevronLeft,
-  Heart,
-  Mail,
-  MessageCircle,
-  Mic,
-  Sparkles,
-  Zap,
-  Instagram,
-  Youtube,
-  Users,
-  Smartphone,
-  Globe,
-  Bot,
-  Share2,
   ArrowRight,
-  MousePointerClick,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Languages,
+  SlidersHorizontal,
+  X,
+  ShieldCheck,
+  RotateCcw,
 } from "lucide-react";
-import { Riff } from "./Riff";
 import { haptic } from "./Shell";
-import { setState } from "@/lib/store";
+import { setState, useStore, type State } from "@/lib/store";
+import { LANGUAGES, TONES } from "@/lib/catalog";
 import { savePersonalisation } from "@/lib/account";
-import { PLATFORM_ICONS } from "@/lib/platform-icons";
 import { toast } from "sonner";
+import {
+  findScene,
+  heroScenes,
+  photo,
+  previewLines,
+  scenes,
+  tourPreferences,
+  type Scene,
+} from "@/lib/tour";
+import { Character, CoverPhone, TryReply, TryAssistant, Wordmark, VoiceSample } from "./PhoneStory";
 
-const GOALS = [
-  { id: "dating", label: "Get better dating replies & real dates", focus: "Dating & connection", Icon: Heart },
-  { id: "clients", label: "Close freelance & business clients", focus: "Clients & business", Icon: BriefcaseBusiness },
-  { id: "fast", label: "Reply 3× faster on WhatsApp & IG", focus: "Everyday chats", Icon: Zap },
-  { id: "voice", label: "Control my phone hands-free by voice", focus: "Everything", Icon: Mic },
-  { id: "work", label: "Write sharper emails & LinkedIn DMs", focus: "Work & professional", Icon: Mail },
-  { id: "overthink", label: "Stop overthinking every message", focus: "Everyday chats", Icon: Sparkles },
-];
+type Props = { onComplete: () => void; onExit?: () => void; signedIn?: boolean };
+const steps = [
+  "Goals",
+  "Your focus",
+  "Reply",
+  "Assistant",
+  "Language",
+  "Style",
+  "Your Riff",
+] as const;
 
-const SOURCES = [
-  { id: "instagram", label: "Instagram / Reels", Icon: Instagram },
-  { id: "youtube", label: "YouTube", Icon: Youtube },
-  { id: "friends", label: "Friends or Family", Icon: Users },
-  { id: "playstore", label: "Google Play Store", Icon: Smartphone },
-  { id: "x", label: "X / Reddit / Threads", Icon: Globe },
-  { id: "ai", label: "AI Assistant or Search", Icon: Bot },
-  { id: "other", label: "Somewhere else", Icon: Share2 },
-];
+function Welcome({
+  start,
+  skip,
+  replay,
+}: {
+  start: () => void;
+  skip: () => void;
+  replay: boolean;
+}) {
+  const [hero, setHero] = useState(0);
+  const scene = heroScenes[hero]!;
+  const swipe = useRef<number | null>(null);
+  return (
+    <main className="rt-shell rt-welcome">
+      <div
+        className="rt-cover-scroll"
+        onTouchStart={(e) => {
+          swipe.current = e.touches[0]!.clientX;
+        }}
+        onTouchEnd={(e) => {
+          const dx = e.changedTouches[0]!.clientX - (swipe.current ?? 0);
+          if (swipe.current !== null && Math.abs(dx) > 48)
+            setHero((i) => (i + (dx < 0 ? 1 : 2)) % 3);
+          swipe.current = null;
+        }}
+      >
+        <div className="rt-hero" key={scene.key}>
+          <img className="rt-hero-bg" fetchPriority="high" src={photo(scene)} alt="" />
+          <div className="rt-brand-line">
+            <Wordmark />
+            <button type="button" onClick={skip}>
+              {replay ? "Close" : "Skip"}
+            </button>
+          </div>
+          <CoverPhone scene={scene} />
+        </div>
+        <div className="rt-cover-caption" aria-live="polite">
+          <h1>
+            {scene.hook[0]}
+            <br />
+            <em>{scene.hook[1]}</em>
+          </h1>
+          <p>{scene.caption}</p>
+        </div>
+      </div>
+      <footer className="rt-welcome-bottom">
+        <div className="rt-dots" aria-label="Stories">
+          {heroScenes.map((s, i) => (
+            <button
+              key={s.key}
+              type="button"
+              aria-current={i === hero ? "step" : undefined}
+              aria-label={s.label}
+              onClick={() => setHero(i)}
+            >
+              <i />
+            </button>
+          ))}
+        </div>
+        <button className="rt-next" type="button" onClick={start}>
+          Make Riff mine <ArrowRight />
+        </button>
+        {replay ? (
+          <button type="button" className="rt-skip" onClick={skip}>
+            Keep my current settings
+          </button>
+        ) : (
+          <button type="button" className="rt-skip" onClick={skip}>
+            Already use Riffli? <strong>Sign in</strong>
+          </button>
+        )}
+      </footer>
+    </main>
+  );
+}
 
-const LANGS = ["Auto", "English", "Roman Hinglish", "Hindi", "Spanish", "French"];
-const STYLES = ["Auto", "Natural", "Friendly", "Confident", "Professional"];
-const EMOJIS = ["None", "Minimal", "Match conversation"];
+export function TourHead({ scene }: { scene: Scene }) {
+  return (
+    <div className="rt-mast">
+      <img alt="" src={photo(scene)} />
+      <Wordmark />
+    </div>
+  );
+}
+function Heading({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rt-heading">
+      <h1 tabIndex={-1}>{title}</h1>
+      <p>{children}</p>
+    </div>
+  );
+}
+function RadioGroup({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: readonly string[];
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}) {
+  return (
+    <fieldset className="rt-group">
+      <legend>{label}</legend>
+      <div>
+        {items.map((choice) => (
+          <button
+            type="button"
+            key={choice}
+            aria-pressed={value === choice}
+            onClick={() => {
+              haptic();
+              onChange(choice);
+            }}
+          >
+            {choice === "Match conversation" ? "Match chat" : choice}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
-const SAMPLE = [
-  {
-    tag: "DATING MATCH",
-    prompt: "Your travel photos look amazing! Where was that last one taken?",
-    replies: [
-      {
-        tone: "PLAYFUL & WARM",
-        text: "Good eye 😄 Weekend escape—still dreaming about the food there. Where's your favorite spot?",
-      },
-      {
-        tone: "CONFIDENT & CURIOUS",
-        text: "Appreciate that! Spontaneous getaway. Tell me your best travel story and I'll share mine.",
-      },
-    ],
-  },
-  {
-    tag: "CLIENT DM",
-    prompt: "Could you do this project for $400 instead of $500?",
-    replies: [
-      {
-        tone: "CLEAR & CONFIDENT",
-        text: "I can keep it at $500 and include priority delivery. Would that work for your timeline?",
-      },
-      {
-        tone: "WARM & FLEXIBLE",
-        text: "I appreciate the budget! At $400 I can offer a lighter scope so quality stays sharp.",
-      },
-    ],
-  },
-  {
-    tag: "FRIEND",
-    prompt: "Long time no see! What's been new with you?",
-    replies: [
-      {
-        tone: "EASYGOING",
-        text: "Life's been moving fast 😄 Good things happening—how's everything on your end?",
-      },
-      {
-        tone: "WARM",
-        text: "So good to hear from you! Way too long—we need to catch up properly soon.",
-      },
-    ],
-  },
-  {
-    tag: "WORK",
-    prompt: "Quick check—can you share a status update?",
-    replies: [
-      {
-        tone: "SHARP & DIRECT",
-        text: "On it—wrapping up the final section now and will send it over by 4 PM.",
-      },
-      {
-        tone: "FRIENDLY PRO",
-        text: "Sure thing! The core work is done and I'll share a quick summary shortly.",
-      },
-    ],
-  },
-];
-
-const SHOWCASE_APPS = [
-  "WhatsApp",
-  "Instagram",
-  "Bumble",
-  "Hinge",
-  "Gmail",
-  "LinkedIn",
-  "YouTube",
-  "Gemini",
-];
-
-const CALIBRATION_TARGET = 2;
-const TOTAL_STEPS = 8;
-
-export function Onboarding({ onComplete }: { onComplete: () => void }) {
-  const [step, setStep] = useState(0);
-  const [selectedGoals, setSelectedGoals] = useState<string[]>(["dating", "fast"]);
-  const [discovery, setDiscovery] = useState<string>("");
-  const [lang, setLang] = useState("Auto");
-  const [style, setStyle] = useState("Auto");
-  const [emoji, setEmoji] = useState("Minimal");
-  const [sample, setSample] = useState(0);
-  const [picks, setPicks] = useState<Record<number, number>>({});
+export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
+  const existing = useStore();
+  const [intro, setIntro] = useState(true);
+  const [step, go] = useState(0);
+  const [goals, setGoals] = useState<string[]>(() =>
+    onExit ? scenes.filter((s) => s.title === existing.focus).map((s) => s.key) : [],
+  );
+  const [challenge, chooseChallenge] = useState(0);
+  const [mode, setMode] = useState<string | null>(null);
+  const [pick, setPick] = useState<number | null>(null);
+  const [answered, setAnswered] = useState(false);
+  const [language, setLanguage] = useState(onExit ? existing.language : "Auto");
+  const [style, setStyle] = useState(onExit ? existing.style : "Auto");
+  const [emoji, setEmoji] = useState(onExit ? existing.emoji : "Minimal");
+  const [length, setLength] = useState(onExit ? existing.length : "Short");
   const [saving, setSaving] = useState(false);
-
-  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
-
-  const pickedCount = Object.keys(picks).length;
-  const calibrationDone = pickedCount >= CALIBRATION_TARGET;
-  const currentChoice = picks[sample] ?? null;
-
-  const toggleGoal = (id: string) => {
+  const inFlight = useRef(false);
+  const page = useRef<HTMLDivElement>(null);
+  const scene = findScene(goals[0] ?? "dating");
+  const previewScene = mode ? findScene(mode) : scene;
+  const assistantScene = goals.length > 1 ? findScene(goals[1]!) : scene;
+  const stepsComplete = Number(pick !== null) + Number(answered);
+  const chooseGoal = (id: string) => {
     haptic();
-    setSelectedGoals((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id],
-    );
+    const next = goals.includes(id) ? goals.filter((n) => n !== id) : [...goals, id];
+    if (next[0] !== goals[0]) {
+      chooseChallenge(0);
+      setPick(null);
+    }
+    if (next[1] !== goals[1] || next[0] !== goals[0]) {
+      setAnswered(false);
+      setMode(null);
+    }
+    setGoals(next);
   };
+  function move(n: number) {
+    if (saving) return;
+    haptic();
+    go(n);
+  }
+  useEffect(() => {
+    if (step > 0) page.current?.querySelector("h1")?.focus({ preventScroll: true });
+  }, [step]);
 
-  const finish = async () => {
-    haptic(25);
+  async function finish(skip = false) {
+    if (inFlight.current) return;
+    if (skip && onExit) {
+      onExit();
+      return;
+    }
+    inFlight.current = true;
     setSaving(true);
-    const primaryGoal = GOALS.find((g) => g.id === selectedGoals[0]);
-    const focus = selectedGoals.length >= 3 ? "Everything" : (primaryGoal?.focus ?? "Everything");
-    const goalLabels = GOALS.filter((g) => selectedGoals.includes(g.id)).map((g) => g.label).join(", ");
-    const sampleNotes = Object.entries(picks)
-      .map(([idx, replyIdx]) => SAMPLE[Number(idx)]?.replies[replyIdx]?.text)
-      .filter(Boolean)
-      .join(" | ");
-    const customParts = [
-      goalLabels ? `My goals: ${goalLabels}` : "",
-      discovery ? `Found via: ${discovery}` : "",
-      sampleNotes ? `Replies that sound like me: ${sampleNotes}` : "",
-    ].filter(Boolean);
-
-    setState({
-      onboarded: true,
-      focus,
-      language: lang,
-      style,
-      emoji,
-      custom: customParts.join("\n"),
-    });
     try {
-      const { supabase } = await import("@/integrations/supabase/client");
-      if ((await supabase.auth.getSession()).data.session) await savePersonalisation(true);
+      const prefs: Partial<State> =
+        skip || goals.length === 0
+          ? { onboarded: true }
+          : tourPreferences(goals, scene, challenge, pick, language, style, emoji, length);
+      // Retain any hand-written instructions when re-running the tour.
+      if (
+        onExit &&
+        prefs.custom &&
+        existing.custom &&
+        !existing.custom.startsWith("When relevant, help with ")
+      ) {
+        prefs.custom = (existing.custom + "\n" + prefs.custom).slice(0, 800);
+      }
+      if (signedIn || onExit) await savePersonalisation(true, prefs);
+      setState(prefs);
+      haptic(22);
       onComplete();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save your preferences");
+      toast.error(e instanceof Error ? e.message : "Could not save. Try again.");
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
-  };
-
-  const next = () => {
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    haptic();
-    if (step === TOTAL_STEPS - 1) void finish();
-    else setStep((s) => s + 1);
-  };
-
-  const chooseSampleReply = (replyIndex: number) => {
-    haptic();
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    const nextPicks = { ...picks, [sample]: replyIndex };
-    setPicks(nextPicks);
-    const count = Object.keys(nextPicks).length;
-    if (count < CALIBRATION_TARGET) {
-      const nextScenario = (sample + 1) % SAMPLE.length;
-      advanceTimer.current = setTimeout(() => setSample(nextScenario), 160);
-    }
-  };
-
-  const isShowcase = step <= 2;
-  const canContinue = step === 6 ? calibrationDone : true;
-
+  }
+  if (intro) return <BloomIntro onDone={() => setIntro(false)} />;
+  if (step === 0)
+    return <Welcome replay={!!onExit} start={() => move(1)} skip={() => void finish(true)} />;
+  const inline = step === 3 || step === 4;
+  const nextLabel = [
+    "",
+    "Continue",
+    "Try it in a chat",
+    pick === null ? "Skip practice" : "Try Assistant",
+    answered ? "Choose my language" : "Skip this demo",
+    "Choose my style",
+    "Review my choices",
+    onExit ? "Save preferences" : "Finish setup",
+  ][step];
   return (
-    <main className="select-none mx-auto flex h-dvh max-w-md flex-col overflow-hidden bg-background pt-[max(env(safe-area-inset-top),0.85rem)]">
-      {/* Top Bar */}
-      <div className="shrink-0 px-5">
-        <div className="mb-2.5 flex h-10 items-center justify-between">
-          {step > 0 ? (
-            <Button
-              variant="ghost"
-              aria-label="Back"
-              onClick={() => { haptic(); setStep((s) => s - 1); }}
-              className="grid size-10 place-items-center rounded-full bg-muted/80"
-            >
-              <ChevronLeft className="size-5" />
-            </Button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <Riff size={28} mood="happy" />
-              <span className="font-display text-2xl font-extrabold tracking-tight text-primary">riffli</span>
-            </div>
-          )}
-
-          {isShowcase ? (
-            <button
-              type="button"
-              onClick={() => { haptic(); setStep(3); }}
-              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-muted-foreground hover:text-foreground"
-            >
-              Skip
+    <main className={"rt-shell rt-tour " + (inline ? "rt-demo" : "")}>
+      {!inline && <TourHead scene={step === 1 ? scenes[4] : scene} />}
+      <div className="rt-body">
+        <div className="rt-progress">
+          <button type="button" aria-label="Back" onClick={() => move(step - 1)}>
+            <ArrowLeft size={21} />
+          </button>
+          <div
+            role="progressbar"
+            aria-label={steps[step - 1]}
+            aria-valuemin={0}
+            aria-valuenow={step}
+            aria-valuemax={steps.length}
+          >
+            <i style={{ width: (100 * step) / steps.length + "%" }} />
+          </div>
+          <span>
+            {step} / {steps.length}
+          </span>
+          {onExit ? (
+            <button type="button" aria-label="Close tour" onClick={onExit}>
+              <X size={20} />
             </button>
           ) : (
-            <span className="rounded-full bg-muted px-3 py-1 text-[11px] font-extrabold text-muted-foreground">
-              {step - 2} of {TOTAL_STEPS - 3}
-            </span>
+            step !== 7 && (
+              <button type="button" onClick={() => void finish(true)}>
+                Skip
+              </button>
+            )
           )}
         </div>
-
-        {/* Segmented Progress Bar (only on personalisation steps 3..7) */}
-        {!isShowcase && (
-          <div className="flex gap-1.5">
-            {Array.from({ length: TOTAL_STEPS - 3 }, (_, i) => (
-              <div
-                key={i}
-                className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${
-                  i <= step - 3 ? "bg-primary" : "bg-muted"
-                }`}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Main Content Area */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3">
-        {/* SLIDE 0: Dating & Chemistry Hero */}
-        {step === 0 && (
-          <div key="s0" className="anim-pop flex h-full flex-col justify-between">
-            <div className="relative mx-auto mt-1 w-full max-w-[300px] rounded-[32px] border-[6px] border-[#19171F] bg-[#FFFDF9] p-3.5 shadow-[0_20px_50px_-15px_rgba(25,23,31,0.22)]">
-              {/* Status Notch */}
-              <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-[#19171F]/15" />
-              {/* Mock Dating Header */}
-              <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="grid size-8 place-items-center rounded-full bg-[#FFE2D6] text-xs font-black text-[#D94A27]">A</span>
-                  <div>
-                    <p className="text-xs font-black leading-tight">Ananya · 24</p>
-                    <p className="text-[10px] font-bold text-emerald-600">Online now</p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-[#FFF2B2] px-2 py-0.5 text-[10px] font-black text-[#6D4C00]">Match</span>
-              </div>
-
-              {/* Incoming Bubble */}
-              <div className="mt-3 max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-[11.5px] font-semibold leading-snug text-foreground">
-                Your Goa photos look unreal 😍 when are you planning the next trip?
-              </div>
-
-              {/* Floating Riffli Bubble + Reply Cards */}
-              <div className="mt-3 rounded-2xl border border-[#F6B8A6]/70 bg-white p-2.5 shadow-sm">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Riff size={20} mood="wink" />
-                    <span className="text-[10px] font-black uppercase tracking-wider text-primary">Riff Replies</span>
-                  </div>
-                  <span className="rounded-full bg-[#FFF0EA] px-2 py-0.5 text-[9px] font-extrabold text-[#D94A27]">
-                    1-Tap Insert
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="rounded-xl border border-primary/40 bg-[#FFF7F3] px-2.5 py-2">
-                    <p className="text-[9px] font-black uppercase tracking-wide text-primary">Playful</p>
-                    <p className="mt-0.5 text-[11px] font-bold leading-snug text-foreground">
-                      Depends—are you nominating yourself as co-planner over coffee this week? 😄
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-muted/60 px-2.5 py-1.5 opacity-80">
-                    <p className="text-[9px] font-black uppercase tracking-wide text-muted-foreground">Warm</p>
-                    <p className="mt-0.5 truncate text-[10.5px] font-semibold text-foreground">
-                      Thanks! Thinking hills next—any favorite spots?
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 text-center">
-              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-primary">Dating &amp; Everyday Chats</p>
-              <h1 className="mt-1.5 text-[27px] font-black leading-[1.12] tracking-tight text-foreground">
-                Turn dry matches into real dates
-              </h1>
-              <p className="mx-auto mt-2 max-w-[300px] text-[13.5px] font-semibold leading-snug text-muted-foreground">
-                One tap reads the chat and writes replies that sound effortlessly like you—never robotic.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 1: Clients & Business Deals Hero */}
-        {step === 1 && (
-          <div key="s1" className="anim-pop flex h-full flex-col justify-between">
-            <div className="relative mx-auto mt-1 w-full max-w-[300px] rounded-[32px] border-[6px] border-[#19171F] bg-[#FFFDF9] p-3.5 shadow-[0_20px_50px_-15px_rgba(25,23,31,0.22)]">
-              <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-[#19171F]/15" />
-              <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="grid size-8 place-items-center rounded-full bg-[#E5F0FF] text-xs font-black text-[#1D4ED8]">M</span>
-                  <div>
-                    <p className="text-xs font-black leading-tight">Marcus · Agency Lead</p>
-                    <p className="text-[10px] font-bold text-muted-foreground">WhatsApp Business</p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">Client</span>
-              </div>
-
-              <div className="mt-3 max-w-[88%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-[11.5px] font-semibold leading-snug">
-                Love the portfolio! Can you deliver the landing page for $400 instead of $650?
-              </div>
-
-              {/* Callout Badge with Curved Arrow */}
-              <div className="mt-2.5 flex items-center justify-end gap-1.5 pr-1">
-                <span className="rounded-full bg-[#19171F] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-xs">
-                  Hold your rate politely
-                </span>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" className="text-primary">
-                  <path d="M4 5C13 5 18 9 18 19M18 19L13 14.5M18 19L22 14.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-
-              <div className="mt-1 rounded-2xl border border-primary/50 bg-[#FFF7F3] p-3 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-[9.5px] font-black uppercase tracking-wide text-primary">Confident Close</span>
-                  <MousePointerClick className="size-3.5 text-primary" />
-                </div>
-                <p className="mt-1 text-[11.5px] font-bold leading-snug text-foreground">
-                  Glad you liked it! I can hold $650 with 48h priority delivery + mobile polish, or do a lean 1-page sprint at $450. Which fits better?
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 text-center">
-              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-primary">Clients, Work &amp; Emails</p>
-              <h1 className="mt-1.5 text-[27px] font-black leading-[1.12] tracking-tight text-foreground">
-                Reply sharper &amp; close deals faster
-              </h1>
-              <p className="mx-auto mt-2 max-w-[300px] text-[13.5px] font-semibold leading-snug text-muted-foreground">
-                Negotiate rates, follow up on LinkedIn, and answer emails in seconds without second-guessing.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 2: How Riffli Works Everywhere */}
-        {step === 2 && (
-          <div key="s2" className="anim-pop flex h-full flex-col justify-between">
-            <div className="mt-1">
-              {/* App Icons Ribbon */}
-              <div className="mx-auto grid max-w-[310px] grid-cols-4 gap-2.5">
-                {SHOWCASE_APPS.map((name) => (
-                  <div
-                    key={name}
-                    className="flex flex-col items-center gap-1 rounded-2xl border border-border/60 bg-card py-2.5 shadow-2xs"
-                  >
-                    <img
-                      src={PLATFORM_ICONS[name]}
-                      alt={name}
-                      className="size-8 rounded-xl object-cover shadow-2xs"
-                    />
-                    <span className="max-w-[66px] truncate text-[10px] font-extrabold text-muted-foreground">{name}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* 3 Real Gestures Card */}
-              <div className="mx-auto mt-4 max-w-[320px] rounded-[24px] border border-border/70 bg-card p-3.5 shadow-sm">
-                <p className="mb-2.5 text-center text-[10.5px] font-black uppercase tracking-[0.12em] text-muted-foreground">
-                  How the floating bubble works
-                </p>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-3 rounded-2xl bg-[#FFF7F3] px-3 py-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-xs font-black text-white">1×</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-foreground">Single Tap → 3 Instant Replies</p>
-                      <p className="text-[11px] font-semibold text-muted-foreground">Reads the chat &amp; inserts with 1 tap</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-2xl bg-[#FFF9E6] px-3 py-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#19171F] text-xs font-black text-white">2×</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-foreground">Double Tap → AI Assistant</p>
-                      <p className="text-[11px] font-semibold text-muted-foreground">Analyze screen, summarize, scroll &amp; act</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-2xl bg-muted/70 px-3 py-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-white text-primary shadow-2xs">
-                      <Mic className="size-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-foreground">Say &ldquo;Hey Riff&rdquo; → Hands-Free</p>
-                      <p className="text-[11px] font-semibold text-muted-foreground">Open apps, ask anything, control screens</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 text-center">
-              <h1 className="text-[26px] font-black leading-[1.12] tracking-tight text-foreground">
-                One floating buddy across every app
-              </h1>
-              <p className="mx-auto mt-1.5 max-w-[300px] text-[13.5px] font-semibold leading-snug text-muted-foreground">
-                No screenshots. No app-switching. Riff floats quietly until you need it.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 3: Multi-Select Goals */}
-        {step === 3 && (
-          <div key="s3" className="anim-pop">
-            <h1 className="text-[28px] font-black leading-[1.1] tracking-tight">What are your goals?</h1>
-            <p className="mt-1.5 text-sm font-semibold text-muted-foreground">
-              Select all that apply so Riff tunes its tone for you.
-            </p>
-            <div className="mt-5 space-y-2.5">
-              {GOALS.map(({ id, label, Icon }) => {
-                const on = selectedGoals.includes(id);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => toggleGoal(id)}
-                    className={`press flex w-full items-center gap-3.5 rounded-[20px] border-2 px-4 py-3.5 text-left transition-all ${
-                      on
-                        ? "border-primary bg-[#FFF6F2] shadow-xs"
-                        : "border-border/70 bg-card hover:border-border"
-                    }`}
-                  >
-                    <span
-                      className={`grid size-10 shrink-0 place-items-center rounded-xl ${
-                        on ? "bg-primary text-white" : "bg-muted text-foreground"
-                      }`}
+        <div className="rt-page" key={step} ref={page}>
+          {step === 1 && (
+            <>
+              <Heading title="Where could you use a hand?">
+                Pick as many as you like. We’ll try your first choice together.
+              </Heading>
+              <div className="rt-options">
+                {scenes.map(({ key, title, Icon, hint }) => {
+                  const at = goals.indexOf(key);
+                  return (
+                    <button
+                      type="button"
+                      key={key}
+                      data-kind={key}
+                      aria-pressed={at !== -1}
+                      onClick={() => chooseGoal(key)}
                     >
-                      <Icon className="size-5" />
-                    </span>
-                    <span className="flex-1 text-[14.5px] font-extrabold leading-snug text-foreground">{label}</span>
-                    <span
-                      className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors ${
-                        on ? "border-primary bg-primary text-white" : "border-border bg-background"
-                      }`}
-                    >
-                      {on && <Check className="size-3.5" strokeWidth={3} />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 4: Discovery Source */}
-        {step === 4 && (
-          <div key="s4" className="anim-pop">
-            <h1 className="text-[28px] font-black leading-[1.1] tracking-tight">How did you find Riffli?</h1>
-            <p className="mt-1.5 text-sm font-semibold text-muted-foreground">
-              Quick tap—helps us build what people love most.
-            </p>
-            <div className="mt-5 space-y-2">
-              {SOURCES.map(({ id, label, Icon }) => {
-                const on = discovery === label;
-                return (
+                      <i>
+                        <Icon size={21} />
+                      </i>
+                      <span>
+                        {title}
+                        <small>{hint}</small>
+                      </span>
+                      <b>{at !== -1 ? at + 1 : null}</b>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <Heading title="What’s the tricky part?">
+                Choose the one thing you want this reply to do.
+              </Heading>
+              <div className="rt-message">
+                <img alt="" src={photo(scene)} />
+                <div>
+                  <strong>{scene.person}</strong> · {scene.channel}
+                  <p>{scene.line}</p>
+                </div>
+              </div>
+              <div className="rt-options rt-compact">
+                {scene.challenge.map((value, i) => (
                   <button
-                    key={id}
+                    key={value}
                     type="button"
+                    aria-pressed={challenge === i}
                     onClick={() => {
                       haptic();
-                      setDiscovery(label);
-                      if (advanceTimer.current) clearTimeout(advanceTimer.current);
-                      advanceTimer.current = setTimeout(() => setStep((s) => (s === 4 ? 5 : s)), 180);
+                      chooseChallenge(i);
+                      setPick(null);
                     }}
-                    className={`press flex w-full items-center gap-3.5 rounded-[18px] border-2 px-4 py-3.5 text-left transition-all ${
-                      on ? "border-primary bg-[#FFF6F2]" : "border-border/70 bg-card"
-                    }`}
                   >
-                    <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${on ? "bg-primary text-white" : "bg-muted text-foreground"}`}>
-                      <Icon className="size-4.5" />
-                    </span>
-                    <span className="flex-1 text-[15px] font-extrabold text-foreground">{label}</span>
-                    {on && <Check className="size-5 text-primary" strokeWidth={3} />}
+                    <span>{value}</span>
+                    <b>{challenge === i && <Check size={16} />}</b>
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 5: Language, Vibe & Emojis */}
-        {step === 5 && (
-          <div key="s5" className="anim-pop">
-            <h1 className="text-[28px] font-black leading-[1.1] tracking-tight">Set your default vibe</h1>
-            <p className="mt-1.5 text-sm font-semibold text-muted-foreground">
-              You can switch these anytime from Apps &amp; Style.
-            </p>
-
-            <div className="mt-5 space-y-5">
-              <div>
-                <p className="mb-2 text-xs font-black uppercase tracking-wider text-muted-foreground">Reply Language</p>
-                <div className="flex flex-wrap gap-2">
-                  {LANGS.map((l) => (
+                ))}
+              </div>
+              <div className="rt-insight">
+                <Character size={44} />
+                <p key={challenge}>{scene.examples[challenge]![1]}</p>
+              </div>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <Heading title={pick === null ? "Which reply is you?" : "Your draft, your call."}>
+                {pick === null
+                  ? "Tap the peach flower. Swipe through three replies and pick one."
+                  : "Edit the draft in the box. Only you can send it in a real chat."}
+              </Heading>
+              <TryReply scene={scene} startAt={challenge} selected={pick} onPick={setPick} />
+              <PracticeMark count={stepsComplete} />
+            </>
+          )}
+          {step === 4 && (
+            <>
+              <Heading title="Ask about your screen.">
+                Tap the coral arrow and try the question. You can also switch modes in the panel.
+              </Heading>
+              <div className="rt-switch-scene">
+                {[...new Set([assistantScene, scenes[2], scenes[1], scenes[3]])]
+                  .slice(0, 3)
+                  .map((x) => (
                     <button
-                      key={l}
+                      key={x.key}
                       type="button"
-                      onClick={() => { haptic(); setLang(l); }}
-                      className={`press rounded-full border-2 px-4 py-2 text-sm font-extrabold transition-all ${
-                        lang === l
-                          ? "border-primary bg-primary text-white shadow-xs"
-                          : "border-border/70 bg-card text-foreground"
-                      }`}
+                      aria-pressed={x.key === (mode ?? assistantScene.key)}
+                      onClick={() => {
+                        setMode(x.key);
+                        setAnswered(false);
+                      }}
                     >
-                      {l}
+                      {x.key === "creator"
+                        ? "Reel"
+                        : x.key === "client"
+                          ? "Client brief"
+                          : x.key === "work"
+                            ? "Job post"
+                            : x.key === "friends"
+                              ? "Plans"
+                              : "Date idea"}
                     </button>
                   ))}
-                </div>
               </div>
-
-              <div>
-                <p className="mb-2 text-xs font-black uppercase tracking-wider text-muted-foreground">Personality Tone</p>
-                <div className="flex flex-wrap gap-2">
-                  {STYLES.map((st) => (
+              <TryAssistant
+                scene={mode ? previewScene : assistantScene}
+                key={mode ?? assistantScene.key}
+                done={answered}
+                onDone={() => setAnswered(true)}
+              />
+              <PracticeMark count={stepsComplete} />
+            </>
+          )}
+          {step === 5 && (
+            <>
+              <Heading title="Which language feels right?">
+                Auto follows the chat. Choose a language to make it your default.
+              </Heading>
+              <div className="rt-language-options">
+                {["Auto", "English", "Roman Hinglish", "Hindi", "Gujarati", "Spanish"].map(
+                  (value) => (
                     <button
-                      key={st}
+                      key={value}
                       type="button"
-                      onClick={() => { haptic(); setStyle(st); }}
-                      className={`press rounded-full border-2 px-4 py-2 text-sm font-extrabold transition-all ${
-                        style === st
-                          ? "border-[#19171F] bg-[#19171F] text-white shadow-xs"
-                          : "border-border/70 bg-card text-foreground"
-                      }`}
+                      aria-pressed={value === language}
+                      onClick={() => {
+                        haptic();
+                        setLanguage(value);
+                      }}
                     >
-                      {st}
+                      {value === "Auto" ? "Auto-detect" : value}
+                      {value === language && <Check size={15} />}
                     </button>
+                  ),
+                )}
+              </div>
+              <label className="rt-select">
+                <Languages size={19} />
+                <select
+                  aria-label="All languages"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                >
+                  {LANGUAGES.map((name) => (
+                    <option key={name} value={name}>
+                      {name === "Auto" ? "All languages · Auto" : name}
+                    </option>
                   ))}
+                </select>
+                <ChevronDown size={18} />
+              </label>
+              <div className="rt-local-sample">
+                <span>Example · {language === "Auto" ? "matching English" : language}</span>
+                <div>When should we meet?</div>
+                <div dir="auto" key={language}>
+                  {previewLines[language] ?? previewLines["English"]}
                 </div>
               </div>
-
-              <div>
-                <p className="mb-2 text-xs font-black uppercase tracking-wider text-muted-foreground">Emoji Style</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {EMOJIS.map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => { haptic(); setEmoji(em); }}
-                      className={`press rounded-2xl border-2 px-2 py-3 text-center text-xs font-extrabold transition-all ${
-                        emoji === em
-                          ? "border-primary bg-[#FFF6F2] text-primary"
-                          : "border-border/70 bg-card text-foreground"
-                      }`}
-                    >
-                      {em}
-                    </button>
+            </>
+          )}
+          {step === 6 && (
+            <>
+              <Heading title="Make it sound like you.">
+                Set a starting style. You can change it for each app later.
+              </Heading>
+              <label className="rt-select">
+                <SlidersHorizontal size={19} />
+                <select
+                  aria-label="Default tone"
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                >
+                  {TONES.map((name) => (
+                    <option key={name} value={name}>
+                      {name === "Auto" ? "Auto · Match the conversation" : name}
+                    </option>
                   ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SLIDE 6: Interactive Style Calibration (Dating First) */}
-        {step === 6 && (
-          <div key="s6" className="anim-pop">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h1 className="text-[26px] font-black leading-[1.1] tracking-tight">Which reply sounds like you?</h1>
-                <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                  Pick 2 quick replies to calibrate your voice.
+                </select>
+                <ChevronDown size={18} />
+              </label>
+              <RadioGroup
+                label="Reply length"
+                items={["Short", "Medium", "Detailed"]}
+                value={length}
+                onChange={setLength}
+              />
+              <RadioGroup
+                label="Emoji style"
+                items={["None", "Minimal", "Match conversation"]}
+                value={emoji}
+                onChange={setEmoji}
+              />
+              <div className="rt-voice-note">
+                <VoiceSample />
+                <p>
+                  On Android, open Assistant to opt into hands-free voice. This preview doesn’t use
+                  your mic.
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-[#FFF2B2] px-3 py-1 text-xs font-black text-[#6D4C00]">
-                {Math.min(pickedCount, CALIBRATION_TARGET)}/{CALIBRATION_TARGET}
-              </span>
-            </div>
-
-            <div className="mt-4 rounded-[20px] bg-muted/80 p-4">
-              <span className="text-[10px] font-black uppercase tracking-wider text-primary">
-                {SAMPLE[sample]?.tag}
-              </span>
-              <p className="mt-1 text-[15px] font-extrabold leading-snug text-foreground">
-                {SAMPLE[sample]?.prompt}
-              </p>
-            </div>
-
-            <div className="mt-3.5 space-y-2.5">
-              {SAMPLE[sample]?.replies.map((r, idx) => {
-                const picked = currentChoice === idx;
-                return (
-                  <button
-                    key={r.tone}
-                    type="button"
-                    onClick={() => chooseSampleReply(idx)}
-                    className={`press flex w-full items-start gap-3 rounded-[20px] border-2 p-4 text-left transition-all ${
-                      picked
-                        ? "border-primary bg-[#FFF6F2] shadow-xs"
-                        : "border-border/70 bg-card"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10.5px] font-black uppercase tracking-wider text-primary">{r.tone}</p>
-                      <p className="mt-1 text-[14.5px] font-bold leading-snug text-foreground">{r.text}</p>
-                    </div>
-                    <span
-                      className={`mt-1 grid size-6 shrink-0 place-items-center rounded-full border-2 ${
-                        picked ? "border-primary bg-primary text-white" : "border-border"
-                      }`}
-                    >
-                      {picked && <Check className="size-3.5" strokeWidth={3} />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => { haptic(); setSample((s) => (s + 1) % SAMPLE.length); }}
-              className="mx-auto mt-4 block text-xs font-extrabold text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            >
-              Try another scenario
-            </button>
-          </div>
-        )}
-
-        {/* SLIDE 7: All Set Celebration */}
-        {step === 7 && (
-          <div key="s7" className="anim-pop flex h-full flex-col items-center justify-center text-center">
-            <div className="relative">
-              <div className="absolute -inset-4 rounded-full bg-primary/10 blur-xl" />
-              <Riff size={120} mood="success" />
-            </div>
-
-            <h1 className="mt-4 text-[30px] font-black leading-[1.1] tracking-tight">You&apos;re all set!</h1>
-            <p className="mt-2 max-w-[300px] text-sm font-semibold leading-relaxed text-muted-foreground">
-              Riff is tuned to your <b className="text-foreground">{style}</b> style in <b className="text-foreground">{lang}</b>. Turn on the floating bubble next and try it live.
-            </p>
-
-            {/* Selected Goals Chips */}
-            <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-              {GOALS.filter((g) => selectedGoals.includes(g.id)).slice(0, 3).map((g) => (
-                <span
-                  key={g.id}
-                  className="rounded-full border border-primary/25 bg-[#FFF6F2] px-3 py-1 text-[11.5px] font-extrabold text-primary"
-                >
-                  ✓ {g.focus}
-                </span>
-              ))}
-            </div>
-
-            {/* Quick Cheat Sheet */}
-            <div className="mt-5 w-full rounded-[22px] border border-border/70 bg-card p-4 text-left shadow-xs">
-              <p className="text-[10.5px] font-black uppercase tracking-[0.12em] text-muted-foreground">Quick start</p>
-              <ul className="mt-2.5 space-y-2 text-[13px] font-bold text-foreground">
-                <li className="flex items-center gap-2.5">
-                  <MessageCircle className="size-4 shrink-0 text-primary" />
-                  <span>Tap Riff once in any chat for 3 tailored replies</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Sparkles className="size-4 shrink-0 text-primary" />
-                  <span>Double-tap for AI Assistant &amp; screen actions</span>
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <Mic className="size-4 shrink-0 text-primary" />
-                  <span>Say &ldquo;Hey Riff&rdquo; anytime for hands-free help</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Action Bar */}
-      <div className="shrink-0 px-5 pb-[max(env(safe-area-inset-bottom),1.15rem)] pt-2">
-        {isShowcase && (
-          <div className="mb-3.5 flex justify-center gap-1.5">
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  step === i ? "w-6 bg-primary" : "w-1.5 bg-border"
-                }`}
-              />
-            ))}
-          </div>
-        )}
-
-        <Button
-          variant="ghost"
-          disabled={saving || !canContinue}
-          onClick={next}
-          className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-full text-[16px] font-black disabled:opacity-45"
-        >
-          {saving ? (
-            "Saving your style…"
-          ) : step === 6 && !calibrationDone ? (
-            `Pick ${CALIBRATION_TARGET - pickedCount} more to continue`
-          ) : step === TOTAL_STEPS - 1 ? (
-            <>
-              Let&apos;s Go
-              <ArrowRight className="size-5" />
             </>
-          ) : (
-            "Continue"
           )}
-        </Button>
+          {step === 7 && (
+            <>
+              <Heading title="Meet your Riff.">
+                {stepsComplete === 2
+                  ? "You’ve tried both modes. Here’s how they work on your phone."
+                  : "One bubble, two modes. You choose where Riff appears."}
+              </Heading>
+              <div className="rt-pair">
+                <div>
+                  <Character size={56} />
+                  <div>
+                    <strong>Reply</strong>
+                    <p>Open a chat and tap Riff. Swipe, pick a draft and edit before you send.</p>
+                  </div>
+                </div>
+                <div>
+                  <Character red size={56} />
+                  <div>
+                    <strong>Assistant</strong>
+                    <p>
+                      Tap the coral arrow or choose Assistant. Type a question, or say “Hey Riff”
+                      after voice setup.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <button className="rt-summary" type="button" onClick={() => move(5)}>
+                <div>
+                  <small>YOUR DEFAULTS</small>
+                  {language === "Auto" ? "Auto language" : language} ·{" "}
+                  {style === "Auto" ? "Auto tone" : style} · {length}
+                </div>
+                <ChevronRight size={19} />
+              </button>
+              <p className="rt-footnote">
+                <ShieldCheck size={18} />
+                {onExit
+                  ? "Save to update your preferences, or close to keep the old ones."
+                  : "The practice was free. Live AI requests use credits. You can set up the Android bubble after sign-in."}
+              </p>
+              <button type="button" className="rt-replay" onClick={() => move(3)}>
+                <RotateCcw size={15} /> Replay the examples
+              </button>
+            </>
+          )}
+        </div>
+        <footer className="rt-footer">
+          <button
+            type="button"
+            className={
+              "rt-next " +
+              (inline && ((step === 3 && pick === null) || (step === 4 && !answered))
+                ? "rt-muted-next"
+                : "")
+            }
+            disabled={saving || (step === 1 && !goals.length)}
+            onClick={() => (step === steps.length ? void finish() : move(step + 1))}
+          >
+            {saving ? "Saving…" : nextLabel}
+            <ArrowRight />
+          </button>
+        </footer>
       </div>
     </main>
+  );
+}
+
+function PracticeMark({ count }: { count: number }) {
+  return (
+    <div aria-live="polite" className="rt-practice">
+      <i className={count > 0 ? "complete" : ""} />
+      <i className={count > 1 ? "complete" : ""} />
+      {count === 2 ? "Both modes tried" : count + " of 2 tried"} · Practice only · No credits used
+    </div>
   );
 }

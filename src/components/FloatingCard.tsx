@@ -1,41 +1,89 @@
-import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Power } from "lucide-react";
-import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp, type RiffStatus } from "@/lib/native";
+import { Riff, getSupabasePublicConfig } from "@/lib/native";
 import { useStore } from "@/lib/store";
-import { Riff } from "./Riff";
+import { Character } from "./PhoneStory";
 import { useAccount } from "@/lib/account";
+import type { usePhoneStatus } from "@/lib/use-phone-status";
 
-export function FloatingCard() {
-  const s = useStore(); const account = useAccount(); const native = isAndroidApp();
-  const [st, setSt] = useState<RiffStatus>({ overlay: false, reader: false, running: false });
-  const refresh = () => native && RiffNative.status().then(setSt).catch(() => {});
-  useEffect(() => { if (!native) return; refresh(); const on = () => document.visibilityState === "visible" && refresh(); document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on); }, [native]);
-  if (!native) return <div className="card-soft flex items-center gap-3 rounded-[18px] p-4"><Riff size={52} mood="sleep" /><p className="text-sm font-semibold text-muted-foreground"><b className="text-foreground">Floating Riff</b> works on chats, articles and app screens in the Android app. Here: paste text or add a screenshot.</p></div>;
-  const toggle = async () => {
-    if (st.running) await RiffNative.stop();
-    else {
-      const token = account.session?.access_token; const userId = account.session?.user.id;
-      if (!token || !userId) { toast.error("Sign in with Google again"); return; }
-      const supa = getSupabasePublicConfig();
-      await RiffNative.start({
-        apiBase: location.origin,
-        tone: s.style,
-        language: s.language,
-        accessToken: token,
-        refreshToken: account.session?.refresh_token || "",
-        supabaseUrl: supa.supabaseUrl,
-        supabaseKey: supa.supabaseKey,
-        userId,
-        autoMemory: s.autoMemory,
-        apps: account.data?.apps ?? [],
-      });
+export function FloatingCard({ phone }: { phone: ReturnType<typeof usePhoneStatus> }) {
+  const s = useStore(),
+    account = useAccount();
+  const { native, status: st, refresh, error } = phone;
+  const [pending, setPending] = useState(false);
+  const running = !!st?.running;
+  async function toggle() {
+    if (pending) return;
+    setPending(true);
+    try {
+      if (running) await Riff.stop();
+      else {
+        const session = account.session;
+        if (!session?.access_token) {
+          toast.error("Sign in again to start Riff.");
+          return;
+        }
+        await Riff.start({
+          apiBase: location.origin,
+          tone: s.style,
+          language: s.language,
+          replyStyle: s.custom,
+          replyLength: s.length,
+          emojiStyle: s.emoji,
+          accessToken: session.access_token,
+          refreshToken: session.refresh_token || "",
+          ...getSupabasePublicConfig(),
+          userId: session.user.id,
+          autoMemory: s.autoMemory,
+          apps: account.data?.apps ?? [],
+        });
+      }
+      for (const delay of [200, 500, 900]) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        const actual = await refresh();
+        if (actual && actual.running !== running) {
+          toast.success(
+            actual.running ? "Riff is on. Open an enabled app." : "Floating Riff stopped.",
+          );
+          return;
+        }
+      }
+      toast("Check bubble status and permissions.");
+    } catch {
+      toast.error("Couldn’t change bubble status. Review permissions.");
+    } finally {
+      setPending(false);
     }
-    toast.success(st.running ? "Riff is resting" : "Riff is ready on your selected apps"); setTimeout(refresh, 500);
-  };
-  const loggedIn = Boolean(account.session?.access_token && account.session?.user.id);
-  const ready = loggedIn && Boolean(st.overlay && st.reader);
-  return <div className="card-soft rounded-[18px] p-4"><div className="flex items-center gap-3"><Riff size={56} mood={st.running ? "happy" : "sleep"} /><div className="min-w-0 flex-1"><p className="font-display text-lg font-extrabold">Floating Riff</p><p className="text-xs font-bold text-muted-foreground">{!loggedIn ? "Sign in first to enable Floating Riff" : st.running ? "On — tap Riff on a selected app" : ready ? "Ready to float" : "Complete all 3 setup permissions first"}</p></div>{ready ? <Button variant="ghost" onClick={toggle} className="btn-3d flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black"><Power className="size-4" />{st.running ? "Stop" : "Start"}</Button> : <Link to="/setup" className="btn-3d rounded-full px-4 py-2.5 text-sm font-black">Set up</Link>}</div></div>;
+  }
+  return (
+    <section className="rt-running">
+      <Character size={45} />
+      <div>
+        <b>Floating Riff</b>
+        <small>
+          {!native
+            ? "Available in the Android app"
+            : error
+              ? "Couldn’t check this phone"
+              : !st
+                ? "Checking…"
+                : running
+                  ? "On in selected apps"
+                  : st.reader && st.overlay
+                    ? "Ready to start"
+                    : "Finish phone setup"}
+        </small>
+      </div>
+      {native && (running || (st?.reader && st.overlay)) ? (
+        <button type="button" onClick={toggle} disabled={pending}>
+          <Power size={15} />
+          {pending ? "Wait" : running ? "Stop" : "Start"}
+        </button>
+      ) : (
+        <Link to="/setup">{native ? "Set up" : "Guide"}</Link>
+      )}
+    </section>
+  );
 }

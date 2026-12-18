@@ -220,7 +220,7 @@ async function callGeminiDirect(
   brief: string,
   images: string[],
 ): Promise<string> {
-  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || "").trim();
+  const key = (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"] || "").trim();
   if (!key) throw new Error("No GEMINI_API_KEY");
   const jsonGuide = `Output ONLY valid JSON with this exact shape:
 {"language":"...","script":"...","meaning":"...","summary":"...","detectedTone":"...","detectedMood":"...","nextStep":"...","memoryNote":"","blocked":false,"suggestions":[{"label":"...","text":"..."}]}`;
@@ -263,7 +263,7 @@ async function callGeminiDirect(
 }
 
 async function callLovableGateway(
-  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini" | "openai/gpt-4o-mini" | "google/gemini-2.5-flash",
+  model: "openai/gpt-5.4-mini" | "openai/gpt-5-mini",
   systemPrompt: string,
   brief: string,
   images: string[],
@@ -350,7 +350,7 @@ export function normalizeParsedResult(
 
   if (result.suggestions.length === 0) {
     const loose = parsed as Record<string, unknown>;
-    const fallbackText = String(loose.answer ?? loose.reply ?? loose.response ?? loose.text ?? "").trim();
+    const fallbackText = String(loose["answer"] ?? loose["reply"] ?? loose["response"] ?? loose["text"] ?? "").trim();
     if (fallbackText) {
       result.suggestions = [{ label: isAssistant ? "Riff Answer" : "Natural", text: fallbackText }];
     }
@@ -358,6 +358,7 @@ export function normalizeParsedResult(
   if (result.suggestions.length === 0) throw new Error("Incomplete answer");
   if (!isAssistant) {
     const texts = result.suggestions.map((s) => s.text.trim().toLowerCase());
+    if (new Set(texts).size !== texts.length) throw new Error("Duplicate suggestions");
     if (
       !/screen\s*shot|attachment|स्क्रीनशॉट/i.test(evidence) &&
       texts.some((t) =>
@@ -429,8 +430,7 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
 </screen_or_conversation>`;
 
   const models = [
-    "google/gemini-2.5-flash",
-    "openai/gpt-4o-mini",
+    "openai/gpt-5.4-mini",
     "openai/gpt-5-mini",
     "gemini-direct",
   ] as const;
@@ -463,6 +463,10 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
           status === 429
             ? "The AI service is busy. Try again shortly."
             : "The AI provider is unavailable. Your app wallet is separate from provider access.";
+        if (n < models.length - 1 && (process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"])) {
+          n = models.length - 2;
+          continue;
+        }
         break;
       }
     }

@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "com.savageselfe.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 39
-        versionName "2.9.0"
+        versionCode 40
+        versionName "3.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -81,9 +81,12 @@ try {
 // Bundle at build time. No first-run network fetch or external storage permission.
 def voiceDir = layout.buildDirectory.dir("generated/riff-voice")
 def archive = new File(gradle.gradleUserHomeDir, "vosk-model-small-en-us-0.15.zip")
-def prepareVoice = tasks.register("prepareVoice") {
+def voicePacker = rootProject.file("../scripts/PackVoice.java")
+def prepareVoice = tasks.register("prepareVoice", Exec) {
+    inputs.file(voicePacker)
+    commandLine new File(System.getProperty("java.home"), "bin/java").absolutePath, voicePacker.absolutePath, new File(voiceDir.get().asFile, "voice-model").absolutePath
     outputs.dir(voiceDir)
-    doLast {
+    doFirst {
         def expected = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
         if (!archive.isFile()) {
             def tmp = new File(archive.path + ".part")
@@ -98,6 +101,7 @@ def prepareVoice = tasks.register("prepareVoice") {
             throw new GradleException("Voice model checksum mismatch")
         }
         def dest = voiceDir.get().asFile
+        if (dest.isDirectory()) dest.deleteDir()
         new java.util.zip.ZipFile(archive).withCloseable { zip ->
             zip.entries().each { e ->
                 if (!e.isDirectory() && e.name.startsWith("vosk-model-small-en-us-0.15/") && !e.name.contains("..")) {

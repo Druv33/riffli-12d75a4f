@@ -80,6 +80,7 @@ public final class HandsFreeService extends Service {
         if (i == null
                 || "STOP".equals(i.getAction())
                 || !RiffBubbleService.running
+                || RiffBubbleService.cachedCredits == 0
                 || !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
             getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();
             shutdown("Voice off · Type “enable voice” to start");
@@ -93,6 +94,7 @@ public final class HandsFreeService extends Service {
                             33, note(state), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 else startForeground(33, note(state));
                 active = true;
+                RiffBubbleService.voiceState(state);
                 worker.execute(this::listen);
             } catch (RuntimeException ex) {
                 shutdown("Android blocked voice. Check microphone access.");
@@ -105,7 +107,11 @@ public final class HandsFreeService extends Service {
     private synchronized void status(String s) {
         if (ending || state.equals(s)) return;
         state = s;
-        getSystemService(NotificationManager.class).notify(33, note(s));
+        try {
+            getSystemService(NotificationManager.class).notify(33, note(s));
+        } catch (SecurityException denied) {
+            /* The system still lists the foreground service. */
+        }
         RiffBubbleService.voiceState(s);
     }
 
@@ -122,6 +128,7 @@ public final class HandsFreeService extends Service {
     public void onDestroy() {
         ending = true;
         active = false;
+        RiffBubbleService.voiceState("Voice stopped");
         stopRecorder();
         unregisterReceiver(locked);
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -133,6 +140,12 @@ public final class HandsFreeService extends Service {
         if (files != null && files.length > 0) {
             if (!target.isDirectory() && !target.mkdirs()) throw new IOException();
             for (String name : files) install(path + "/" + name, new File(target, name));
+        } else if (path.endsWith(".rfl")) {
+            File decoded = new File(target.getParentFile(), target.getName().replace(".rfl", ""));
+            try (InputStream in =
+                    getAssets().open(path, android.content.res.AssetManager.ACCESS_STREAMING)) {
+                VoiceAsset.unpack(in, decoded);
+            }
         } else {
             try (InputStream in = getAssets().open(path);
                     OutputStream out = new FileOutputStream(target)) {
@@ -184,9 +197,10 @@ public final class HandsFreeService extends Service {
                     }
                     long start = SystemClock.elapsedRealtime();
                     try {
-                        int src = (failures % 2 == 0)
-                                ? MediaRecorder.AudioSource.VOICE_RECOGNITION
-                                : MediaRecorder.AudioSource.MIC;
+                        int src =
+                                (failures % 2 == 0)
+                                        ? MediaRecorder.AudioSource.VOICE_RECOGNITION
+                                        : MediaRecorder.AudioSource.MIC;
                         AudioRecord mic =
                                 new AudioRecord(
                                         src,
@@ -226,8 +240,14 @@ public final class HandsFreeService extends Service {
                             capture(m, r, mic);
                             failures = 0;
                         } finally {
-                            try { if (aec != null) aec.release(); } catch (Exception ignored) {}
-                            try { if (ns != null) ns.release(); } catch (Exception ignored) {}
+                            try {
+                                if (aec != null) aec.release();
+                            } catch (Exception ignored) {
+                            }
+                            try {
+                                if (ns != null) ns.release();
+                            } catch (Exception ignored) {
+                            }
                             recording = null;
                             mic.release();
                         }
@@ -260,21 +280,26 @@ public final class HandsFreeService extends Service {
         String pkg = RiffAccessibilityService.lastPackage;
         r.reset();
         boolean partial = false;
-        while (!ending
-                && unlocked()
-                && RiffBubbleService.voiceAllowed()) {
+        while (!ending && unlocked() && RiffBubbleService.voiceAllowed()) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) throw new SecurityException();
             String currentPkg = RiffAccessibilityService.lastPackage;
             if (currentPkg != null && !currentPkg.isEmpty() && !currentPkg.equals(pkg)) {
                 pkg = currentPkg;
-                if (!partial && armedUntil == 0 && clip.size() > 0) {
-                    previousSamples += clip.size() / 2;
-                    r.reset();
-                    clip.reset();
-                }
+                // Discard an unfinished command on every app transition, including
+                // the time between a wake phrase and the follow-up.
+                previousSamples += clip.size() / 2;
+                r.reset();
+                clip.reset();
+                partial = false;
+                armedUntil = 0;
+                floor = 80;
+                zeros = 0;
             }
             int n = mic.read(bytes, 0, bytes.length);
             if (n <= 0) throw new IOException();
             if (ending || !unlocked() || !RiffBubbleService.voiceAllowed()) return;
+            if (!pkg.equals(RiffAccessibilityService.lastPackage)) continue;
             boolean signal = false;
             for (int k = 0; k < n; k++)
                 if (bytes[k] != 0) {
@@ -294,11 +319,13 @@ public final class HandsFreeService extends Service {
                     clip.reset();
                 }
                 armedUntil = 0;
+                partial = false;
                 continue;
             }
             if (signal && armedUntil == 0 && !partial) status("Listening · Say “Hey Riff”");
             if (armedUntil != 0 && SystemClock.elapsedRealtime() > armedUntil) {
                 armedUntil = 0;
+                partial = false;
                 previousSamples += clip.size() / 2;
                 r.reset();
                 clip.reset();
@@ -319,37 +346,34 @@ public final class HandsFreeService extends Service {
             partial = false;
             JSONObject result = new JSONObject(done ? r.getResult() : r.getFinalResult());
             int recognizedBytes = clip.size();
-            String words = result.optString("text", "").trim();
+            String words = VoiceRules.fromGrammar(result.optString("text", "").trim());
             boolean follow = armedUntil != 0 && SystemClock.elapsedRealtime() <= armedUntil;
             Matcher wake = VoiceRules.WAKE.matcher(words);
             boolean heard = wake.find();
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
             boolean mediaPlaying = am != null && am.isMusicActive();
-            // When a Reel/video is playing, ignore stray single words from the video speaker;
-            // require "Hey Riff" or a clear multi-word command.
-            boolean directFast =
-                    !words.isEmpty()
-                            && VoiceRules.fast(words)
-                            && (!mediaPlaying || words.trim().contains(" "));
-            boolean naturalAsk =
-                    !mediaPlaying && !words.isEmpty() && !directFast && VoiceRules.naturalTrigger(words);
+            JSONArray tokens = result.optJSONArray("result");
+            double confidence = 0;
+            if (tokens != null && tokens.length() > 0) {
+                for (int k = 0; k < tokens.length(); k++)
+                    confidence += tokens.getJSONObject(k).optDouble("conf", 0);
+                confidence /= tokens.length();
+            }
+            boolean directFast = VoiceRules.direct(words, mediaPlaying, confidence);
             if (follow && words.isEmpty() && !heard) {
                 previousSamples += clip.size() / 2;
                 r.reset();
                 clip.reset();
                 continue;
             }
-            if (heard && !ending) {
-                RiffBubbleService.summonBubble();
-            }
-            if ((heard || follow || directFast || naturalAsk)
+            if ((heard || follow || directFast)
                     && !ending
                     && RiffBubbleService.voiceAllowed()
                     && pkg.equals(RiffAccessibilityService.lastPackage)) {
                 String task = heard ? words.substring(wake.end()).trim() : words;
                 armedUntil = 0;
                 if (task.isEmpty() && heard) {
-                    armedUntil = SystemClock.elapsedRealtime() + 20000;
+                    armedUntil = SystemClock.elapsedRealtime() + 12000;
                     status("Live");
                 } else if (!task.isEmpty()) {
                     if (VoiceRules.fast(task)) RiffBubbleService.heard(pkg, task, null);
@@ -370,7 +394,7 @@ public final class HandsFreeService extends Service {
                         } else {
                             // Vosk can end a grammar utterance on an unknown word mid-sentence.
                             // Only a verified wake phrase arms these bounded extra audio frames.
-                            status("Heard “Hey Riff” · Finishing your command");
+                            status("Finishing your command…");
                             VoiceRules.Tail tail = new VoiceRules.Tail(floor);
                             while (tail.more(rms, clip.size() - first)) {
                                 if (ending

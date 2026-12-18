@@ -6,18 +6,44 @@ import java.util.regex.Pattern;
 
 final class VoiceRules {
     static final String GRAMMAR =
-            "[\"hey riff\",\"hey riffli\",\"hey reef\",\"hey ref\",\"hey rip\",\"hello riff\",\"okay riff\",\"hi riff\","
-                + "\"open instagram\",\"open youtube\",\"open whatsapp\",\"open chrome\",\"open blinkit\",\"open bumble\",\"open tinder\",\"open hinge\","
-                + "\"open gmail\",\"open gallery\",\"open photos\",\"open notes\",\"open keep\",\"open clock\",\"open calendar\",\"open settings\","
-                + "\"open spotify\",\"open maps\",\"open amazon\",\"open flipkart\",\"open reddit\",\"open twitter\",\"open linkedin\",\"open telegram\","
-                + "\"open snapchat\",\"open camera\",\"open calculator\",\"open files\",\"open messages\",\"open phone\","
-                + "\"swipe left\",\"left swipe\",\"swipe right\",\"right swipe\",\"scroll\",\"scroll up\",\"scroll down\",\"scroll top\",\"scroll bottom\","
-                + "\"click cancel\",\"tap cancel\",\"tap like\",\"tap heart\",\"unmute\",\"mute\",\"next\",\"next reel\",\"previous reel\","
-                + "\"open reels\",\"open shorts\",\"count my reels\",\"stop counting\",\"stop listening\",\"stop scrolling\",\"next short\","
-                + "\"go home\",\"go back\",\"stop\",\"pause\",\"resume\",\"play\",\"reply\",\"take screenshot\",\"add to cart\","
-                + "\"analyze\",\"analysis\",\"summary\",\"summarize\",\"set alarm\",\"set timer\",\"make a note\",\"draft email\",\"send email\","
-                + "\"what is\",\"who is\",\"where is\",\"how to\",\"why is\",\"explain\",\"tell me\",\"[unk]\"]";
-    static final Pattern WAKE = Pattern.compile("^(?:hey|hello|okay|hi) (?:riffli|riff|rip|ref|reef)(?: |$)");
+            "[\"hey riff\",\"hey reef\",\"hey ref\",\"hey rip\","
+                    + "\"hello riff\",\"okay riff\",\"hi riff\",\"open gemini\","
+                    + "\"open instagram\",\"open youtube\",\"open what app\",\"open what's app\","
+                    + "\"open watts app\",\"open chrome\",\"open blink it\",\"open bumble\","
+                    + "\"open tinder\",\"open hinge\",\"open gmail\",\"open gallery\","
+                    + "\"open photos\",\"open notes\",\"open keep\",\"open clock\","
+                    + "\"open calendar\",\"open settings\",\"open spotify\",\"open maps\","
+                    + "\"open amazon\",\"open flip cart\",\"open reddit\",\"open twitter\","
+                    + "\"open linkedin\",\"open telegram\",\"open snap chat\",\"open camera\","
+                    + "\"open calculator\",\"open files\",\"open messages\",\"open phone\","
+                    + "\"swipe left\",\"left swipe\",\"swipe right\",\"right swipe\","
+                    + "\"scroll\",\"scroll up\",\"scroll down\",\"scroll to start\","
+                    + "\"scroll bottom\",\"click cancel\",\"tap cancel\",\"tap like\","
+                    + "\"tap heart\",\"un mute\",\"mute\",\"next\","
+                    + "\"next reel\",\"previous reel\",\"open reels\",\"open shorts\","
+                    + "\"count my reels\",\"stop counting\",\"stop listening\",\"stop scrolling\","
+                    + "\"next short\",\"go home\",\"go back\",\"stop\","
+                    + "\"pause\",\"resume\",\"play\",\"reply\","
+                    + "\"take screenshot\",\"add to cart\",\"analyze\",\"analysis\","
+                    + "\"summary\",\"summarize\",\"set alarm\",\"set timer\","
+                    + "\"make a note\",\"draft email\",\"send email\",\"what is\","
+                    + "\"who is\",\"where is\",\"how to\",\"why is\","
+                    + "\"explain\",\"tell me\",\"[unk]\"]";
+    static final Pattern WAKE =
+            Pattern.compile("^(?:hey|hello|okay|hi) (?:riffli|riff|rip|ref|reef)(?: |$)");
+
+    // The packaged English vocabulary has the individual sounds but lacks several app names.
+    // Normalize only recognizer output. Keep all unknown words to force full transcription.
+    static String fromGrammar(String words) {
+        return words.replace("open blink it", "open blinkit")
+                .replace("open what's app", "open whatsapp")
+                .replace("open what app", "open whatsapp")
+                .replace("open watts app", "open whatsapp")
+                .replace("open flip cart", "open flipkart")
+                .replace("open snap chat", "open snapchat")
+                .replace("un mute", "unmute")
+                .replace("scroll to start", "scroll top");
+    }
 
     static int backoff(int failure) {
         return Math.min(8000, 350 << Math.max(0, Math.min(failure, 5)));
@@ -25,17 +51,38 @@ final class VoiceRules {
 
     static boolean fast(String words) {
         return words.matches(
-                "open (instagram|youtube|reels?|shorts?|blinkit|whatsapp|chrome|bumble|tinder|hinge|gmail|gallery|photos|notes|keep|clock|calendar|settings|spotify|maps|amazon|flipkart|reddit|twitter|linkedin|telegram|snapchat|camera|calculator|files|messages|phone)"
-                        + "|swipe (left|right)|(left|right) swipe|scroll( up| down| top| bottom)?|next( (reel|short))?|previous reel"
-                        + "|click cancel|tap cancel|tap like|tap heart|unmute|mute|count my reels|stop counting|stop listening|stop scrolling"
-                        + "|go back|go home|stop|pause|resume|play|reply|take screenshot|add to cart");
+                "open (gemini|instagram|youtube|reels?|shorts?|blinkit|whatsapp|chrome|bumble|tinder|hinge|gmail|gallery|photos|notes|keep|clock|calendar|settings|spotify|maps|amazon|flipkart|reddit|twitter|linkedin|telegram|snapchat|camera|calculator|files|messages|phone)|swipe"
+                    + " (left|right)|(left|right) swipe|scroll( up| down| top| bottom)?|next("
+                    + " (reel|short))?|previous reel|click cancel|tap cancel|tap like|tap"
+                    + " heart|unmute|mute|count my reels|stop counting|stop listening|stop"
+                    + " scrolling|go back|go home|stop|pause|resume|play|reply|take screenshot|add"
+                    + " to cart");
+    }
+
+    // Never send background speech to transcription without a wake or its short follow-up.
+    // Retain clear, local navigation shortcuts when the speaker isn't playing other audio.
+    static boolean direct(String words, boolean playing, double confidence) {
+        if (playing || words == null || confidence < .84 || !fast(words)) return false;
+        return words.startsWith("open ")
+                || words.startsWith("scroll")
+                || words.equals("go home")
+                || words.equals("go back")
+                || words.equals("stop listening")
+                || words.equals("stop scrolling")
+                || words.equals("stop counting")
+                || words.equals("previous reel")
+                || words.equals("next reel")
+                || words.equals("count my reels")
+                || words.equals("next short");
     }
 
     static boolean naturalTrigger(String words) {
         if (words == null || words.isEmpty()) return false;
         if (fast(words)) return true;
         return words.matches(
-                "(?i)^(what is|who is|where is|how to|why is|explain|tell me|set alarm|set timer|make a note|draft email|send email|analyze|analysis|summary|summarize|open |close ).*");
+                "(?i)^(what is|who is|where is|how to|why is|explain|tell me|set alarm|set"
+                        + " timer|make a note|draft email|send"
+                        + " email|analyze|analysis|summary|summarize|open |close ).*");
     }
 
     static String strip(String text) {

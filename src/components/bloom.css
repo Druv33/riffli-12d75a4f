@@ -1,0 +1,200 @@
+.rb-garden {
+  background: linear-gradient(175deg, #fffaf1 0%, #ffeacf 42%, #ffb684 92%, #ffab79);
+  padding: calc(env(safe-area-inset-top) + 16px) var(--pad) max(12px, env(safe-area-inset-bottom));
+  text-align: center;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rb-garden header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+}
+.rb-garden .rt-logo {
+  font-size: 36px;
+  text-shadow: none;
+}
+.rb-garden header button {
+  font-size: 14px;
+  padding: 12px 6px;
+  color: #714134;
+}
+.rb-garden section {
+  padding-top: clamp(22px, 6dvh, 70px);
+  position: relative;
+  z-index: 2;
+}
+.rb-garden h1 {
+  font-size: clamp(36px, 11vw, 52px);
+  font-weight: 750;
+}
+.rb-garden h1 em {
+  color: #da421b;
+  font-style: normal;
+}
+.rb-garden p {
+  font-size: 17px;
+  line-height: 1.38;
+  margin: 14px auto 0;
+  color: #614233;
+  max-width: 285px;
+  text-wrap: balance;
+}
+.rb-stage {
+  position: relative;
+  margin: auto;
+  isolation: isolate;
+  aspect-ratio: 350/340;
+  flex: none;
+  width: min(100%, 43dvh);
+  min-width: 242px;
+  max-width: 372px;
+}
+.rb-stage svg,
+.rb-light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.rb-light {
+  background: radial-gradient(closest-side, #ffffe9 14%, #fff2a849 72%, transparent);
+  transform: translateY(-14%) scale(calc(1 + var(--sun) * 0.6));
+}
+.rb-bloom,
+.rb-arrow {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  position: absolute;
+  top: 9%;
+  width: 52%;
+  left: 24%;
+  transform: translateY(calc(12% - var(--sun) * 12%)) rotate(calc(-9deg + 9deg * var(--sun)))
+    scale(calc(0.84 + var(--sun) * 0.16));
+  transform-origin: 50% 72%;
+}
+.rb-stage img.rt-character {
+  width: 100% !important;
+  height: auto !important;
+  filter: drop-shadow(0 10px 9px #b5472038);
+  animation: riff-breathe 3s ease-in-out infinite;
+}
+.rb-stalk {
+  transform-origin: 50% 76%;
+  transform: scaleY(calc(0.79 + 0.21 * var(--sun)));
+}
+.rb-sparks {
+  animation: rb-spark 2s ease-in-out alternate infinite;
+}
+@keyframes rb-spark {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.bloomed .rb-bloom {
+  transform: translate(-50%, 1%) rotate(-7deg) scale(0.88);
+  transition: transform 0.64s cubic-bezier(0.23, 1.4, 0.4, 1);
+}
+.bloomed .rb-stalk {
+  transform: scaleY(0.42);
+  transition: transform 0.5s;
+}
+.rb-arrow {
+  width: 41%;
+  left: 56%;
+  top: 14%;
+  animation: rb-lift 0.65s cubic-bezier(0.24, 1.36, 0.46, 1) both;
+  transform: rotate(6deg);
+}
+.rb-stage b {
+  padding: 5px 14px;
+  border: 1px solid #fff8;
+  border-radius: 18px;
+  color: #512f1c;
+  background: #fffcf2ed;
+  box-shadow: 0 3px 9px #8b42201a;
+  animation: rt-enter 0.38s ease-out 0.4s both;
+}
+.bloomed .rb-bloom b {
+  transform: rotate(7deg);
+}
+@keyframes rb-lift {
+  0% {
+    opacity: 0;
+    transform: translate(-61%, 28%) scale(0.24) rotate(-22deg);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(6deg);
+  }
+}
+.rb-garden footer {
+  flex: none;
+  margin: 12px 0 0;
+  min-height: 108px;
+}
+.rb-slide {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+  padding-left: 47px;
+  border-radius: 40px;
+  position: relative;
+  background: #37201c;
+  color: white;
+  box-shadow: 0 8px 18px #93371522;
+}
+.rb-slide i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(#ffe593, #ff9f35);
+  color: #6a270f;
+  top: 6px;
+  left: calc(6px + (100% - 64px) * var(--sun));
+  width: 52px;
+  height: 52px;
+  box-shadow: inset 0 2px 2px #fff8;
+  transform: rotate(calc(360deg * var(--sun)));
+}
+.rb-slide input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.rb-slide input::-webkit-slider-thumb {
+  appearance: none;
+  width: 60px;
+  height: 60px;
+}
+.rb-slide:focus-within {
+  outline: 3px solid #306896;
+  outline-offset: 3px;
+}
+.rb-alt {
+  height: 47px;
+  font-weight: 550;
+  font-size: 14px;
+  color: #582c16;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb-garden * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

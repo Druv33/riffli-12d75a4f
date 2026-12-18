@@ -1,32 +1,90 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Smartphone, Github, Globe, ShieldCheck, ExternalLink } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { Shell } from "@/components/Shell";
-import { Button } from "@/components/ui/button";
-import { Riff } from "@/components/Riff";
+import { Character } from "@/components/PhoneStory";
 import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/android")({
-  head: () => pageMeta("Android installation · Riffli", "Publish your Riffli remix, connect GitHub and install the Android APK with the floating assistant."),
+  head: () =>
+    pageMeta("Using Riffli on Android", "Set up the bubble, use voice and check app access."),
   component: AndroidGuide,
 });
-
-const STEPS = [
-  { Icon: Globe, title: "Publish your remix", text: "In Lovable, open Publish, choose Public and publish this project. Copy the new published .lovable.app URL — not the editor preview or the original project's URL." },
-  { Icon: Github, title: "Connect a new GitHub repository", text: "In Lovable, open Project settings → Git → GitHub. Connect your GitHub account. Lovable creates a repository for this remix; wait for the updated code to appear there." },
-  { Icon: Globe, title: "Set the app address", text: "In that GitHub repository, go to Settings → Secrets and variables → Actions → Variables → New repository variable. Name it RIFFLI_URL and paste your new published URL as its value. This URL is public, not an API key." },
-  { Icon: Github, title: "Download the APK", text: 'Open GitHub → Actions → "Build Riffli APK" → Run workflow. When it finishes successfully, scroll to Artifacts, download "riffli-debug-apk", unzip it and move app-debug.apk to your phone. If Actions is disabled, enable it for this repository first.' },
-  { Icon: Smartphone, title: "Install on your phone", text: "Open app-debug.apk. Android may ask you to allow installations from the browser or Files app you used. Allow only for this install. This is a debug APK for testing, not a Play Store release." },
-  { Icon: ShieldCheck, title: "Enable Floating Riff", text: "Open Riffli, finish the short onboarding and follow Floating Riff setup: Display over other apps → Background → Accessibility. Android opens its own permission screens. Return to Riffli and tap Start Floating Riff. Allow notifications if Android asks." },
+const faq = [
+  [
+    "Where do I start?",
+    "Sign in, open the permission guide and turn on Display over other apps and Accessibility if you’re comfortable with the access. Battery access is optional. Start Floating Riff, then open an app you’ve enabled in Apps.",
+  ],
+  [
+    "Can I use voice without tapping each time?",
+    "Open Assistant once on an enabled screen. Review the voice explanation and allow microphone access if you wish. Wait for the voice notification, then say “Hey Riff, open Gemini” or “Hey Riff, scroll down”. For a long question, say “Hey Riff”, pause, then speak within 12 seconds. Voice uses the microphone in Assistant only. Simple navigation may also respond without a wake phrase when media is paused. Longer requests may send audio to the transcription service. Say “stop listening” or use the notification to stop.",
+  ],
+  [
+    "How do I stop a task?",
+    "Tap × in the progress label. It stops the remaining steps. The square under the arrow stops voice. Reply pauses the microphone. Voice resumes in Assistant if the session is still on.",
+  ],
+  [
+    "Can I share a single screen?",
+    "In Assistant, tap Share screen and choose the current app if Android offers a choice. Check the still, then type your question and send it. Tap the preview to discard it. Avoid sharing private details. You can keep using text if you decline.",
+  ],
+  [
+    "Which tasks have multiple steps?",
+    "Try “Open Instagram and search for coffee then open the first post” or “Open WhatsApp and search Rahul then draft a reply”. Riff checks visible labels before continuing. If a post, chat or message is unclear, it stops. You always review and send.",
+  ],
+  [
+    "Can Riff point something out?",
+    "Try “Highlight Search”, “Long press Travel” or “Drag Photo to Album”. Use exact names. Some apps don’t expose labels to Android. Avoid sensitive actions and check the outcome.",
+  ],
+  [
+    "What do credits cover?",
+    "Reply uses one credit per set. A supported local action costs one credit when completed. The counter charges once on the first video change. Auto-scroll charges once on the first swipe. Both stop at zero. A WhatsApp draft uses one Reply credit. AI answers and images cost one to three credits. To make a picture, type /image followed by a description. For edits, attach a photo and type /edit followed by the changes.",
+  ],
+  [
+    "Why is voice paused?",
+    "Check that Floating Riff is running, the phone is unlocked, the current app is enabled and credits remain. Check Android microphone access and close other recording apps. During playback use the wake phrase. Type “start listening” in Assistant to request voice again.",
+  ],
+  [
+    "Gemini is on. Where’s the bubble?",
+    "Open Apps and check Gemini, then open a full Gemini chat. Some phones show Gemini inside Google. Riff looks for the Gemini window and its input controls. Ordinary Google Search is a separate app. If your build hides those identifiers, you can add Google under Apps only if you also want the bubble on Google Search.",
+  ],
+  [
+    "How do I use Reply?",
+    "Open a conversation with a message visible. Tap the peach flower and swipe between drafts. Tap one to insert, edit and review. You press Send. If an app hides its text, try sharing a screenshot or pasting the message into Riffli.",
+  ],
+  [
+    "What can Assistant see?",
+    "Use the coral arrow or the Assistant tab. Ask “Summarise this post” to include screen context. Some sensitive or protected windows block reading. You can attach a photo yourself. AI requests need internet access and credits.",
+  ],
+  [
+    "What if the bubble disappears?",
+    "Open Settings in Riffli. Check Floating Riff, permissions and enabled apps. Android may pause background activity in power saving mode. You can review battery access in the guide. If Android blocks access, review your device’s security information and use paste mode instead.",
+  ],
 ];
-
 function AndroidGuide() {
-  return <Shell>
-    <Button asChild variant="ghost" size="icon"><Link to="/you" aria-label="Back to Settings"><ArrowLeft /></Link></Button>
-    <div className="my-5 flex items-center gap-3"><Riff size={64} /><div><h1 className="text-2xl font-bold">Riffli on your phone</h1><p className="mt-1 text-sm text-muted-foreground">Android installation</p></div></div>
-    <ol className="divide-y divide-border">{STEPS.map(({ Icon, title, text }, i) => <li key={title} className="py-5"><div className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-full bg-accent text-sm font-bold">{i + 1}</span><h2 className="min-w-0 flex-1 text-base font-bold">{title}</h2><Icon className="size-4 shrink-0 text-muted-foreground" /></div><p className="mt-3 text-sm leading-relaxed text-muted-foreground">{text}</p></li>)}</ol>
-    <section className="border-t border-border py-5"><h2 className="text-lg font-bold">Now open a WhatsApp chat</h2><p className="mt-3 text-sm leading-relaxed text-muted-foreground">The floating Riff icon should stay above the chat while the service is running. Tap it to request replies from visible messages. Tap a suggestion to add it to the message box; you press Send yourself. The same process applies to Instagram and dating apps when their chat screen allows accessibility access.</p><p className="mt-3 text-sm leading-relaxed text-muted-foreground">An internet connection is required. Some apps hide their messages or block text insertion. If that happens, copy and paste the chat into Riffli or upload a screenshot, then copy your chosen reply back.</p></section>
-    <section className="border-t border-border py-5"><h2 className="text-lg font-bold">If the icon doesn't appear</h2><ul className="mt-3 list-disc space-y-3 pl-5 text-sm leading-relaxed text-muted-foreground"><li>Return to Settings → Permissions and check overlay and accessibility access, then restart Floating Riff.</li><li>On some phones, allow Auto-start or Unrestricted battery use in Android's app settings. The labels vary by manufacturer.</li><li>If Android blocks a sideloaded app's accessibility toggle, open Android Settings → Apps → Riffli → the three-dot menu → Allow restricted settings, if available. Only do this for your own trusted APK.</li><li>If the app shows the wrong version or replies fail, check RIFFLI_URL, publish the latest changes, then rerun the GitHub workflow.</li></ul><p className="mt-4 rounded-xl bg-butter p-4 text-sm font-medium leading-relaxed">Actual permissions, chat reading and insertion still need testing on your phone. Compatibility with every app or Android version is not guaranteed.</p></section>
-    <Button asChild variant="tactile" className="h-12 w-full"><Link to="/setup">Open Floating Riff setup</Link></Button>
-    <a href="https://docs.lovable.dev/integrations/github" target="_blank" rel="noreferrer" className="mt-5 flex items-center justify-center gap-2 text-sm text-muted-foreground">Lovable GitHub guide<ExternalLink className="size-3" /></a>
-  </Shell>;
+  return (
+    <Shell>
+      <div className="rt-settings">
+        <Link to="/you" className="inline-flex items-center gap-2 py-2 font-semibold">
+          <ArrowLeft size={18} /> Settings
+        </Link>
+        <header>
+          <h1>Using Riffli</h1>
+          <Character red size={50} />
+        </header>
+        <Link to="/setup" className="rt-next">
+          Open permission guide
+        </Link>
+        <div className="rt-rows">
+          {faq.map(([title, copy], i) => (
+            <details key={title} open={i === 1}>
+              <summary>
+                {title}
+                <ChevronDown size={17} />
+              </summary>
+              <p>{copy}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </Shell>
+  );
 }

@@ -1,8 +1,5 @@
-import happy from "@/assets/riff-happy.webp.asset.json";
-import thinking from "@/assets/riff-thinking.webp.asset.json";
-import wink from "@/assets/riff-wink.webp.asset.json";
-import sleep from "@/assets/riff-sleep.webp.asset.json";
-import pro from "@/assets/riff-pro.webp.asset.json";
+import bloom from "../../android/app/src/main/res/drawable-nodpi/riff_bloom.webp";
+import arrow from "../../android/app/src/main/res/drawable-nodpi/riff_arrow.webp";
 import whatsapp from "@/assets/whatsapp-icon.png.asset.json";
 import whatsappBiz from "@/assets/whatsapp-business-icon.png.asset.json";
 import instagram from "@/assets/instagram-icon.png.asset.json";
@@ -25,13 +22,29 @@ import aisle from "@/assets/aisle-icon.png.asset.json";
 import badoo from "@/assets/badoo-icon.png.asset.json";
 import okcupid from "@/assets/okcupid-icon.png.asset.json";
 
-const MASCOT_URLS = [happy.url];
+const MASCOT_URLS = [bloom, arrow];
 const ICON_URLS = [
-  thinking.url, wink.url, sleep.url, pro.url,
-  whatsapp.url, instagram.url, gmail.url, tinder.url, bumble.url, hinge.url,
-  telegram.url, linkedin.url, xIcon.url, snapchat.url, discord.url, slack.url,
-  facebook.url, messenger.url, teams.url, signal.url, gMessages.url,
-  whatsappBiz.url, aisle.url, badoo.url, okcupid.url,
+  whatsapp.url,
+  instagram.url,
+  gmail.url,
+  tinder.url,
+  bumble.url,
+  hinge.url,
+  telegram.url,
+  linkedin.url,
+  xIcon.url,
+  snapchat.url,
+  discord.url,
+  slack.url,
+  facebook.url,
+  messenger.url,
+  teams.url,
+  signal.url,
+  gMessages.url,
+  whatsappBiz.url,
+  aisle.url,
+  badoo.url,
+  okcupid.url,
 ];
 
 let started = false;
@@ -39,6 +52,8 @@ let started = false;
 /** Warms browser/WebView image cache so Riff characters & app icons render instantly with zero pop-in. */
 export function preloadCoreAssets(): void {
   if (started || typeof window === "undefined") return;
+  // Avoid competing with the first tour photograph for bandwidth on a fresh install.
+  if (!localStorage.getItem("riffli-state-v1")) return;
   started = true;
   // Priority 1: First onboarding pose immediately
   for (const url of MASCOT_URLS) {
@@ -57,8 +72,11 @@ export function preloadCoreAssets(): void {
     }
   };
   if ("requestIdleCallback" in window) {
-    (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
-      .requestIdleCallback(warmIcons, { timeout: 2200 });
+    (
+      window as Window & {
+        requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void;
+      }
+    ).requestIdleCallback(warmIcons, { timeout: 2200 });
   } else {
     setTimeout(warmIcons, 120);
   }

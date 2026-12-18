@@ -27,7 +27,56 @@ public final class AssistantTest {
         route("open Instagram then search for Ronaldo", PLAN);
         route("open YouTube and search for welding animation", PLAN);
         route("take a screenshot", SCREENSHOT);
+        route("Where is the search button?", GUIDE);
+        route("long press photo album", LONG_PRESS);
+        route("drag Project A to Folder B", DRAG);
+        route("drag Picture to Delete", ASK);
+        route("long press confirm payment", ASK);
+        route("tap Send money", ASK);
+        route("tap Share", ASK);
+        route("tap ऑर्डर भेजें", ASK);
+        route("tap મેસેજ મોકલો", ASK);
+        for (String x :
+                new String[] {
+                    "Instagram kholo search karo X aur top post kholo",
+                    "Open Instagram, search for coffee then open the first post",
+                    "Instagram pe coffee search karo aur first post kholo"
+                }) {
+            route(x, PLAN);
+            TaskPlan t = TaskPlan.parse(x);
+            check(
+                    t.goal == TaskPlan.Goal.OPEN_POST
+                            && (t.query.equals("coffee") || t.query.equals("x")),
+                    x + " " + t.query);
+        }
+        for (String x :
+                new String[] {
+                    "WhatsApp pe Rahul ka chat khol ke reply draft karo",
+                    "Open WhatsApp and search Rahul then draft a reply",
+                    "WhatsApp kholo aur Rahul search karo aur reply draft karo"
+                }) {
+            route(x, PLAN);
+            TaskPlan t = TaskPlan.parse(x);
+            check(t.goal == TaskPlan.Goal.DRAFT && t.query.equals("rahul"), x + " " + t.query);
+        }
+        route("WhatsApp pe Rahul ka chat khol ke reply draft karo and send it", ASK);
+        route("Open Instagram and search for otp then open the first post", ASK);
+        check(
+                TaskPlan.successfulLocal("Opened Gemini.")
+                        && !TaskPlan.successfulLocal("Couldn’t find it.")
+                        && !TaskPlan.successfulLocal("Task paused."),
+                "charge only completed actions");
         route("highlight Search", GUIDE);
+        route("જેમિની ખોલો", OPEN);
+        route("इंस्टाग्राम रील्स खोलो", REELS);
+        route("મારી રીલ્સ ગણો", START_COUNT);
+        route("જવાબ લખો", REPLY);
+        route("રોકો", STOP);
+        check(Commands.parse("व्हाट्सऐप खोलो").arg.equals("whatsapp"), "Hindi app name");
+        check(
+                ScreenContext.forReply(false, "com.whatsapp", "Search • Chats • Status", "", "")
+                        .equals("empty"),
+                "unverified inbox is not a DM");
         route("how do I open Blinkit and search for water?", ASK);
         TaskPlan a1 =
                 TaskPlan.parse(
@@ -168,6 +217,29 @@ public final class AssistantTest {
         route("draft a caption", ASK);
         check(!Commands.screenNeeded("What is a torque wrench?"), "no unrelated capture");
         check(Commands.screenNeeded("Explain this post"), "explicit screen");
+        check(
+                VoiceRules.fromGrammar("hey riff open blink it").equals("hey riff open blinkit"),
+                "Blinkit name");
+        check(VoiceRules.fromGrammar("open watts app").equals("open whatsapp"), "WhatsApp name");
+        check(
+                VoiceRules.fromGrammar("open linkedin").equals("open linkedin"),
+                "LinkedIn independent");
+        check(
+                !VoiceRules.fast(VoiceRules.fromGrammar("open blink it [unk]")),
+                "multi-step needs full transcription");
+        check(
+                VoiceRules.fromGrammar("scroll to start").equals("scroll top"),
+                "scroll up without stop conflict");
+        check(VoiceRules.fast("open gemini"), "local Gemini grammar");
+        check(VoiceRules.direct("open gemini", false, 0.98), "local navigation");
+        check(!VoiceRules.direct("open gemini", true, 0.99), "ignore media");
+        check(!VoiceRules.direct("open gemini", false, 0.40), "reject uncertain direct");
+        check(!VoiceRules.direct("add to cart", false, 1.0), "require wake for shopping");
+        check(
+                Shortcuts.parse("learn shortcut focus equals open youtube")
+                        .target
+                        .equals("open youtube"),
+                "spoken equals");
         check(VoiceRules.WAKE.matcher("hey riff scroll").find(), "wake");
         check(!VoiceRules.WAKE.matcher("reel says hey riff").find(), "no partial wake");
         check(

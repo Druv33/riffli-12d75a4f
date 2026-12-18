@@ -65,6 +65,7 @@ beforeEach(() => {
 describe("credit checks and trusted execution", () => {
   for (const payload of [
     { action: "balance" },
+    { action: "charge" },
     { action: "transcribe", wav: "invalid" },
     { mode: "reply", text: "Hey" },
     { mode: "assistant", custom: "hello", stepNumber: 5, isContinuation: true },
@@ -131,7 +132,8 @@ describe("credit checks and trusted execution", () => {
     expect(probe.headers.get("Cache-Control")).toBe("no-store");
     const v = await probe.json();
     expect(v.product).toBe("riffli");
-    expect(v.protocol).toBe(24);
+    expect(v.protocol).toBe(27);
+    expect(v.version).toBe("3.0.0");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });
@@ -201,6 +203,13 @@ describe("credit checks and trusted execution", () => {
     }
     expect(charges.size).toBe(2);
     expect((await request(args)).status).toBe(402);
+  });
+  it("reserves exactly one unit for a native local task with the authenticated account", async () => {
+    balance = 3;
+    const response = await request({ action: "charge", userId: "untrusted", cost: 0 });
+    expect(response.status).toBe(200);
+    expect(balance).toBe(2);
+    expect([...charges][0]).toMatch(/^test:/);
   });
   it("refunds partial reservations on insufficient credits", async () => {
     balance = 2;

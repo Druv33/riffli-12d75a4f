@@ -10,7 +10,21 @@ final class TaskPlan {
     final String app, query, preference;
     final boolean cart;
 
+    enum Goal {
+        SEARCH,
+        OPEN_POST,
+        DRAFT
+    }
+
+    final Goal goal;
+    static final String IG = "com.instagram.android", WA = "com.whatsapp";
+
     private TaskPlan(String app, String query, boolean add, String pref) {
+        this(app, query, add, pref, Goal.SEARCH);
+    }
+
+    private TaskPlan(String app, String query, boolean add, String pref, Goal goal) {
+        this.goal = goal;
         this.app = app;
         this.query = query;
         cart = add;
@@ -39,6 +53,94 @@ final class TaskPlan {
                     "^(.+?) (?:search|dhundo|find|सर्च|खोजो)(?: karo| kar do| करना| करो| karna|"
                             + " karke)?$");
 
+    private static final String JOIN = "(?:and |then |aur |phir |और |फिर )*";
+    private static final String OPEN = "(?:(?:open|launch|start|kholo|खोलो) )?";
+    private static final String AT = " (?:(?:kholo|open karo|pe|par|mein|mai|में|खोलो) )?" + JOIN;
+    private static final String FIND = "(?:search|find|dhundo|खोजो|सर्च)(?: for| karo| करो)? ";
+    private static final Pattern POST =
+            Pattern.compile(
+                    "^"
+                            + OPEN
+                            + "(?:instagram|insta|इंस्टाग्राम)"
+                            + AT
+                            + "(.{1,110}?) "
+                            + JOIN
+                            + "(?:(?:open|show|खोलो) (?:the )?)?(?:top|first|pehli|पहली)"
+                            + " (?:post|पोस्ट)(?: kholo| open karo| खोलो)?$");
+    private static final Pattern DRAFT =
+            Pattern.compile(
+                    "^"
+                            + OPEN
+                            + "(?:whatsapp|whats app|व्हाट्सएप)"
+                            + AT
+                            + "(.{1,110}?) "
+                            + JOIN
+                            + "(?:draft (?:a |the )?reply|reply draft(?: karo| kar do)?|रिप्लाई"
+                            + " ड्राफ्ट करो)$");
+
+    static boolean safeLabel(String label) {
+        if (label == null || !label.matches("[\\p{L}\\p{M}0-9 @._-]{1,65}")) return false;
+        String t = label.toLowerCase(Locale.ROOT).replace('_', ' ');
+        return !t.matches(
+                        ".*(?:password|secret|passcode|verification|otp|security"
+                            + " code|cvv|bank|pay|purchase|buy|subscribe|checkout|cart|send|post"
+                            + " button|publish|upload|withdraw|submit|delete|remove|approve|confirm|agree|allow|grant|log"
+                            + " in|sign in|install|unlock|transfer|place"
+                            + " order|continue|reject|block|report|unfollow|donate|accept|decline|authorize|archive|backup|reset|permission|trash|uninstall|restore|share|भेज|भुगतान|हटाएं|મોકલ|ચૂકવ).*")
+                && !t.matches(
+                        ".*\\b(?:pin|buy|like|follow|call|post|order|done|ok|yes|no|next|cancel|connect|join|subscribe|apply|download|erase|reset)\\b.*");
+    }
+
+    private static TaskPlan extended(String s) {
+        Matcher m = POST.matcher(s);
+        boolean media = m.matches();
+        if (!media) m = DRAFT.matcher(s);
+        if (!m.matches()) return null;
+        String part = m.group(1).trim();
+        if (media
+                && !s.matches(
+                        ".*(?:open (?:the )?(?:top|first|pehli)|show (?:the )?(?:top|first)|post"
+                            + " (?:kholo|open karo)|पोस्ट खोलो).*"))
+            return null;
+        boolean search =
+                part.matches("^" + FIND + ".+")
+                        || part.matches(".+ (?:search|dhundo|सर्च|खोजो)(?: karo| करो)?");
+        if (!media)
+            part =
+                    part.replaceFirst(
+                            "(?: (?:ka|ki|की|का))? (?:chat|चैट)(?: (?:khol ke|khol kar|kholo|open"
+                                + " karo|खोलो|खोलकर))?$",
+                            "");
+        if (media && !search) return null;
+        String q =
+                part.replaceFirst("^" + FIND, "")
+                        .replaceFirst(" (?:search|dhundo|सर्च|खोजो)(?: karo| करो)?$", "")
+                        .trim();
+        if (!safeLabel(q)
+                || q.matches(
+                        ".*\\b(?:and|then|aur|phir|never|not|don"
+                            + " t|open|kholo|search|draft|chat|no)\\b.*"))
+            return null;
+        return new TaskPlan(
+                media ? "instagram" : "whatsapp",
+                q,
+                false,
+                "",
+                media ? Goal.OPEN_POST : Goal.DRAFT);
+    }
+
+    static boolean successfulLocal(String result) {
+        if (result == null || result.isEmpty()) return false;
+        return result.matches(
+                "(?s)^(?:[+-]?[0-9]+(?:\\.[0-9]+)?$|(?:Opened |Submitted |Entered |Found |Requested"
+                    + " |Tapped |Swiped |Long pressed |Dragged |Counting from |Auto-scroll · |Draft"
+                    + " inserted|Screenshot saved|Done\\.|Selected the video tab|Asked Clock |Alarm"
+                    + " set |Home requested|Back requested|Recent apps requested|Browser"
+                    + " requested|Audio muted|Audio unmuted|Playback control sent|Spotify request"
+                    + " sent|YouTube search requested|Played |Moved |Saved shortcut|Learned"
+                    + " |Removed shortcut|No job search field here\\. Requested ).*)");
+    }
+
     static TaskPlan review(String lastQuery) {
         if (lastQuery == null || lastQuery.isEmpty() || lastQuery.length() > 140) return null;
         return new TaskPlan("blinkit", lastQuery, true, "");
@@ -53,6 +155,12 @@ final class TaskPlan {
                         .trim()
                         .replaceAll("[.]$", "")
                         .replaceAll("\\bblink it\\b|ब्लिंकिट", "blinkit");
+        TaskPlan extra = extended(s);
+        if (extra != null) return extra;
+        if (s.matches(
+                ".*(?:draft (?:a )?reply|reply draft|first post|top post|pehli post|पहली"
+                    + " पोस्ट|रिप्लाई ड्राफ्ट).*"))
+            return null;
         if (!s.matches(".*(?:search|find |dhundo|look for|खोजो|सर्च).*")
                 || s.matches(
                         "^(?:why|how|do not|don't|what|write|explain|can i|tell me|describe|type)"
@@ -104,7 +212,7 @@ final class TaskPlan {
         if (!search.matches()) return null;
         String query =
                 search.group(1)
-                        .replaceFirst("^(?:for |a |an |the )", "")
+                        .replaceFirst("^(?:for |a |an |the |karo |करो )", "")
                         .replaceFirst(" (?:karo|kar do|करो)$", "")
                         .trim()
                         .replace("waterbottle", "water bottle");

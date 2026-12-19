@@ -155,9 +155,10 @@ describe("credit checks and trusted execution", () => {
       language: "Auto",
     });
     expect(res.status).toBe(200);
-    expect(gateway.structuredAnswer.mock.calls[0]?.[0].brief).toContain(
-      "Honor the user's explicit target translation language first",
-    );
+    const input = gateway.structuredAnswer.mock.calls[0]?.[0];
+    expect(input.schema.properties.suggestions).toMatchObject({ minItems: 1, maxItems: 1 });
+    expect(input.instructions).toContain("suggestions[0].text");
+    expect(input.brief).toContain("Honor the user's explicit target translation language first");
   });
   it("distinguishes a public feed from a personal message", async () => {
     balance = 1;

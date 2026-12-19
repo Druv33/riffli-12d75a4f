@@ -48,3 +48,15 @@
 @media(max-height:720px){.rb-garden section{padding-top:12px}.rb-stage{width:min(100%,41dvh)}.rb-garden h1{font-size:clamp(32px,9.8vw,42px)}.rb-garden p{margin-top:9px;font-size:15px}.rb-garden footer{margin-top:3px}}
 @media(prefers-reduced-motion:reduce){.rb-stage *{animation:none!important}.rb-trail,.rb-rays,.rb-seed{display:none}}
 .rt-shell .riff-choice{width:100%;height:54px;font-size:15px;border-radius:18px}
+
+.rb-garden .rb-slide{
+ background:linear-gradient(168deg,#ffffffc9 2%,#fffcf180 43%,#ffecd99e 70%,#fff8d7a8);
+ backdrop-filter:blur(20px) saturate(1.45);-webkit-backdrop-filter:blur(20px) saturate(1.45);
+ box-shadow:inset 0 2px 1px #fffffff2,inset 1px -2px 3px #fff8e3de,inset 0 -7px 13px #ca4b251e,0 0 0 1px #cd793729,0 10px 26px #ac422328;
+ color:#542317
+}
+.rb-slide>span{text-shadow:0 1px 1px #fff9; font-weight:730}
+.rb-slide>span svg{color:#a8401d}
+.rb-slide:after{content:"";pointer-events:none;position:absolute;inset:2px;border-radius:inherit;box-shadow:inset 0 1px 0 #fffc,inset 0 -1px 1px #fff7;z-index:2}
+.rb-track div{background:linear-gradient(112deg,#ed4c4a 0%,#ff7855 38%,#ffad49 74%,#ffe976);box-shadow:inset 0 4px 5px #fff7,inset 0 -4px 5px #bb31202b,0 0 15px #ff9e43}
+.rb-sun{background:radial-gradient(circle at 37% 19%,#fffde9,#ffdf73 41%,#ffa728 87%);box-shadow:inset 0 2px 3px white,inset 0 -2px 4px #ff8d2c,0 3px 9px #b545205e,0 0 0 1px #fff6ce}

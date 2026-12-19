@@ -1,3 +1,4 @@
+import { playPrice } from "@/lib/play-price";
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -7,7 +8,12 @@ import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { CREDIT_PACKS, useAccount, useRefreshAccount, type CreditPack } from "@/lib/account";
 import { useAuth } from "@/lib/auth";
-import { PlayBilling, isAndroidApp, type PlayPurchaseResult } from "@/lib/native";
+import {
+  PlayBilling,
+  isAndroidApp,
+  type PlayPurchaseResult,
+  type PlayProductInfo,
+} from "@/lib/native";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/pro")({
@@ -36,8 +42,9 @@ function Credits() {
   const account = useAccount();
   const refresh = useRefreshAccount();
   const [busy, setBusy] = useState<CreditPack | null>(null);
-  const [cur, setCur] = useState<CurrencyCode>(() => detectLocalCurrency());
-  const [playPrices, setPlayPrices] = useState<Record<string, string>>({});
+  const [cur, setCur] = useState<CurrencyCode>("INR");
+  useEffect(() => setCur(detectLocalCurrency()), []);
+  const [playPrices, setPlayPrices] = useState<Record<string, PlayProductInfo>>({});
 
   const verifyAndConsume = useCallback(
     async (purchase: PlayPurchaseResult, token: string, silent = false) => {
@@ -91,10 +98,10 @@ function Credits() {
     PlayBilling.getProducts({ productIds: ids })
       .then(({ products }) => {
         if (!active || !products) return;
-        const map: Record<string, string> = {};
+        const map: Record<string, PlayProductInfo> = {};
         for (const p of products) {
           if (p.productId && p.formattedPrice) {
-            map[p.productId] = p.formattedPrice;
+            map[p.productId] = p;
           }
         }
         setPlayPrices(map);
@@ -146,7 +153,29 @@ function Credits() {
     setBusy(packId);
     haptic(25);
     try {
+      const { products } = await PlayBilling.getProducts({ productIds: [pack.playProductId] });
+      const fresh = products.find((it) => it.productId === pack.playProductId);
+      if (!fresh?.formattedPrice)
+        throw new Error("Price unavailable. Reopen Google Play and try again.");
+      setPlayPrices((old) => ({ ...old, [pack.playProductId]: fresh }));
+      const previous = playPrices[pack.playProductId]?.formattedPrice;
+      const price = playPrice(fresh, REGIONAL_PRICES.INR[pack.id], REGIONAL_PRICES[cur][pack.id]);
+      if (price.mismatch || previous !== fresh.formattedPrice) {
+        const notice = price.mismatch ? "India list price " + price.list + ". " : "";
+        if (
+          !window.confirm(
+            notice +
+              "Google Play is quoting " +
+              fresh.formattedPrice +
+              " for " +
+              pack.credits +
+              " credits. Continue to checkout?",
+          )
+        )
+          return;
+      }
       const purchase = await PlayBilling.purchase({
+        expectedPrice: fresh.formattedPrice,
         productId: pack.playProductId,
         obfuscatedAccountId: userId,
       });
@@ -255,7 +284,15 @@ function Credits() {
       <div className="mt-4 space-y-5">
         {CREDIT_PACKS.map((pack) => {
           const fallbackPrice = REGIONAL_PRICES[cur][pack.id];
-          const displayPrice = playPrices[pack.playProductId] || fallbackPrice;
+          const {
+            list: displayPrice,
+            checkout,
+            mismatch,
+          } = playPrice(
+            playPrices[pack.playProductId],
+            REGIONAL_PRICES.INR[pack.id],
+            fallbackPrice,
+          );
           return (
             <article
               key={pack.id}
@@ -280,8 +317,18 @@ function Credits() {
                     {pack.name} · {pack.note}
                   </p>
                 </div>
-                <p className="text-2xl font-black">{displayPrice}</p>
+                <div className="text-right">
+                  {mismatch && (
+                    <span className="block text-xs font-semibold">India list price</span>
+                  )}
+                  <p className="text-2xl font-black">{displayPrice}</p>
+                </div>
               </div>
+              {mismatch && (
+                <p className="mt-2 text-sm font-semibold">
+                  Google Play currently quotes {checkout}. Check this price before buying.
+                </p>
+              )}
               <Button
                 variant="ghost"
                 disabled={!!busy}
@@ -290,7 +337,9 @@ function Credits() {
               >
                 {busy === pack.id
                   ? "Opening Google Play…"
-                  : `Buy ${pack.credits} credits · ${displayPrice}`}
+                  : mismatch
+                    ? "Review Play price · " + checkout
+                    : `Buy ${pack.credits} credits · ${displayPrice}`}
               </Button>
             </article>
           );

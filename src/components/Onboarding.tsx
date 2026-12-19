@@ -164,7 +164,7 @@ function RadioGroup({
 
 export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
   const existing = useStore();
-  const [intro, setIntro] = useState(true);
+  const [intro, setIntro] = useState(!signedIn || !!onExit);
   const [step, go] = useState(0);
   const [goals, setGoals] = useState<string[]>(() =>
     onExit ? scenes.filter((s) => s.title === existing.focus).map((s) => s.key) : [],
@@ -507,8 +507,8 @@ export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
                   <div>
                     <strong>Assistant</strong>
                     <p>
-                      Tap the coral arrow or choose Assistant. Type a question, or say “Hey Riff”
-                      after voice setup.
+                      Tap the coral arrow or choose Assistant. Type a question or tap the mic to
+                      speak without a wake word.
                     </p>
                   </div>
                 </div>

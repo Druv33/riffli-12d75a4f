@@ -25,19 +25,20 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function hasStoredAuthToken(): boolean {
-  if (typeof window === "undefined") return false;
+// Used only to order already stored credentials. Supabase verifies each restored session.
+function tokenTime(token: string, userId: string) {
   try {
-    return Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+    const payload = JSON.parse(atob(token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")));
+    return payload.sub === userId && typeof payload.iat === "number" ? payload.iat : -1;
   } catch {
-    return false;
+    return -1;
   }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  // Show Onboarding instantly (0ms) on fresh installs without waiting for getSession()
-  const [loading, setLoading] = useState<boolean>(() => hasStoredAuthToken());
+  // Keep the server render and the first hydrated frame identical while session recovery runs.
+  const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
   const signingOutRef = useRef(false);
   const syncingFromNativeRef = useRef(false);
@@ -49,14 +50,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     const safetyTimer = window.setTimeout(() => {
       if (mounted) setLoading(false);
-    }, 1800);
+    }, 10000);
 
     const syncFromNativeIfNewer = async (currentSession: Session | null) => {
       if (!isAndroidApp() || signingOutRef.current || syncingFromNativeRef.current) return;
       syncingFromNativeRef.current = true;
       try {
         const nativeTokens = await Riff.getAuthTokens();
-        if (!nativeTokens.accessToken || !nativeTokens.refreshToken) return;
+        if (
+          !mounted ||
+          signingOutRef.current ||
+          !nativeTokens.accessToken ||
+          !nativeTokens.refreshToken
+        )
+          return;
+        if (
+          currentSession &&
+          tokenTime(nativeTokens.accessToken, currentSession.user.id) <=
+            tokenTime(currentSession.access_token, currentSession.user.id)
+        ) {
+          if (currentSession.refresh_token !== nativeTokens.refreshToken)
+            pushToNative(currentSession);
+          return;
+        }
         // If native RiffBubbleService rotated the refresh token in the background,
         // adopt the fresh pair so Supabase never logs the WebView out.
         if (!currentSession || currentSession.refresh_token !== nativeTokens.refreshToken) {
@@ -90,9 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!mounted) return;
         if (data.session) {
           setSession(data.session);
-          setLoading(false);
-          // Check if native background service holds a newer rotated refresh token
           await syncFromNativeIfNewer(data.session);
+          if (mounted) setLoading(false);
         } else {
           // Try recovering session from native SharedPreferences before showing login
           await syncFromNativeIfNewer(null);
@@ -115,8 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (next) {
           setSession(next);
           setLoading(false);
-          pushToNative(next);
-        } else if (event === "INITIAL_SESSION") {
+          if (event !== "INITIAL_SESSION") pushToNative(next);
+        } else if (event === "INITIAL_SESSION" && !isAndroidApp()) {
           setLoading(false);
         }
       } else if (event === "SIGNED_OUT") {

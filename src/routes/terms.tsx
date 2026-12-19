@@ -59,7 +59,7 @@ function Terms() {
           Assistant answers cost 1 to 3 credits depending on the task. A short answer typically
           costs 1 credit. A Gmail or WhatsApp draft costs 2 credits. Research or a complex analysis
           can cost 3. Image tools use 1 to 3 credits. Local navigation and voice input have no
-          separate charge on version 3.0.3. A failed generation triggers a refund request.
+          separate charge on version 3.0.4. A failed generation triggers a refund request.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>
@@ -76,12 +76,12 @@ function Terms() {
         <p>
           Riffli checks the current app and available controls to display the floating assistant.
           User requests can read visible text, capture the current app window, insert drafts or
-          trigger specific gestures. The optional Reel counter observes local feed changes. In
-          hands-free mode the microphone listens locally for “Hey Riff” in Assistant on enabled
-          screens, even with the panel closed. Switching to Reply pauses audio capture. Share screen
-          requests a separate Android grant to attach one still for review. After detection, a
-          command clip may be sent for transcription. Use the notification or say “Hey Riff, stop
-          listening” to stop voice. Review your drafts before sending.
+          trigger specific gestures. The optional Reel counter observes local feed changes. In a
+          voice session, short clips can go to Gemini for transcription without a wake word. The
+          microphone can stay active with the panel closed for up to 45 seconds in the current app.
+          Switching to Reply or locking stops it. Stop from the notification or the mic. Voice +
+          screen requests Android permission for one still and one spoken question. Review form
+          entries, cart selections and drafts before continuing.
         </p>
 
         <h2>Third-party apps</h2>

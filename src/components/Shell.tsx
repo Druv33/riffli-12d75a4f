@@ -50,6 +50,7 @@ export function Chip({
     <Button
       variant="ghost"
       type="button"
+      aria-pressed={active}
       onClick={() => {
         haptic(10);
         onClick?.();

@@ -78,20 +78,17 @@ function Privacy() {
             Microphone and voice commands
           </h2>
           <p className="mt-1">
-            Tapping Mic starts one command through your Android speech service. Depending on your
-            device settings, the service may process audio online. Interim words appear for review.
-            Riffli acts on the final phrase. You can cancel before you finish speaking. If you
-            choose hands-free mode, an Android microphone foreground service listens for “Hey Riff”
-            locally while your floating assistant is active on enabled screens. A short command clip
-            after detection may be sent for transcription through our server to Google Gemini. The
-            microphone buffer is held in memory. Nearby voices can trigger a match. Some local
-            navigation commands also work without the wake phrase when media is paused. Switching to
-            Reply, locking or leaving enabled screens pauses audio capture. It can resume after
-            unlocking on enabled screens, including your Home screen. Stop from the voice
-            notification, type “stop listening” or turn off the bubble. An explicit shopping request
-            can open an app, search and show matching items. An Add action requires a selection.
-            Checkout and payment stay with you. Navigation shortcuts you explicitly teach are kept
-            locally until forgotten, signed out or app data is cleared.
+            In Assistant, you can start a 45-second microphone session in the current enabled app. A
+            foreground notification stays visible. Riffli sends short speech clips to Google Gemini
+            through our server for transcription without requiring a wake word. Nearby voices can
+            trigger commands. Playback may pause. Stop with the mic, notification, or “stop
+            listening”. Switching to Reply, locking, or changing apps ends the session. Hold the mic
+            to speak once through Android’s speech service, which may process audio online. Voice +
+            screen requests a single still with Android’s consent and uses it with your spoken
+            question. Form entries require review and are never submitted by Riffli. An explicit
+            shopping request can open an app, search and show matching items. An Add action requires
+            a selection. Checkout and payment stay with you. Navigation shortcuts you explicitly
+            teach are kept locally until forgotten, signed out or app data is cleared.
           </p>
         </section>
 
@@ -117,7 +114,7 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on
-            the task. Voice input and local navigation have no separate charge on version 3.0.3.
+            the task. Voice input and local navigation have no separate charge on version 3.0.4.
             Hands-free listening and some ongoing tools need a positive balance. Failed generations
             trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>

@@ -141,7 +141,6 @@ export function You() {
     <div className="rt-settings">
       <header>
         <h1>Settings</h1>
-        <span>{phone.status?.version ? "v" + phone.status.version : "Riffli"}</span>
       </header>
       <div className="flex items-center gap-3">
         {avatar ? (

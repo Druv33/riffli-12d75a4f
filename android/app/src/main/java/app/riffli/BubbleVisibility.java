@@ -49,6 +49,12 @@ public final class BubbleVisibility {
         return Math.max(inset, Math.min(available - inset - measured, centered));
     }
 
+    // A running foreground service can outlive its WindowManager attachment.
+    static boolean recover(boolean enabled, boolean unlocked, boolean own, boolean shown,
+                           boolean dismissed, long idleMs) {
+        return enabled && unlocked && !own && !shown && !dismissed && idleMs >= 1800;
+    }
+
     private boolean pending;
 
     public boolean shouldScheduleHide() {

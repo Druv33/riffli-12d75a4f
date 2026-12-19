@@ -22,6 +22,9 @@ export type NativeAppControl = {
 export type InstalledAppInfo = { name: string; packageName: string; icon: string };
 
 type RiffNative = {
+  readClipboard(): Promise<{ text: string }>;
+  writeClipboard(o: { text: string }): Promise<void>;
+  systemChrome(o: { photo: boolean }): Promise<void>;
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
@@ -85,7 +88,11 @@ export type PlayPurchaseResult = {
 
 type PlayBillingNative = {
   getProducts(o: { productIds: string[] }): Promise<{ products: PlayProductInfo[] }>;
-  purchase(o: { productId: string; obfuscatedAccountId?: string }): Promise<PlayPurchaseResult>;
+  purchase(o: {
+    productId: string;
+    expectedPrice: string;
+    obfuscatedAccountId?: string;
+  }): Promise<PlayPurchaseResult>;
   consumePurchase(o: { purchaseToken: string }): Promise<{ ok: boolean; purchaseToken: string }>;
   getPendingPurchases(): Promise<{ purchases: PlayPurchaseResult[] }>;
 };

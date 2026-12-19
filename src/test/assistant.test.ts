@@ -129,7 +129,7 @@ describe("credit checks and trusted execution", () => {
     const v = await probe.json();
     expect(v.product).toBe("riffli");
     expect(v.protocol).toBe(27);
-    expect(v.version).toBe("3.0.3");
+    expect(v.version).toBe("3.0.4");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });
@@ -157,6 +157,17 @@ describe("credit checks and trusted execution", () => {
     });
     expect((await res.json()).suggestions).toHaveLength(3);
     expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain("public post");
+    expect(balance).toBe(0);
+  });
+  it("returns three copy-only suggestions for a note without inventing a sender", async () => {
+    balance = 1;
+    expect((await request({ mode: "reply", replyContext: "note", text: "" })).status).toBe(422);
+    expect(balance).toBe(1);
+    const res = await request({ mode: "reply", replyContext: "note", text: "Kal milte hain?" });
+    expect((await res.json()).suggestions).toHaveLength(3);
+    expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain(
+      "unknown authorship",
+    );
     expect(balance).toBe(0);
   });
   it("checks empty drafts and supports a topic on Home", async () => {

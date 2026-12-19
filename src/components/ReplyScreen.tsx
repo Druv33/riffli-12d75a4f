@@ -1,3 +1,4 @@
+import { copyText, readClipboard } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -113,8 +114,8 @@ export function ReplyScreen() {
           images: image ? [image] : undefined,
           platform: s.platform,
           goal,
-          tone: profile?.tone ?? s.style,
-          language: profile?.language ?? "Auto",
+          tone: s.style !== "Auto" ? s.style : (profile?.tone ?? "Auto"),
+          language: profile?.language ?? s.language ?? "Auto",
           replyLength: profile?.length ?? s.length,
           emojiStyle: profile?.emoji ?? s.emoji,
           formality: s.formality,
@@ -163,6 +164,16 @@ export function ReplyScreen() {
         return;
       }
       setResult(r);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          document.getElementById("riffli-replies")?.scrollIntoView({
+            block: "start",
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          });
+        }),
+      );
       setMood("success");
       haptic(20);
       refreshAccount();
@@ -207,14 +218,25 @@ export function ReplyScreen() {
   };
   const paste = async () => {
     try {
-      setText(await navigator.clipboard.readText());
+      const value = await readClipboard();
+      if (!value.trim()) {
+        toast("Copy a message first");
+        return;
+      }
+      setText(value);
       haptic();
     } catch {
-      toast("Allow clipboard access, or long-press to paste");
+      document.querySelector<HTMLTextAreaElement>(".reply-home textarea")?.focus();
+      toast("Hold the text box and choose Paste");
     }
   };
   const copy = async (t: string) => {
-    await navigator.clipboard.writeText(t);
+    try {
+      await copyText(t);
+    } catch {
+      toast.error("Couldn’t copy. Hold the reply to select it.");
+      return;
+    }
     haptic(25);
     setMood("wink");
     toast.success("Copied! Make it yours.");
@@ -235,7 +257,7 @@ export function ReplyScreen() {
     );
 
   return (
-    <div className="space-y-5">
+    <div className="reply-home">
       <header className="flex items-center justify-between">
         <span className="font-display text-2xl font-bold">riffli</span>
         <Link
@@ -257,10 +279,20 @@ export function ReplyScreen() {
           </p>
         </div>
       </div>
-      <div className="composer-surface rounded-[22px] p-4">
+      <div className="reply-composer composer-surface rounded-[22px] p-4">
         <div className="mb-2 flex items-center gap-2">
           <PlatformPicker />
-          {profile?.tone && (
+          {text && (
+            <button
+              aria-label="Clear message"
+              type="button"
+              className="reply-clear ml-auto"
+              onClick={() => setText("")}
+            >
+              <X size={16} />
+            </button>
+          )}
+          {profile?.tone && profile.tone !== "Auto" && s.style === "Auto" && (
             <span className="text-xs font-bold text-muted-foreground">{profile.tone}</span>
           )}
         </div>
@@ -290,7 +322,7 @@ export function ReplyScreen() {
             </Button>
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="reply-tools flex gap-2">
           <Button
             variant="ghost"
             onClick={paste}
@@ -330,8 +362,7 @@ export function ReplyScreen() {
         </div>
       </div>
       <>
-        {" "}
-        <div className="flex items-center justify-between gap-3">
+        <div className="reply-goal flex items-center justify-between gap-3">
           <span className="section-label mb-0">I want Riff to</span>
           <SheetPicker
             title="Choose a smart action"
@@ -362,7 +393,7 @@ export function ReplyScreen() {
             />
           </div>
         )}
-        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        <div className="reply-tones -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
           {TONES.map((t) => (
             <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>
               {toneLabel(t, "Auto-tone")}
@@ -374,7 +405,7 @@ export function ReplyScreen() {
         variant="ghost"
         onClick={() => run()}
         disabled={m.isPending}
-        className="btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold"
+        className="reply-generate btn-3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold"
       >
         {m.isPending ? (
           <>
@@ -402,7 +433,7 @@ export function ReplyScreen() {
         </p>
       )}
       {result && result.suggestions.length > 0 && (
-        <section className="space-y-3 pt-1">
+        <section id="riffli-replies" aria-live="polite" className="scroll-mt-5 space-y-3 pt-1">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-black">
               {goal === "Summarize this screen"
@@ -499,7 +530,7 @@ export function ReplyScreen() {
           ))}
           {!result.offline && (
             <>
-              <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+              <div className="reply-tones -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
                 <Chip onClick={() => run()}>
                   <span className="flex items-center gap-1">
                     <RefreshCw className="size-3.5" />

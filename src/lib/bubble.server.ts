@@ -9,7 +9,7 @@ const img = z
   .max(1_500_000)
   .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/);
 const task = z.object({
-  replyContext: z.enum(["chat", "post", "draft"]).default("chat"),
+  replyContext: z.enum(["chat", "post", "draft", "note"]).default("chat"),
   mode: z.enum(["assistant", "reply"]),
   draftKind: z.enum(["gmail", "whatsapp"]).optional(),
   text: z.string().max(9000).default(""),
@@ -48,7 +48,7 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.3",
+    version: "3.0.4",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer"],
   });
 }
@@ -234,6 +234,13 @@ export async function handleBubble(request: Request) {
   if (assistant && /^\/(image|edit)\s/i.test(command) && d.images?.length)
     return fail(400, "Use the photo picker to attach a reference.");
   if (!assistant) {
+    if (d.replyContext === "note") {
+      if (!d.text.trim() || d.text.length > 2400 || d.images?.length || d.attachment)
+        return fail(422, "Select one visible text message.");
+      d.autoMemory = false;
+      d.language = "Auto";
+      d.goal = "Write three short, copy-ready responses to this note or topic.";
+    }
     if (d.replyContext === "draft") {
       if (!d.custom.trim()) return fail(422, "Describe the message you want to write.");
       d.text = d.custom.trim();

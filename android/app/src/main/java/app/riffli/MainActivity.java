@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
     @Override public void onResume() {
         super.onResume();
         foreground = true;
+        RiffAccessibilityService.enabledWindow = false;
+        RiffBubbleService.hideNow(this);
         RiffBubbleService.hideSetupGuideOverlay();
         RiffPlugin.notifyAppResumed();
     }
@@ -40,6 +42,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
+            getWindow().getDecorView().post(this::styleSystemBars);
             foreground = true;
             RiffBubbleService.hideSetupGuideOverlay();
             RiffPlugin.notifyAppResumed();
@@ -105,14 +108,23 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private boolean photoHeader;
+    void setPhotoHeader(boolean photo) {
+        photoHeader = photo;
+        styleSystemBars();
+    }
     private void styleSystemBars() {
         Window w = getWindow();
         int bg = Color.parseColor("#FFFBF5");
-        w.setStatusBarColor(bg);
+        int top = photoHeader ? Color.parseColor("#291E1B") : bg;
+        w.setStatusBarColor(top);
+        if (getBridge() != null && getBridge().getWebView() != null &&
+                getBridge().getWebView().getParent() instanceof android.view.View parent)
+            parent.setBackgroundColor(top);
         w.setNavigationBarColor(bg);
         WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(w, w.getDecorView());
         if (ctrl != null) {
-            ctrl.setAppearanceLightStatusBars(true);
+            ctrl.setAppearanceLightStatusBars(!photoHeader);
             ctrl.setAppearanceLightNavigationBars(true);
         }
     }

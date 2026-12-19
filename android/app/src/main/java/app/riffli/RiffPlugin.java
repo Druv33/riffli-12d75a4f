@@ -32,6 +32,45 @@ import java.util.Set;
 
 @CapacitorPlugin(name = "Riff")
 public class RiffPlugin extends Plugin {
+    @PluginMethod public void systemChrome(PluginCall call) {
+        Activity host = getActivity();
+        if (!(host instanceof MainActivity)) { call.reject("Activity unavailable"); return; }
+        host.runOnUiThread(() -> {
+            ((MainActivity) host).setPhotoHeader(Boolean.TRUE.equals(call.getBoolean("photo",false)));
+            call.resolve();
+        });
+    }
+
+    @PluginMethod public void readClipboard(PluginCall call) { clipboard(call, false); }
+    @PluginMethod public void writeClipboard(PluginCall call) { clipboard(call, true); }
+
+    private void clipboard(PluginCall call, boolean write) {
+        Activity activity = getActivity();
+        if (activity == null) { call.reject("Open Riffli first"); return; }
+        activity.runOnUiThread(() -> {
+            try {
+                Uri current = Uri.parse(getBridge().getWebView().getUrl());
+                Uri origin = Uri.parse(getBridge().getServerUrl());
+                if (!activity.hasWindowFocus() || !"https".equals(current.getScheme())
+                        || !current.getAuthority().equals(origin.getAuthority())) {
+                    call.reject("Open Riffli first"); return;
+                }
+                ClipboardManager manager = activity.getSystemService(ClipboardManager.class);
+                if (write) {
+                    String value = call.getString("text", "");
+                    if (value.isEmpty() || value.length() > 64000) { call.reject("Invalid size"); return; }
+                    manager.setPrimaryClip(ClipData.newPlainText("Riffli", value));
+                    call.resolve(); return;
+                }
+                ClipData clip = manager.getPrimaryClip();
+                CharSequence value = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+                JSObject result = new JSObject();
+                result.put("text", value == null ? "" : value.subSequence(0,Math.min(value.length(),6000)).toString());
+                call.resolve(result);
+            } catch (RuntimeException unavailable) { call.reject("Clipboard unavailable"); }
+        });
+    }
+
     public static String sharedText = null;
     private static RiffPlugin activePlugin = null;
 
@@ -182,6 +221,7 @@ public class RiffPlugin extends Plugin {
                 Intent launch=pm.getLaunchIntentForPackage(name);
                 if (launch!=null && launch.getComponent()!=null)
                     result.put("icon",drawableToDataUrl(pm.getActivityIcon(launch.getComponent())));
+                else result.put("icon", drawableToDataUrl(pm.getApplicationIcon(name)));
             }catch(Exception ignored){}
             call.resolve(result);
         }).start();
@@ -282,7 +322,7 @@ public class RiffPlugin extends Plugin {
         getContext().getSharedPreferences("riff", Context.MODE_PRIVATE).edit()
             .remove("accessToken")
             .remove("refreshToken")
-            .remove("userId").remove("voiceConsent2").remove("voiceConsent3").remove("cachedCredits").remove("customApiKey")
+            .remove("userId").remove("voiceConsent2").remove("voiceConsent3").remove("voiceConsent4").remove("voiceSetup4").remove("cachedCredits").remove("customApiKey")
             .putBoolean("bubbleEnabled", false)
             .apply();
         try {
@@ -381,7 +421,7 @@ public class RiffPlugin extends Plugin {
         if (!sUrl.isEmpty()) ed.putString("supabaseUrl", sUrl);
         if (!sKey.isEmpty()) ed.putString("supabaseKey", sKey);
         ed.apply();
-        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (!RiffBubbleService.running && Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         }
         Intent i = new Intent(getContext(), RiffBubbleService.class);

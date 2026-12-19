@@ -7,7 +7,7 @@ import { Onboarding } from "@/components/Onboarding";
 import { Riff } from "@/components/Riff";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Riff as RiffNative, getSupabasePublicConfig, isAndroidApp } from "@/lib/native";
 import { acceptTerms, TERMS_VERSION, useAccount, useRefreshAccount } from "@/lib/account";
@@ -17,36 +17,52 @@ export function AppGate({ children }: { children: ReactNode }) {
   const account = useAccount();
   const refresh = useRefreshAccount();
   const local = useStore();
+  const [checkedUser, setCheckedUser] = useState<string>();
   const ready = !!session && !!account.data?.consent && !!account.data?.onboarded;
 
+  const needsCheck = !!(
+    ready &&
+    session &&
+    isAndroidApp() &&
+    window.location.pathname !== "/setup" &&
+    checkedUser !== session.user.id
+  );
   useEffect(() => {
-    if (
-      !ready ||
-      !isAndroidApp() ||
-      !session ||
-      localStorage.getItem(`riffli-setup:${session.user.id}`) ||
-      window.location.pathname === "/setup"
-    )
+    if (!needsCheck || !session) return;
+    let cancelled = false;
+    const id = session.user.id;
+    const key = "riffli-setup:" + id;
+    if (localStorage.getItem(key)) {
+      setCheckedUser(id);
       return;
+    }
     RiffNative.status()
       .then((st) => {
+        if (cancelled) return;
         if (st.overlay && st.reader) {
-          localStorage.setItem(`riffli-setup:${session.user.id}`, "1");
-          return;
-        }
-        window.location.assign("/setup");
+          localStorage.setItem(key, "1");
+          setCheckedUser(id);
+        } else window.location.replace("/setup");
       })
       .catch(() => {
-        window.location.assign("/setup");
+        if (!cancelled) setCheckedUser(id);
       });
-  }, [ready, session]);
+    return () => {
+      cancelled = true;
+    };
+  }, [needsCheck, session]);
 
   useEffect(() => {
     if (!ready || !isAndroidApp() || !session) return;
     let current = true;
     RiffNative.status()
       .then(async (st) => {
-        if (current && st.running && st.bubbleEnabled !== false) {
+        if (
+          current &&
+          st.overlay &&
+          st.reader &&
+          (st.running ? st.bubbleEnabled !== false : st.bubbleEnabled === true)
+        ) {
           const supa = getSupabasePublicConfig();
           await RiffNative.start({
             apiBase: location.origin,
@@ -94,8 +110,8 @@ export function AppGate({ children }: { children: ReactNode }) {
     }
   }, [ready, account.isFetching, account.data?.balance]);
 
+  if ((loading && !session) || needsCheck) return <Loading />;
   if (!local.onboarded && !session) return <Onboarding onComplete={() => {}} />;
-  if (loading && !session) return <Loading />;
   if (!session) return <AuthScreen />;
   if (account.isPending) return <Loading />;
   if (account.isError)

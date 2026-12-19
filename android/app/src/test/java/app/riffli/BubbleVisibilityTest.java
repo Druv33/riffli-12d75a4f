@@ -6,6 +6,13 @@ public final class BubbleVisibilityTest {
     }
 
     public static void main(String[] args) {
+        check(BubbleVisibility.recover(true,true,false,false,false,2000));
+        check(!BubbleVisibility.recover(false,true,false,false,false,2000));
+        check(!BubbleVisibility.recover(true,false,false,false,false,2000));
+        check(!BubbleVisibility.recover(true,true,true,false,false,2000));
+        check(!BubbleVisibility.recover(true,true,false,true,false,2000));
+        check(!BubbleVisibility.recover(true,true,false,false,true,2000));
+        check(!BubbleVisibility.recover(true,true,false,false,false,500));
         BubbleVisibility v = new BubbleVisibility();
         check(v.shouldScheduleHide());
         check(

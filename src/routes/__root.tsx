@@ -1,3 +1,4 @@
+import { Riff as RiffChrome, isAndroidApp } from "@/lib/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -143,6 +144,20 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    let last: boolean | undefined;
+    function sync() {
+      const photo = !!document.querySelector(".rt-hero, .rt-mast");
+      if (photo === last) return;
+      last = photo;
+      void RiffChrome.systemChrome({ photo }).catch(() => {});
+    }
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true });
+    sync();
+    return () => observer.disconnect();
+  }, []);
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
     preloadCoreAssets();

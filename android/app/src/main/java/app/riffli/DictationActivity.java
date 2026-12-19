@@ -21,6 +21,7 @@ import java.util.Locale;
 public final class DictationActivity extends Activity implements RecognitionListener {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
+    private SpeechFocus focus;
     private AlertDialog dialog;
     private boolean completed, retried, recording;
     private int seq;
@@ -65,6 +66,7 @@ public final class DictationActivity extends Activity implements RecognitionList
                 finishWith("", "Enable Android speech recognition, use Hey Riff, or type.");
                 return;
             }
+            if (focus==null) focus=new SpeechFocus(this);
             recording = true;
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(this);
@@ -105,6 +107,7 @@ public final class DictationActivity extends Activity implements RecognitionList
     }
 
     private void release() {
+        if (focus!=null) { focus.close(); focus=null; }
         ui.removeCallbacksAndMessages(null);
         if (recognizer != null) {
             recognizer.destroy();

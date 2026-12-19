@@ -90,6 +90,7 @@ export function PlatformIcon({
   name: string;
   className?: string;
 }) {
+  const [broken, setBroken] = useState<string>();
   const [installed, setInstalled] = useState<{ name: string; icon: string } | null>(null);
   useEffect(() => {
     const pkg = DEFAULT_PACKAGES[name];
@@ -112,12 +113,17 @@ export function PlatformIcon({
     };
   }, [name]);
   const cachedNativeIcon = installed?.name === name ? installed.icon : getCustomAppIcon(name);
-  if (cachedNativeIcon) {
+  if (cachedNativeIcon && broken !== cachedNativeIcon) {
     return (
       <span
         className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${className}`}
       >
-        <img src={cachedNativeIcon} alt={`${name} icon`} className="size-full object-contain" />
+        <img
+          onError={() => setBroken(cachedNativeIcon)}
+          src={cachedNativeIcon}
+          alt={`${name} icon`}
+          className="size-full object-contain"
+        />
       </span>
     );
   }

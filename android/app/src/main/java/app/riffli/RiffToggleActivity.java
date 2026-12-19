@@ -35,6 +35,8 @@ public final class RiffToggleActivity extends Activity {
                     && !prefs.getString("accessToken", "").isEmpty()
                     && Settings.canDrawOverlays(this)
                     && RiffAccessibilityService.instance != null) {
+                prefs.edit().putBoolean("bubbleEnabled",true).apply();
+                RiffAccessibilityService.dismissedPackage = "";
                 startForegroundService(new Intent(this, RiffBubbleService.class));
             } else openSetup();
         } catch (RuntimeException e) {

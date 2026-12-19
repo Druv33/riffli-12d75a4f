@@ -22,14 +22,11 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @CapacitorPlugin(name = "PlayBilling")
 public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListener {
     private BillingClient billingClient;
-    private final Map<String, ProductDetails> productCache = new HashMap<>();
     private PluginCall pendingPurchaseCall = null;
 
     @Override
@@ -166,7 +163,6 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                     : Collections.emptyList();
                 JSArray out = new JSArray();
                 for (ProductDetails pd : detailsList) {
-                    productCache.put(pd.getProductId(), pd);
                     out.put(serializeProduct(pd));
                 }
                 JSObject res = new JSObject();
@@ -195,11 +191,6 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
         }
 
         withConnection(() -> {
-            ProductDetails cached = productCache.get(productId);
-            if (cached != null) {
-                launchFlow(activity, cached, obfuscatedAccountId, call);
-                return;
-            }
             QueryProductDetailsParams.Product p = QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(productId)
                 .setProductType(BillingClient.ProductType.INAPP)
@@ -220,7 +211,6 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                     return;
                 }
                 ProductDetails pd = list.get(0);
-                productCache.put(pd.getProductId(), pd);
                 launchFlow(activity, pd, obfuscatedAccountId, call);
             });
         }, call);
@@ -230,7 +220,13 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
         BillingFlowParams.ProductDetailsParams.Builder pdBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(pd);
         ProductDetails.OneTimePurchaseOfferDetails offer = resolveOneTimeOffer(pd);
-        if (offer != null && offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) {
+        String expected = call.getString("expectedPrice", "");
+        if (offer == null || !pd.getProductId().equals(call.getString("productId", ""))
+                || (!expected.isEmpty() && !expected.equals(offer.getFormattedPrice()))) {
+            call.reject("Play price changed. Review the new price and try again.");
+            return;
+        }
+        if (offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) {
             pdBuilder.setOfferToken(offer.getOfferToken());
         }
 

@@ -1,3 +1,4 @@
+import { copyText } from "@/lib/clipboard";
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
@@ -105,9 +106,13 @@ function Saved() {
                 <div className="mt-3 flex gap-2">
                   <Button
                     variant="ghost"
-                    onClick={() => {
-                      navigator.clipboard.writeText(r.text);
-                      toast.success("Copied!");
+                    onClick={async () => {
+                      try {
+                        await copyText(r.text);
+                        toast.success("Copied!");
+                      } catch {
+                        toast.error("Couldn’t copy. Hold the reply to select text.");
+                      }
                     }}
                     className="press flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow-xs"
                   >

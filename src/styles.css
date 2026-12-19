@@ -224,6 +224,7 @@
 @media(max-height:665px){.reply-home h1+p{display:none}.reply-home:has(.reply-goal + .min-w-0:not(.reply-tones)){gap:7px}}
 
 .reply-home .reply-generate:is(:hover,:active,:focus){color:white}
-@media(min-height:740px){.reply-home .reply-generate{margin-top:clamp(0px,calc(6dvh - 30px),20px)}}
+.reply-tones{margin-block:4px}
+@media(min-height:740px){.reply-tones{margin-block:clamp(8px,calc(3.2dvh - 12px),16px)}.reply-home .reply-generate{margin-top:0}}
 .reply-home:has(.reply-goal + .min-w-0:not(.reply-tones)) .reply-generate{margin-top:0}
 .reply-home:has(.reply-goal + .min-w-0:not(.reply-tones)) .reply-composer textarea{height:clamp(48px,calc(30dvh - 165px),104px)}

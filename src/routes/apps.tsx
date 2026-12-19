@@ -61,6 +61,7 @@ function Apps() {
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
   const [installedFilter, setInstalledFilter] = useState("");
   const [loadingInstalled, setLoadingInstalled] = useState(false);
+  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!add || !isAndroidApp() || installedApps.length > 0) return;
@@ -75,22 +76,38 @@ function Apps() {
 
   const customApps = (account.data?.apps ?? []).map((a) => a.app_name);
   const visibleApps = [...new Set([...ALL_APPS, ...customApps])];
-  const isEnabled = (app: string) =>
-    account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
+  const isEnabled = (app: string) => {
+    if (app in optimistic) return optimistic[app]!;
+    return account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
+  };
   const toggle = async (app: string, enabled: boolean) => {
+    setOptimistic((prev) => ({ ...prev, [app]: enabled }));
     try {
-      const existingPkg =
-        account.data?.apps.find((a) => a.app_name === app)?.package_name ?? undefined;
-      await saveAppControl(
-        app,
-        enabled,
-        account.data?.apps.find((a) => a.app_name === app)?.mode ||
-          (app === "Home screen" || app === "Blinkit" || app === "Gemini" ? "assistant" : "reply"),
-        app === "Gemini" ? DEFAULT_PACKAGES["Gemini"] : existingPkg || inferPackageForName(app),
-      );
-      refresh();
+      const existing = account.data?.apps.find((a) => a.app_name === app);
+      const existingPkg = existing?.package_name ?? undefined;
+      const mode =
+        existing?.mode ||
+        (app === "Home screen" || app === "Blinkit" || app === "Gemini" ? "assistant" : "reply");
+      const pkg =
+        app === "Home screen"
+          ? DEFAULT_PACKAGES["Home screen"]
+          : app === "Gemini"
+            ? DEFAULT_PACKAGES["Gemini"]
+            : existingPkg || inferPackageForName(app);
+      await saveAppControl(app, enabled, mode, pkg);
+      await refresh();
+      setOptimistic((prev) => {
+        const next = { ...prev };
+        delete next[app];
+        return next;
+      });
       toast.success(`${app} bubble ${enabled ? "on" : "off"}`);
     } catch (e) {
+      setOptimistic((prev) => {
+        const next = { ...prev };
+        delete next[app];
+        return next;
+      });
       toast.error(e instanceof Error ? e.message : "Could not save");
     }
   };

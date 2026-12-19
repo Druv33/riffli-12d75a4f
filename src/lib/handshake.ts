@@ -40,7 +40,7 @@ export async function beginNativeSession(origin: string) {
     secret: await crypto.subtle.exportKey("jwk", keys.privateKey),
     at: Date.now(),
   };
-  sessionStorage.setItem(localKey, JSON.stringify(value));
+  localStorage.setItem(localKey, JSON.stringify(value));
   return (
     origin +
     "/auth/native?" +
@@ -99,7 +99,8 @@ export async function sealNativeSession(pair: Pair, tokens: Tokens) {
   );
 }
 export async function openNativeSession(params: URLSearchParams): Promise<Tokens> {
-  const pair: Pending = JSON.parse(sessionStorage.getItem(localKey) || "null");
+  const pair: Pending = JSON.parse(localStorage.getItem(localKey) || "null");
+  if (!pairValid(pair)) localStorage.removeItem(localKey);
   const box = params.get("sealed") || "";
   if (
     !pairValid(pair) ||
@@ -123,8 +124,8 @@ export async function openNativeSession(params: URLSearchParams): Promise<Tokens
     typeof tokens.refresh_token !== "string"
   )
     throw new Error("Login expired.");
-  if (sessionStorage.getItem(localKey) !== JSON.stringify(pair)) throw new Error("Login expired.");
-  sessionStorage.removeItem(localKey);
+  if (localStorage.getItem(localKey) !== JSON.stringify(pair)) throw new Error("Login expired.");
+  localStorage.removeItem(localKey);
   return { access_token: tokens.access_token, refresh_token: tokens.refresh_token };
 }
 

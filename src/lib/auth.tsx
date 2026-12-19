@@ -36,8 +36,8 @@ function tokenTime(token: string, userId: string) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // Hydrate consistently. Only the configured Supabase client may restore a session.
   const [session, setSession] = useState<Session | null>(null);
-  // Keep the server render and the first hydrated frame identical while session recovery runs.
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
   const signingOutRef = useRef(false);
@@ -130,6 +130,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (next) {
           setSession(next);
           setLoading(false);
+          try {
+            localStorage.setItem("riffli-has-signed-in", "1");
+          } catch {
+            // Persistence is optional.
+          }
+          // Compare with the service before overwriting a refreshed native session.
           if (event !== "INITIAL_SESSION") pushToNative(next);
         } else if (event === "INITIAL_SESSION" && !isAndroidApp()) {
           setLoading(false);
@@ -187,19 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn: async () => {
         const native = isAndroidApp();
-        const { url, key } = publicConfig();
-        // Explain incomplete provider setup before opening a bare GoTrue error page.
-        const settings = await fetch(url + "/auth/v1/settings", {
-          headers: { apikey: key },
-          cache: "no-store",
-          signal: AbortSignal.timeout(4000),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
-        if (settings?.external?.google === false) {
-          toast.error("Google sign-in is not enabled yet. Please try again after setup.");
-          return;
-        }
+        const { url } = publicConfig();
         beginLogin(native);
         if (native && (await Riff.status()).sealedAuth) {
           await Riff.openBrowser({ url: await beginNativeSession(location.origin) });
@@ -229,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
         try {
           localStorage.removeItem("riffli-state-v1");
+          localStorage.removeItem("riffli-has-signed-in");
           for (const k of Object.keys(localStorage)) {
             if (k.startsWith("riffli-account-cache-v1:")) localStorage.removeItem(k);
           }

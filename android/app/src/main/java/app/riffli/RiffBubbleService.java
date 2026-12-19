@@ -1352,7 +1352,7 @@ public class RiffBubbleService extends Service {
             micButton.setColorFilter(HandsFreeService.active ? 0xFF11775E : 0xFF813522);
             micButton.setContentDescription(HandsFreeService.active ? "Stop listening" : "Start voice. Hold to dictate once.");
         }
-        if(moreButton!=null) moreButton.setVisibility(bubbleAssistantTheme ? View.VISIBLE : View.GONE);
+        if(moreButton!=null) moreButton.setVisibility(View.GONE);
     }
 
     private void sayLine(String text) {
@@ -1822,6 +1822,13 @@ public class RiffBubbleService extends Service {
         if (s == null) return;
         s.ui.post(
                 () -> {
+                    if (s.bubble != null) {
+                        s.bubble.animate().cancel();
+                        s.bubble.setAlpha(1f);
+                        s.bubble.setScaleX(1f);
+                        s.bubble.setScaleY(1f);
+                        if (s.visible) s.bubble.setVisibility(View.VISIBLE);
+                    }
                     if (s.requestSeq != seq || s.framePackage.isEmpty() || !s.picking) return;
                     boolean ok = false;
                     try {
@@ -3269,7 +3276,11 @@ public class RiffBubbleService extends Service {
         tabAssistant.setTextSize(12);
         tabAssistant.setTypeface(Typeface.DEFAULT_BOLD);
         tabAssistant.setPadding(dp(11), dp(4), dp(11), dp(4));
-        tabAssistant.setOnClickListener(v -> switchMode("assistant"));
+        tabAssistant.setContentDescription("Assistant. Tap again for photo, screen and voice options.");
+        tabAssistant.setOnClickListener(v -> {
+            if ("assistant".equals(activeMode)) toggleTools();
+            else switchMode("assistant");
+        });
         modeWrap.addView(tabAssistant);
 
         LinearLayout.LayoutParams mwLp = new LinearLayout.LayoutParams(-2, -2);
@@ -3479,6 +3490,7 @@ public class RiffBubbleService extends Service {
         moreButton.setTextColor(0xFF7B4633);
         moreButton.setContentDescription("Screen, photo and voice options");
         moreButton.setOnClickListener(v -> toggleTools());
+        moreButton.setVisibility(View.GONE);
         inputRow.addView(moreButton,new LinearLayout.LayoutParams(dp(34),dp(40)));
         inputRow.addView(customInput, ilp);
         micButton=new ImageButton(this);
@@ -3545,14 +3557,15 @@ public class RiffBubbleService extends Service {
     private void computePanelPosition(int panelW) {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int bx = bp != null ? bp.x : Math.max(dp(8), screenW - dp(56));
-        int by = bp != null ? bp.y : Math.round(screenH * 0.34f);
-        int x = bx + dp(24) - panelW / 2;
+        int by = bp != null ? bp.y : Math.round(screenH * 0.24f);
+        int x = (screenW - panelW) / 2;
         x = Math.max(dp(10), Math.min(screenW - panelW - dp(10), x));
         int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(46);
-        int y = by + bh + dp(2);
-        if (y > screenH - dp(260)) {
-            y = Math.max(dp(44), by - dp(220));
+        int y;
+        if (by > Math.round(screenH * 0.72f)) {
+            y = Math.max(dp(56), by - dp(260));
+        } else {
+            y = Math.max(dp(56), Math.min(screenH - dp(240), by + bh + dp(6)));
         }
         panelLp.x = x;
         panelLp.y = y;
@@ -3688,6 +3701,13 @@ public class RiffBubbleService extends Service {
 
     private void showLoading(boolean show, String label) {
         {
+            if (bubble != null && visible && !picking) {
+                bubble.animate().cancel();
+                bubble.setAlpha(1f);
+                bubble.setScaleX(1f);
+                bubble.setScaleY(1f);
+                if (bubble.getVisibility() != View.VISIBLE) bubble.setVisibility(View.VISIBLE);
+            }
             if (show && "assistant".equals(activeMode)) {
                 showWorkingPill(label != null ? label : "Working…");
                 if (panel != null) panel.setVisibility(View.INVISIBLE);

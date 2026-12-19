@@ -38,13 +38,13 @@ public final class VoiceCaptureActivity extends Activity {
         }
         boolean capture = getIntent().getBooleanExtra("canShare",false);
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
-                .setTitle("Speak to Riff")
-                .setMessage("Voice starts a 45-second microphone session in this app. Speak without a wake word. Short speech clips go to Gemini for transcription. Nearby voices may trigger commands. Playback may pause. Stop with the mic or notification."
-                        + (capture ? "\n\nVoice + screen requests one screenshot through Android, then listens for one question. The still is shared with Gemini when you finish speaking. Cancel to keep it private." : ""))
-                .setPositiveButton("Voice", (d,b)->requestMic(false))
-                .setNegativeButton("Use text", (d,b)->decline())
-                .setOnCancelListener(d->decline());
-        if(capture)dialog.setNeutralButton("Voice + screen", (d,b)->requestMic(true));
+                .setTitle("Allow Assistant Voice & Screen")
+                .setMessage("Voice listens in this app for up to 45 seconds. Short speech clips go through Riffli to Gemini for transcription. Nearby voices can trigger commands. Tap the mic or notification to stop."
+                        + (capture ? "\n\nVoice + Screen asks Android to share one still with Gemini for a spoken question. Avoid sharing private information." : ""))
+                .setPositiveButton(capture ? "Voice + Screen" : "Allow Mic", (d, b) -> requestMic(capture))
+                .setNegativeButton("Text only", (d, b) -> decline())
+                .setOnCancelListener(d -> decline());
+        if (capture) dialog.setNeutralButton("Voice only", (d, b) -> requestMic(false));
         dialog.show();
     }
 

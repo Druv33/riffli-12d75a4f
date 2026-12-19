@@ -100,9 +100,11 @@ function NativeAuth() {
       busy.current = false;
     }
   }
+  const startedRef = useRef(false);
   useEffect(() => {
-    const id = setTimeout(() => void run(), 0);
-    return () => clearTimeout(id);
+    if (startedRef.current) return;
+    startedRef.current = true;
+    void run();
   }, []);
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-6 text-center">

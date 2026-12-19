@@ -1,4 +1,4 @@
-# Riffli 3.0.4
+# Riffli 3.0.5
 
 Riffli is an Android writing assistant with a web companion at [riffli.vercel.app](https://riffli.vercel.app). The Android shell runs the same TanStack Start UI hosted on Vercel. The app uses Supabase for Google sign-in and user data, and the server calls Gemini directly.
 
@@ -22,7 +22,7 @@ The current production database already has the schema. For a new Supabase proje
 1. Create a Web OAuth client in Google Cloud with the Supabase Auth callback `https://<project-ref>.supabase.co/auth/v1/callback`. Put its client ID and secret in the Supabase Google provider. Enable Google.
 2. Set the Supabase Site URL to `https://riffli.vercel.app`. Allow the exact redirects `https://riffli.vercel.app/auth/callback` and `https://riffli.vercel.app/auth/native`. If testing locally add only the web callback for the actual local origin.
 3. Set all seven variables listed in .env.example in Vercel and redeploy. The direct Gemini model can be overridden through GEMINI_MODEL if your account has a different supported text and vision model. Check quota and billing separately for images and speech.
-4. Open `/api/reply` to check for version 3.0.4. POST requests require a valid Google session. The public version probe does not verify the provider keys.
+4. Open `/api/reply` to check for version 3.0.5. POST requests require a valid Google session. The public version probe does not verify the provider keys.
 
 ## App and Android
 

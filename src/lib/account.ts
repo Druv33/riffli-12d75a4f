@@ -286,13 +286,20 @@ export async function deleteCloudReply(id: string) {
   if (error) throw error;
 }
 
-export async function deleteAppControl(appName: string) {
+async function currentUserId(): Promise<string> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData.session?.user?.id) return sessionData.session.user.id;
   const { data } = await supabase.auth.getUser();
   if (!data.user) throw new Error("Sign in again to continue");
+  return data.user.id;
+}
+
+export async function deleteAppControl(appName: string) {
+  const userId = await currentUserId();
   const { error } = await supabase
     .from("app_controls")
     .delete()
-    .eq("user_id", data.user.id)
+    .eq("user_id", userId)
     .eq("app_name", appName);
   if (error) throw error;
 }
@@ -303,11 +310,10 @@ export async function saveAppControl(
   mode: string,
   packageName?: string,
 ) {
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error("Sign in again to continue");
+  const userId = await currentUserId();
   const { error } = await supabase.from("app_controls").upsert(
     {
-      user_id: data.user.id,
+      user_id: userId,
       app_name: appName,
       enabled,
       mode,

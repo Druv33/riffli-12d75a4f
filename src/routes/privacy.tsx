@@ -114,7 +114,7 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on
-            the task. Voice input and local navigation have no separate charge on version 3.0.4.
+            the task. Voice input and local navigation have no separate charge on version 3.0.5.
             Hands-free listening and some ongoing tools need a positive balance. Failed generations
             trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>

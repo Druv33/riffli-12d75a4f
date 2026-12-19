@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Riff } from "@/components/Riff";
 import { openNativeSession, oauthDetail } from "@/lib/handshake";
@@ -13,11 +13,16 @@ export const Route = createFileRoute("/auth/callback")({
 });
 
 function Callback() {
+  const callbackConsumed = useRef(false);
   const [failed, fail] = useState("");
   useEffect(() => {
+    if (callbackConsumed.current) return;
+    callbackConsumed.current = true;
+    const native = isAndroidApp();
+    const rawHash = location.hash.slice(1);
+    const rawSearch = location.search;
     const finish = async () => {
-      const native = isAndroidApp();
-      const params = new URLSearchParams(native ? location.hash.slice(1) : location.search);
+      const params = new URLSearchParams(native && rawHash ? rawHash : rawSearch || rawHash);
       history.replaceState(history.state, "", "/auth/callback");
       if (params.has("error") || params.has("error_description") || params.has("error_code")) {
         fail(oauthDetail(params));
@@ -31,6 +36,11 @@ function Callback() {
         ? await supabase.auth.setSession(pair)
         : await supabase.auth.exchangeCodeForSession(code);
       if (error || !data.session) throw new Error("Try signing in again");
+      try {
+        localStorage.setItem("riffli-has-signed-in", "1");
+      } catch {
+        /* optional */
+      }
       if (native)
         await Phone.syncAuthTokens({
           accessToken: data.session.access_token,
@@ -38,14 +48,10 @@ function Callback() {
         });
       location.replace("/");
     };
-    const timer = setTimeout(
-      () =>
-        void finish().catch(() =>
-          fail("Return to Riffli and choose your Google account again on this device."),
-        ),
-      0,
-    );
-    return () => clearTimeout(timer);
+    void finish().catch(() => {
+      callbackConsumed.current = false;
+      fail("Return to Riffli and choose your Google account again on this device.");
+    });
   }, []);
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-6 text-center">

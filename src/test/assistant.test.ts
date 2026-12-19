@@ -129,7 +129,7 @@ describe("credit checks and trusted execution", () => {
     const v = await probe.json();
     expect(v.product).toBe("riffli");
     expect(v.protocol).toBe(27);
-    expect(v.version).toBe("3.0.4");
+    expect(v.version).toBe("3.0.5");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });
@@ -146,6 +146,18 @@ describe("credit checks and trusted execution", () => {
       expect((await res.json()).creditsUsed).toBe(2);
     }
     expect(balance).toBe(0);
+  });
+  it("prioritizes a requested translation over the command language", async () => {
+    balance = 3;
+    const res = await request({
+      mode: "assistant",
+      custom: "Yeh kya hai bhai? Translate in English please.",
+      language: "Auto",
+    });
+    expect(res.status).toBe(200);
+    expect(gateway.structuredAnswer.mock.calls[0]?.[0].brief).toContain(
+      "Honor the user's explicit target translation language first",
+    );
   });
   it("distinguishes a public feed from a personal message", async () => {
     balance = 1;

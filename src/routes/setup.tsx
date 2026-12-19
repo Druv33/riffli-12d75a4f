@@ -348,8 +348,8 @@ export function Setup() {
               </p>
             </div>
             <p className="rt-device-note">
-              Choose Voice or Voice + screen in Assistant. Use the plus button to attach a single
-              still. You can always type instead.
+              Choose Voice or Voice + Screen in Assistant. Tap the active Assistant tab again for a
+              photo or a single screen capture. You can always type instead.
             </p>
           </div>
         )}

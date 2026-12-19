@@ -54,7 +54,7 @@ jobs:
         with:
           name: riffli-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Build Signed Play Store AAB
+      - name: Build signed release APK and Play bundle
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -65,10 +65,17 @@ jobs:
             echo "Skipping AAB build: ANDROID_KEYSTORE_BASE64 secret not set"
             exit 0
           fi
+          umask 077
+          trap 'rm -f "$GITHUB_WORKSPACE/android/app/release.keystore"' EXIT
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/android/app/release.keystore"
           export ANDROID_KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/release.keystore"
-          cd android && ./gradlew bundleRelease --max-workers=2
-          rm -f "$GITHUB_WORKSPACE/android/app/release.keystore"
+          cd android && ./gradlew assembleRelease bundleRelease --max-workers=2
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: riffli-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: ignore
       - name: Upload Signed Play Store AAB
         uses: actions/upload-artifact@v4
         with:

@@ -59,7 +59,7 @@ function Terms() {
           Assistant answers cost 1 to 3 credits depending on the task. A short answer typically
           costs 1 credit. A Gmail or WhatsApp draft costs 2 credits. Research or a complex analysis
           can cost 3. Image tools use 1 to 3 credits. Local navigation and voice input have no
-          separate charge on version 3.0.4. A failed generation triggers a refund request.
+          separate charge on version 3.0.5. A failed generation triggers a refund request.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>

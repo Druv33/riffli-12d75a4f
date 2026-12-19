@@ -233,6 +233,23 @@ export async function grantPlayBillingCredits(params: {
 
   const admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (
+          serviceRoleKey.startsWith("sb_secret_") &&
+          headers.get("authorization") === "Bearer " + serviceRoleKey
+        )
+          headers.delete("authorization");
+        headers.set("apikey", serviceRoleKey);
+        return fetch(input, {
+          ...init,
+          headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(12000),
+        });
+      },
+    },
   });
 
   // Stable idempotency key from purchaseToken so a token can never be credited twice

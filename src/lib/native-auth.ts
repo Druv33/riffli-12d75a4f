@@ -1,5 +1,5 @@
-// Supabase keeps the PKCE verifier inside the initiating WebView. The external
-// browser can return only a short-lived code. Never forward a token fragment.
+// Track one pending sign-in. Bare code handling is retained for web and older Android installs.
+// Current Android builds return a state-bound encrypted envelope via handshake.ts.
 const pendingKey = "riffli.pkce.started";
 export function beginLogin(native: boolean) {
   localStorage.setItem(pendingKey, JSON.stringify({ at: Date.now(), native }));

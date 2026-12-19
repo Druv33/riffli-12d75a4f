@@ -74,7 +74,7 @@ public final class DictationActivity extends Activity implements RecognitionList
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             if (!retried) {
                 String preferred = switch(RiffBubbleService.language.toLowerCase(Locale.ROOT)) {
-                    case "hindi", "hinglish" -> "hi-IN";
+                    case "hindi", "hinglish", "roman hinglish" -> "hi-IN";
                     case "gujarati" -> "gu-IN";
                     case "english" -> "en-IN";
                     case "marathi" -> "mr-IN";

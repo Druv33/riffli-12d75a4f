@@ -322,3 +322,52 @@ describe("credit checks and trusted execution", () => {
     }
   }
 });
+
+describe("user-selected draft composers", () => {
+  for (const draftKind of ["gmail", "whatsapp"])
+    it("writes a text-only " + draftKind + " draft with no executable action", async () => {
+      balance = 4;
+      gateway.structuredAnswer.mockResolvedValueOnce(
+        output("Subject: Update\n\nPlease confirm the time."),
+      );
+      const res = await request({
+        mode: "assistant",
+        draftKind,
+        language: "French",
+        custom: "Kal ki meeting ka time confirm karo",
+        autoMemory: true,
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        actions: [],
+        continueLoop: false,
+        creditsUsed: 2,
+        creditsRemaining: 2,
+      });
+      expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain("text-only draft");
+      expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).not.toContain("in French.");
+      expect(gateway.generateImage).not.toHaveBeenCalled();
+    });
+  it("rejects screen or previous-chat content in a composer without a charge", async () => {
+    balance = 4;
+    for (const extra of [
+      { text: "sensitive screen" },
+      { previousSteps: "old chat" },
+      { images: ["data:image/jpeg;base64,QQ=="] },
+      { draftKind: "bank" },
+    ]) {
+      expect(
+        (
+          await request({
+            mode: "assistant",
+            draftKind: "gmail",
+            custom: "write a meeting reminder",
+            ...extra,
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(balance).toBe(4);
+    expect(gateway.structuredAnswer).not.toHaveBeenCalled();
+  });
+});

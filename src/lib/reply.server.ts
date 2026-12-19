@@ -297,6 +297,7 @@ export function normalizeParsedResult(
 
 export async function generateReplies(i: ReplyInput): Promise<ReplyResult> {
   const isAssistant = i.mode === "assistant";
+  if (isAssistant && i.draftKind) i = { ...i, language: "Auto" };
   if (
     !isAssistant &&
     i.replyContext !== "draft" &&

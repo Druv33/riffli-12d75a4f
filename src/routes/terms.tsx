@@ -23,7 +23,7 @@ function Terms() {
       </Link>
       <FileText className="mt-7 size-9 text-primary" />
       <h1 className="mt-3 font-display text-3xl font-extrabold">Terms &amp; Refund Policy</h1>
-      <p className="mt-1 text-xs font-bold text-muted-foreground">Updated 15 December 2026</p>
+      <p className="mt-1 text-xs font-bold text-muted-foreground">Updated 19 December 2026</p>
       <div className="mt-6 space-y-4 text-[15px] font-medium leading-relaxed text-muted-foreground [&_h2]:pt-3 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-extrabold [&_h2]:text-foreground">
         <p>
           By using Riffli, you agree to these terms. You must be legally able to use the service and
@@ -50,20 +50,16 @@ function Terms() {
 
         <h2>Credits &amp; Payments</h2>
         <p>
-          New accounts receive 20 welcome credits. Additional credit packs (Starter Pack: 150
-          credits; Pro Pack: 500 credits) are one-time purchases priced in your local currency
-          through Google Play Billing with no recurring subscription. Purchased credits never
-          expire.
+          New accounts receive 20 welcome credits. Mini adds 60 credits, Starter adds 150, Pro adds
+          500 and Power adds 1,000. Each pack is a one-time purchase. Google Play displays the price
+          in your currency. Purchased credits never expire.
         </p>
         <p>
-          <strong>Reply Mode</strong> always uses <strong>1 credit</strong> per generation.{" "}
-          <strong>Assistant Mode</strong> uses <strong>1 to 3 credits</strong> depending on task
-          complexity: <strong>1 credit</strong> for quick on-screen actions or brief answers;{" "}
-          <strong>2 credits</strong> for writing posts, emails, summaries, translations, or web
-          searches; and <strong>3 credits</strong> for deep research, multi-frame analysis, data
-          extraction or complex creation tasks. Image tools use one to three credits. Supported
-          local sequences use one credit on completion. Opening a chat and drafting a reply uses the
-          single Reply charge. Failed or safety-paused requests are automatically refunded in full.
+          A set of <strong>three replies costs 1 credit</strong>. Regenerating starts another set.
+          Assistant answers cost 1 to 3 credits depending on the task. A short answer typically
+          costs 1 credit. A Gmail or WhatsApp draft costs 2 credits. Research or a complex analysis
+          can cost 3. Image tools use 1 to 3 credits. Local navigation and voice input have no
+          separate charge on version 3.0.3. A failed generation triggers a refund request.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>

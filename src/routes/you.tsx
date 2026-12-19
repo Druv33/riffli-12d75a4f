@@ -234,7 +234,18 @@ export function You() {
           <div className="mt-3 space-y-2">
             {account.data!.transactions.slice(0, 8).map((t) => (
               <div key={t.id} className="flex justify-between gap-3 text-xs">
-                <span className="font-semibold text-muted-foreground">{t.description}</span>
+                <span className="font-semibold text-muted-foreground">
+                  {t.description}
+                  <time className="mt-0.5 block text-[11px] font-medium" dateTime={t.created_at}>
+                    {new Date(t.created_at).toLocaleString(undefined, {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                </span>
                 <span
                   className={`shrink-0 font-black ${t.amount > 0 ? "text-accent-foreground" : "text-foreground"}`}
                 >

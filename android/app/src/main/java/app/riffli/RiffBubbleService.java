@@ -1690,7 +1690,7 @@ public class RiffBubbleService extends Service {
         lastPrompt = "";
         lastCapturedChat = "";
         lastContext = "chat";
-        customInput.setHint("Ask or command Riff…");
+        customInput.setHint("reply".equals(activeMode) ? "Add a hint or paste a message…" : "Ask or command Riff…");
         boolean assistant = nextMode.equals("assistant");
         applyBubbleTheme(assistant);
         styleModeTabs();
@@ -1975,6 +1975,10 @@ public class RiffBubbleService extends Service {
             return;
         }
         if (taskInProgress || picking) return;
+        if ("reply".equals(activeMode) && c.kind != Commands.Kind.REPLY) {
+            triggerReplyGeneration("", command);
+            return;
+        }
         if (c.kind == Commands.Kind.VOICE_ON) {
             ensureAssistant();
             offerVoice(true);
@@ -1983,10 +1987,6 @@ public class RiffBubbleService extends Service {
         if (c.kind == Commands.Kind.REPLY && !"reply".equals(activeMode)) {
             switchMode("reply");
             if (recentDrafts == null) triggerReplyGeneration("", "");
-            return;
-        }
-        if ("reply".equals(activeMode) && c.kind == Commands.Kind.ASK) {
-            triggerReplyGeneration("", command);
             return;
         }
         if (c.kind == Commands.Kind.REPLY) {
@@ -2106,7 +2106,13 @@ public class RiffBubbleService extends Service {
                 reply
                         ? "Reading this conversation…"
                         : local
-                                ? "Running…"
+                                ? switch (c.kind) {
+                                    case REELS -> "Opening Instagram Reels…";
+                                    case SHORTS -> "Opening YouTube Shorts…";
+                                    case OPEN -> "Opening " + shorten(c.arg, 36) + "…";
+                                    case PLAN -> "Starting your steps…";
+                                    default -> "Running…";
+                                }
                                 : draft != null ? "Writing your draft · 2 credits" : photo != null ? "Working on your photo…" : "Thinking…");
         lastPrompt = raw;
         sayLine(raw.isEmpty() ? "" : "You  ·  " + shorten(raw, 165));
@@ -2355,7 +2361,7 @@ public class RiffBubbleService extends Service {
                                         .put("replyContext", context)
                                         .put("text", shorten(text, 8800))
                                         .put("platform", a.home(pkg) ? "Android Home" : pkg)
-                                        .put("language", language)
+                                        .put("language", reply ? language : "Auto")
                                         .put("tone", tone)
                                         .put("replyStyle", reply ? replyStyle() : null)
                                         .put(
@@ -2407,6 +2413,10 @@ public class RiffBubbleService extends Service {
                             throw new ApiProblem(
                                     409, "The conversation changed. Tap Reply to refresh.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
+                        if (reply) ui.post(() -> {
+                            if (seq == requestSeq && taskInProgress && panel != null)
+                                showLoading(true, "Writing three replies…");
+                        });
                         JSONObject response = post(body, 110000);
                         if (seq != requestSeq || !who.equals(userId)) return;
                         JSONArray suggestions = response.getJSONArray("suggestions");
@@ -2420,6 +2430,10 @@ public class RiffBubbleService extends Service {
                                 () -> {
                                     if (seq != requestSeq || panel == null || !who.equals(userId))
                                         return;
+                                    if (!a.matches(pkg)) {
+                                        closePanel();
+                                        return;
+                                    }
                                     taskInProgress = false;
                                     if (reply) {
                                         lastContext = changed ? "draft" : context;
@@ -3299,7 +3313,7 @@ public class RiffBubbleService extends Service {
         inputRow.setVisibility(View.VISIBLE);
 
         customInput = new EditText(this);
-        customInput.setHint("Ask or command Riff…");
+        customInput.setHint("reply".equals(activeMode) ? "Add a hint or paste a message…" : "Ask or command Riff…");
         customInput.setTextSize(12);
         customInput.setSingleLine(true);
         customInput.setTextColor(Color.parseColor("#24212B"));
@@ -3756,7 +3770,7 @@ public class RiffBubbleService extends Service {
         return !accessToken.equals(token) || refreshAccessTokenSync();
     }
 
-    // Version check carries no account data. Never discover the server by retrying a paid POST.
+    // Retry only a rejected login, never a completed or timed-out generation.
     private JSONObject post(JSONObject request, int timeout) throws Exception {
         String who = userId;
         if (who.isEmpty() || accessToken.isEmpty())

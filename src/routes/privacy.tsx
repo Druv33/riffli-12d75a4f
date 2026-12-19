@@ -27,7 +27,7 @@ function Privacy() {
         </span>
         <div>
           <h1 className="font-display text-2xl font-black">Privacy Policy</h1>
-          <p className="text-xs font-bold text-muted-foreground">Updated 16 December 2026</p>
+          <p className="text-xs font-bold text-muted-foreground">Updated 19 December 2026</p>
         </div>
       </div>
 
@@ -62,14 +62,14 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             On a request for screen help, Riffli can send visible text or a snapshot of the current
-            app window, your selected photo and a short follow-up context to the hosted AI service.
-            Explicit research requests may share a search query with external search services. Avoid
-            sharing private information. The optional Share screen button requests a separate
-            Android capture grant for one still. It may include notifications or another window if
-            you share the entire display. You can discard the preview before sending. This feature
-            captures no playback audio. Riffli keeps the current conversation context in memory and
-            saves content when you choose Save or ask it to remember a preference. You can edit or
-            delete preferences under Saved → People &amp; memory → Riff Memory.
+            app window, your selected photo and a short follow-up context through our server to
+            Google Gemini. Explicit research requests may share a search query with external search
+            services. Avoid sharing private information. The optional Share screen button requests a
+            separate Android capture grant for one still. It may include notifications or another
+            window if you share the entire display. You can discard the preview before sending. This
+            feature captures no playback audio. Riffli keeps the current conversation context in
+            memory and saves content when you choose Save or ask it to remember a preference. You
+            can edit or delete preferences under Saved → People &amp; memory → Riff Memory.
           </p>
         </section>
 
@@ -78,9 +78,12 @@ function Privacy() {
             Microphone and voice commands
           </h2>
           <p className="mt-1">
-            If you choose hands-free mode, an Android microphone foreground service listens for “Hey
-            Riff” locally while your floating assistant is active on enabled screens. A short
-            command clip after detection may be sent for transcription through our AI gateway. The
+            Tapping Mic starts one command through your Android speech service. Depending on your
+            device settings, the service may process audio online. Interim words appear for review.
+            Riffli acts on the final phrase. You can cancel before you finish speaking. If you
+            choose hands-free mode, an Android microphone foreground service listens for “Hey Riff”
+            locally while your floating assistant is active on enabled screens. A short command clip
+            after detection may be sent for transcription through our server to Google Gemini. The
             microphone buffer is held in memory. Nearby voices can trigger a match. Some local
             navigation commands also work without the wake phrase when media is paused. Switching to
             Reply, locking or leaving enabled screens pauses audio capture. It can resume after
@@ -102,7 +105,9 @@ function Privacy() {
             draft, search, scroll, highlight, tap, hold, drag and navigate. A supported sequence
             acts on explicitly named apps and controls. While counting, local scroll events and
             visible labels help distinguish short videos. Riffli does not press Send on your behalf.
-            Sensitive-screen detection is imperfect. Disable access in Android Settings at any time.
+            For Gmail and WhatsApp, Riffli can provide draft text and the recipient you specify to
+            the target app. You review the message and decide whether to send it. Sensitive-screen
+            detection is imperfect. Disable access in Android Settings at any time.
           </p>
         </section>
 
@@ -112,9 +117,9 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on
-            the task. Local actions and command transcription require a positive balance without a
-            separate deduction. Failed generations trigger a refund request. Credit packs are
-            one-time Google Play purchases.
+            the task. Voice input and local navigation have no separate charge on version 3.0.3.
+            Hands-free listening and some ongoing tools need a positive balance. Failed generations
+            trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>
         </section>
 

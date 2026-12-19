@@ -239,7 +239,13 @@ export function Onboarding({ onComplete, onExit, signedIn = false }: Props) {
       setSaving(false);
     }
   }
-  if (intro) return <BloomIntro onDone={() => setIntro(false)} />;
+  if (intro)
+    return (
+      <BloomIntro
+        onDone={() => setIntro(false)}
+        onLogin={!signedIn && !onExit ? () => void finish(true) : undefined}
+      />
+    );
   if (step === 0)
     return <Welcome replay={!!onExit} start={() => move(1)} skip={() => void finish(true)} />;
   const inline = step === 3 || step === 4;

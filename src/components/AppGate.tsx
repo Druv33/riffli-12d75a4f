@@ -46,7 +46,7 @@ export function AppGate({ children }: { children: ReactNode }) {
     let current = true;
     RiffNative.status()
       .then(async (st) => {
-        if (current && st.running) {
+        if (current && st.running && st.bubbleEnabled !== false) {
           const supa = getSupabasePublicConfig();
           await RiffNative.start({
             apiBase: location.origin,

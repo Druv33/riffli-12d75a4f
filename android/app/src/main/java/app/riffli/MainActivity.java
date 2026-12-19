@@ -139,15 +139,15 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    // Only forward the PKCE code. The initiating WebView holds the verifier.
+    // Return only bound encrypted envelopes or single-use codes. Never accept raw tokens.
     private void readAuth(Intent i) {
         if (i == null || i.getData() == null || (!"riffli".equals(i.getData().getScheme()) || !"auth".equals(i.getData().getHost()))) return;
         String frag = i.getData().getEncodedFragment();
         i.setData(null);
-        if (frag == null || !frag.matches("code=[a-zA-Z0-9._~-]{16,512}")) return;
+        if (!SignInRoute.acceptsReturn(frag)) return;
         try {
             String base = RiffBubbleService.origin(this);
-            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(base + "/auth/callback#" + frag));
+            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(base + ("retry=1".equals(frag) ? "/" : "/auth/callback#" + frag)));
         } catch (Exception ignored) {}
     }
 

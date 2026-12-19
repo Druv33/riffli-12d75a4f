@@ -123,6 +123,8 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
         return obj;
     }
 
+    private static final java.util.List<String> CATALOG = java.util.Arrays.asList(
+        "riffli_mini_60", "riffli_starter_150", "riffli_pro_500", "riffli_power_1000");
     @PluginMethod
     public void getProducts(PluginCall call) {
         JSArray idsArr = call.getArray("productIds");
@@ -131,7 +133,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
             try {
                 List<String> ids = idsArr.toList();
                 for (String id : ids) {
-                    if (id != null && !id.trim().isEmpty()) {
+                    if (id != null && CATALOG.contains(id.trim())) {
                         productList.add(QueryProductDetailsParams.Product.newBuilder()
                             .setProductId(id.trim())
                             .setProductType(BillingClient.ProductType.INAPP)
@@ -178,7 +180,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
     public void purchase(PluginCall call) {
         String productId = call.getString("productId", "").trim();
         String obfuscatedAccountId = call.getString("obfuscatedAccountId", "").trim();
-        if (productId.isEmpty()) {
+        if (!CATALOG.contains(productId) || obfuscatedAccountId.isEmpty()) {
             call.reject("Missing productId");
             return;
         }

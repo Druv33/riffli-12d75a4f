@@ -40,6 +40,7 @@ it("fails closed without provider credentials", async () => {
   expect(
     (
       await verifyWithGooglePlayApi({
+        userId: "example",
         packageName: "test",
         productId: "test",
         purchaseToken: "test",

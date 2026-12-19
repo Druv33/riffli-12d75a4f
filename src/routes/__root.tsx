@@ -103,8 +103,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "icon", href: "/riffli-303.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=303" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       {
         rel: "preload",

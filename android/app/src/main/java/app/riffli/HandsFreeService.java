@@ -413,37 +413,7 @@ public final class HandsFreeService extends Service {
                                     || !pkg.equals(RiffAccessibilityService.lastPackage)) return;
                             byte[] buf = clip.toByteArray();
                             try {
-                                if (RiffBubbleService.useLocalDictation()) {
-                                    // Legacy server has no speech endpoint. Reuse the packaged
-                                    // speech model.
-                                    byte[] spoken =
-                                            java.util.Arrays.copyOfRange(buf, first, buf.length);
-                                    try (Recognizer open = new Recognizer(model, 16000f)) {
-                                        open.setWords(true);
-                                        open.acceptWaveForm(spoken, spoken.length);
-                                        JSONObject decoded = new JSONObject(open.getFinalResult());
-                                        String local =
-                                                VoiceRules.strip(decoded.optString("text", ""));
-                                        JSONArray items = decoded.optJSONArray("result");
-                                        double conf = 0;
-                                        if (items != null)
-                                            for (int k = 0; k < items.length(); k++)
-                                                conf += items.getJSONObject(k).optDouble("conf", 0);
-                                        if (!ending
-                                                && items != null
-                                                && items.length() > 0
-                                                && conf / items.length() > .76
-                                                && !local.isEmpty()
-                                                && (VoiceRules.fast(local)
-                                                        || Commands.parse(local).kind
-                                                                == Commands.Kind.ASK))
-                                            RiffBubbleService.heard(pkg, local, null);
-                                        else RiffBubbleService.reviewSpeech(pkg, local);
-                                    } finally {
-                                        java.util.Arrays.fill(spoken, (byte) 0);
-                                    }
-                                } else
-                                    RiffBubbleService.heard(pkg, null, VoiceRules.wav(buf, first));
+                                RiffBubbleService.heard(pkg, null, VoiceRules.wav(buf, first));
                             } finally {
                                 java.util.Arrays.fill(buf, (byte) 0);
                             }

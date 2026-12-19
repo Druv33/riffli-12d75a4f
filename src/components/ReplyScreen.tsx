@@ -1,12 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
-import { Character } from "./PhoneStory";
+import { supabase } from "@/integrations/supabase/client";
 import { PlatformPicker } from "./PlatformPicker";
 import { SheetPicker } from "./SheetPicker";
 import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+
 import { Drawer } from "vaul";
 import { toast } from "sonner";
 import {
@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { Riff, type Mood } from "./Riff";
 import { Chip, haptic } from "./Shell";
-import { getReplies } from "@/lib/reply.functions";
+
 import type { ReplyResult } from "@/lib/reply.server";
 import { TONES, LANGUAGES, GOALS, TWEAKS, toneLabel } from "@/lib/catalog";
 import { useStore, setState } from "@/lib/store";
@@ -57,7 +57,9 @@ async function shrink(file: File): Promise<string> {
   if (!context) throw new Error("Could not load this image");
   context.drawImage(img, 0, 0, c.width, c.height);
   img.close();
-  return c.toDataURL("image/jpeg", 0.82);
+  let src = c.toDataURL("image/jpeg", 0.8);
+  if (src.length > 1500000) src = c.toDataURL("image/jpeg", 0.57);
+  return src;
 }
 
 export function ReplyScreen() {
@@ -68,7 +70,7 @@ export function ReplyScreen() {
   useNativeCreditAlert(left);
   const [text, setText] = useState("");
   const [image, setImage] = useState<string>();
-  const [assistant, chooseMode] = useState(false);
+  const [messageError, showError] = useState("");
   const [goal, setGoal] = useState("Reply to a message");
   const [result, setResult] = useState<ReplyResult & { offline?: boolean }>();
   const [editing, setEditing] = useState<number | null>(null);
@@ -80,7 +82,7 @@ export function ReplyScreen() {
   );
   const fileRef = useRef<HTMLInputElement>(null);
   const profile = s.profiles[s.platform];
-  const fn = useServerFn(getReplies);
+
   const contact = account.data?.contacts.find((c) => c.id === contactId);
   useEffect(() => {
     if (isAndroidApp())
@@ -92,51 +94,33 @@ export function ReplyScreen() {
   const m = useMutation({
     mutationFn: async (tweak?: string) => {
       if (!account.session) throw new Error("Sign in again");
-      if (assistant) {
-        const command = text.trim() || "Explain this screenshot.";
-        if (command.length > 1600) throw new Error("Keep your question under 1,600 characters.");
-        if (image && image.length > 1500000) throw new Error("Choose a smaller screenshot.");
-        const response = await fetch("/api/reply", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + account.session.access_token,
-          },
-          body: JSON.stringify({
-            mode: "assistant",
-            custom: command,
-            goal: "Assist",
-            platform: s.platform,
-            language: profile?.language ?? s.language,
-            tone: profile?.tone ?? s.style,
-            attachment: image,
-            autoMemory: s.autoMemory,
-            previousSteps: result?.suggestions[0]?.text?.slice(-1100),
-          }),
-        });
-        if (!response.headers.get("content-type")?.includes("application/json"))
-          throw new Error("Couldn’t reach Riff. Try again.");
-        const payload = (await response.json()) as ReplyResult;
-        if (!response.ok && !payload.error) throw new Error("Riff couldn’t complete this request.");
-        return payload;
-      }
       const contactContext = contact
         ? `Contact: ${contact.name}; Role: ${contact.role}; Goal: ${contact.goal || "None"}; Memory: ${contact.notes || "None"}`
         : undefined;
-      return fn({
-        data: {
-          text,
-          image,
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session || session.user.id !== account.session.user.id)
+        throw new Error("Sign in again to generate replies.");
+      const response = await fetch("/api/reply", {
+        method: "POST",
+        signal: AbortSignal.timeout(55000),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + session.access_token,
+        },
+        body: JSON.stringify({
+          mode: "reply",
+          text: text.trim(),
+          images: image ? [image] : undefined,
           platform: s.platform,
           goal,
           tone: profile?.tone ?? s.style,
-          language: profile?.language ?? s.language,
-          length: profile?.length ?? s.length,
-          emoji: profile?.emoji ?? s.emoji,
+          language: profile?.language ?? "Auto",
+          replyLength: profile?.length ?? s.length,
+          emojiStyle: profile?.emoji ?? s.emoji,
           formality: s.formality,
           playfulness: s.playfulness,
           directness: s.directness,
-          contactContext,
+          contactContext: contactContext?.slice(0, 1200),
           custom:
             [
               s.custom,
@@ -147,10 +131,18 @@ export function ReplyScreen() {
               .join("\n")
               .slice(0, 1000) || undefined,
           reference: generationReference(account.session.user.id, () => crypto.randomUUID()),
-        },
+        }),
       });
+      const payload = (await response.json().catch(() => null)) as ReplyResult | null;
+      if (!payload || (!response.ok && !payload.error))
+        throw new Error("Riffli couldn't connect. Check your internet and retry.");
+      if (response.ok && payload.suggestions?.length !== 3)
+        throw new Error("No complete reply set returned. Refresh and try again.");
+      return payload;
     },
     onMutate: () => {
+      showError("");
+      setResult(undefined);
       setMood("thinking");
       setEditing(null);
     },
@@ -165,7 +157,7 @@ export function ReplyScreen() {
           );
           setTopUpOpen(true);
         } else {
-          toast.error(r.error);
+          showError(r.error);
           setResult(undefined);
         }
         return;
@@ -181,7 +173,12 @@ export function ReplyScreen() {
     },
     onError: (e) => {
       setMood("curious");
-      toast.error(e instanceof Error ? e.message : "Something went wrong—no credit used");
+      showError(
+        e instanceof Error
+          ? e.message
+          : "Connection interrupted. Check your balance before retrying.",
+      );
+      refreshAccount();
       setResult(undefined);
     },
   });
@@ -190,7 +187,7 @@ export function ReplyScreen() {
       toast.error("Sign in with Google first");
       return;
     }
-    if (!assistant && text.length > 6000) {
+    if (text.length > 6000) {
       toast("Shorten the text to 6,000 characters.");
       return;
     }
@@ -249,43 +246,14 @@ export function ReplyScreen() {
           {left} credits
         </Link>
       </header>
-      <div className="flex rounded-full bg-[#f4eee6] p-1" role="group" aria-label="Choose mode">
-        {["Reply", "Assistant"].map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            disabled={m.isPending}
-            aria-pressed={assistant === (i === 1)}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full font-bold text-[#6a5146] aria-pressed:bg-white aria-pressed:text-[#2c1b12] aria-pressed:shadow-sm"
-            onClick={() => {
-              if (assistant !== (i === 1)) {
-                chooseMode(i === 1);
-                setResult(undefined);
-                setEditing(null);
-                setMood("happy");
-                haptic();
-              }
-            }}
-          >
-            <Character size={26} red={i === 1} />
-            {name}
-          </button>
-        ))}
-      </div>
       <div className="flex items-center gap-3">
         <Riff mood={m.isPending ? "thinking" : mood} size={70} />
         <div>
           <h1 className="text-[25px] font-bold leading-tight">
-            {m.isPending
-              ? "Thinking…"
-              : assistant
-                ? "What can I help with?"
-                : "What's on your screen?"}
+            {m.isPending ? "Writing your replies…" : "What did they say?"}
           </h1>
           <p className="text-sm font-semibold text-muted-foreground">
-            {assistant
-              ? "Ask a question or attach your screen."
-              : "Get three replies in your own style."}
+            Three replies that match the conversation.
           </p>
         </div>
       </div>
@@ -299,14 +267,10 @@ export function ReplyScreen() {
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          aria-label="Message, article or question"
+          aria-label="Message to reply to"
           rows={4}
-          maxLength={assistant ? 1600 : 6000}
-          placeholder={
-            assistant
-              ? "Ask Riff to explain, plan or write something…"
-              : (PLACEHOLDERS[s.language] ?? PLACEHOLDERS["Auto"])
-          }
+          maxLength={6000}
+          placeholder={PLACEHOLDERS[s.language] ?? PLACEHOLDERS["Auto"]}
           className="w-full resize-none bg-transparent text-[16px] font-medium leading-relaxed outline-hidden placeholder:text-muted-foreground/60"
         />
         {image && (
@@ -353,7 +317,7 @@ export function ReplyScreen() {
               if (f) {
                 try {
                   const photo = await shrink(f);
-                  if (photo.length > 3000000) throw new Error();
+                  if (photo.length > 1500000) throw new Error();
                   setImage(photo);
                 } catch {
                   toast.error("Choose a smaller, readable image.");
@@ -365,49 +329,47 @@ export function ReplyScreen() {
           <AdvancedSheet />
         </div>
       </div>
-      {!assistant && (
-        <>
-          {" "}
-          <div className="flex items-center justify-between gap-3">
-            <span className="section-label mb-0">I want Riff to</span>
+      <>
+        {" "}
+        <div className="flex items-center justify-between gap-3">
+          <span className="section-label mb-0">I want Riff to</span>
+          <SheetPicker
+            title="Choose a smart action"
+            description="No prompt writing needed"
+            ariaLabel="Smart action"
+            value={goal}
+            options={GOALS}
+            onChange={setGoal}
+            triggerClassName="max-w-[72%]"
+          />
+        </div>
+        {account.data && account.data.contacts.length > 0 && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-xs font-extrabold text-muted-foreground">MEMORY</span>
             <SheetPicker
-              title="Choose a smart action"
-              description="No prompt writing needed"
-              ariaLabel="Smart action"
-              value={goal}
-              options={GOALS}
-              onChange={setGoal}
-              triggerClassName="max-w-[72%]"
+              title="Who is this about?"
+              description="Use their role, goal and saved context"
+              value={contactId}
+              options={[
+                { value: "", label: "No contact memory" },
+                ...account.data.contacts.map((c) => ({
+                  value: c.id,
+                  label: `${c.name} · ${c.role}`,
+                })),
+              ]}
+              onChange={setContactId}
+              triggerClassName="min-w-0 flex-1 overflow-hidden"
             />
           </div>
-          {account.data && account.data.contacts.length > 0 && (
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 text-xs font-extrabold text-muted-foreground">MEMORY</span>
-              <SheetPicker
-                title="Who is this about?"
-                description="Use their role, goal and saved context"
-                value={contactId}
-                options={[
-                  { value: "", label: "No contact memory" },
-                  ...account.data.contacts.map((c) => ({
-                    value: c.id,
-                    label: `${c.name} · ${c.role}`,
-                  })),
-                ]}
-                onChange={setContactId}
-                triggerClassName="min-w-0 flex-1 overflow-hidden"
-              />
-            </div>
-          )}
-          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-            {TONES.map((t) => (
-              <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>
-                {toneLabel(t, "Auto-tone")}
-              </Chip>
-            ))}
-          </div>
-        </>
-      )}
+        )}
+        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+          {TONES.map((t) => (
+            <Chip key={t} active={s.style === t} onClick={() => setState({ style: t })}>
+              {toneLabel(t, "Auto-tone")}
+            </Chip>
+          ))}
+        </div>
+      </>
       <Button
         variant="ghost"
         onClick={() => run()}
@@ -425,26 +387,29 @@ export function ReplyScreen() {
                 />
               ))}
             </span>
-            <span>Finding your best answer…</span>
+            <span>Writing three replies…</span>
           </>
         ) : (
           <>
             <Send className="size-4" />
-            {assistant ? "Ask Riff · 1–3 credits" : "Get replies · 1 credit"}
+            Generate 3 replies · 1 credit
           </>
         )}
       </Button>
+      {messageError && (
+        <p role="alert" className="rounded-2xl bg-rose-50 p-4 text-sm font-bold text-rose-900">
+          {messageError}
+        </p>
+      )}
       {result && result.suggestions.length > 0 && (
         <section className="space-y-3 pt-1">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-black">
-              {assistant
-                ? "Riff’s answer"
-                : goal === "Summarize this screen"
-                  ? "Your summary"
-                  : goal === "Guide me"
-                    ? "Your next moves"
-                    : "Riff's answer"}
+              {goal === "Summarize this screen"
+                ? "Your summary"
+                : goal === "Guide me"
+                  ? "Your next moves"
+                  : "Riff's answer"}
             </h2>
             {result.offline ? (
               <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground">
@@ -538,15 +503,14 @@ export function ReplyScreen() {
                 <Chip onClick={() => run()}>
                   <span className="flex items-center gap-1">
                     <RefreshCw className="size-3.5" />
-                    {assistant ? "Try again · 1–3 credits" : "Regenerate · 1 credit"}
+                    Regenerate · 1 credit
                   </span>
                 </Chip>
-                {!assistant &&
-                  TWEAKS.slice(0, 5).map((t) => (
-                    <Chip key={t} onClick={() => run(t)}>
-                      {t}
-                    </Chip>
-                  ))}
+                {TWEAKS.slice(0, 5).map((t) => (
+                  <Chip key={t} onClick={() => run(t)}>
+                    {t}
+                  </Chip>
+                ))}
               </div>
               {result.nextStep && result.nextStep.trim().length > 0 && (
                 <div className="flex items-start gap-2 rounded-2xl border border-[#F3D5C8] bg-[#FFF8F4] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-foreground/85">

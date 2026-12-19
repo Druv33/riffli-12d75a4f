@@ -57,9 +57,11 @@ public class RiffPlugin extends Plugin {
 
     @PluginMethod public void status(PluginCall call) {
         JSObject r = new JSObject();
+        r.put("sealedAuth", true);
         r.put("overlay", Settings.canDrawOverlays(getContext()));
         r.put("reader", RiffAccessibilityService.instance != null);
         r.put("running", RiffBubbleService.running);
+        r.put("bubbleEnabled", getContext().getSharedPreferences("riff", 0).getBoolean("bubbleEnabled", false));
         r.put("voiceActive", HandsFreeService.active);
         r.put("voiceConsent", getContext().getSharedPreferences("riff",Context.MODE_PRIVATE).getBoolean("voiceConsent3",false));
         r.put("notifications", getContext().getSystemService(android.app.NotificationManager.class).areNotificationsEnabled());
@@ -171,6 +173,20 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod public void getAppIcon(PluginCall call) {
+        String name=call.getString("packageName","");
+        new Thread(() -> {
+            JSObject result=new JSObject();
+            try {
+                PackageManager pm=getContext().getPackageManager();
+                Intent launch=pm.getLaunchIntentForPackage(name);
+                if (launch!=null && launch.getComponent()!=null)
+                    result.put("icon",drawableToDataUrl(pm.getActivityIcon(launch.getComponent())));
+            }catch(Exception ignored){}
+            call.resolve(result);
+        }).start();
+    }
+
     /** Returns installed launchable apps with their real Android icons (compact 72x72 PNG data URLs) for 1-tap app adding. */
     @PluginMethod public void getInstalledApps(PluginCall call) {
         new Thread(() -> {
@@ -199,7 +215,7 @@ public class RiffPlugin extends Plugin {
                     item.put("packageName", pkg);
                     item.put("icon", iconUrl);
                     arr.put(item);
-                    if (arr.length() >= 80) break;
+
                 }
             } catch (Exception ignored) {}
             JSObject r = new JSObject();

@@ -1,3 +1,7 @@
+import { useState, useEffect } from "react";
+import { Riff, isAndroidApp } from "@/lib/native";
+import { DEFAULT_PACKAGES } from "@/lib/app-packages";
+const lookups = new Map<string, Promise<string | undefined>>();
 import { BriefcaseBusiness, Heart } from "lucide-react";
 import { PLATFORM_ICONS } from "@/lib/platform-icons";
 
@@ -86,13 +90,34 @@ export function PlatformIcon({
   name: string;
   className?: string;
 }) {
-  const cachedNativeIcon = getCustomAppIcon(name);
+  const [installed, setInstalled] = useState<{ name: string; icon: string } | null>(null);
+  useEffect(() => {
+    const pkg = DEFAULT_PACKAGES[name];
+    if (!isAndroidApp() || !pkg || pkg === "riffli.device.home") return;
+    let active = true;
+    if (!lookups.has(pkg))
+      lookups.set(
+        pkg,
+        Riff.getAppIcon({ packageName: pkg })
+          .then((r) => r.icon)
+          .catch(() => undefined),
+      );
+    void lookups.get(pkg)!.then((icon) => {
+      if (!active || !icon?.startsWith("data:image/png;base64,")) return;
+      if (getCustomAppIcon(name) !== icon) saveCustomAppIcon(name, icon);
+      setInstalled({ name, icon });
+    });
+    return () => {
+      active = false;
+    };
+  }, [name]);
+  const cachedNativeIcon = installed?.name === name ? installed.icon : getCustomAppIcon(name);
   if (cachedNativeIcon) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card shadow-xs ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${className}`}
       >
-        <img src={cachedNativeIcon} alt={`${name} icon`} className="size-full object-cover" />
+        <img src={cachedNativeIcon} alt={`${name} icon`} className="size-full object-contain" />
       </span>
     );
   }

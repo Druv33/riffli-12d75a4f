@@ -1,52 +1,55 @@
--- Riffli 3.0.2. Run once on an empty Supabase project. No API credentials here.
+-- Riffli 3.0.3. Re-runnable on a new project or 3.0.2. Existing user rows are preserved. No API credentials here.
 begin;
 create schema if not exists riffli_private;
 revoke all on schema riffli_private from public, anon, authenticated;
 grant usage on schema riffli_private to authenticated;
-create table public.profiles (
+create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
  display_name text check(length(display_name)<=150), avatar_url text check(length(avatar_url)<=2048),
  preferences jsonb not null default '{}' check (jsonb_typeof(preferences)='object' and octet_length(preferences::text)<65536),
  onboarded boolean not null default false, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
-create table public.consents (
+create table if not exists public.consents (
  user_id uuid primary key references auth.users(id) on delete cascade,
  terms_version text not null check(length(terms_version)<=100), accepted_at timestamptz not null default now()
 );
-create table public.app_controls (
+create table if not exists public.app_controls (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  app_name text not null check(length(app_name) between 1 and 160), package_name text check(length(package_name)<=260),
  enabled boolean not null default true, mode text not null default 'Auto' check(length(mode)<=55),
  preferences jsonb not null default '{}' check(octet_length(preferences::text)<65536),
  created_at timestamptz not null default now(), unique(user_id,app_name)
 );
-create table public.contacts (
+create table if not exists public.contacts (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  name text not null check(length(name) between 1 and 180), role text not null default 'Other' check(length(role)<=150),
  goal text check(length(goal)<=1500), notes text check(length(notes)<=10000),
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(id,user_id)
 );
-create index contacts_owner_recent on public.contacts(user_id,updated_at desc);
-create table public.saved_replies (
+create index if not exists contacts_owner_recent on public.contacts(user_id,updated_at desc);
+create table if not exists public.saved_replies (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  contact_id uuid, label text not null default 'Saved' check(length(label)<=150),
  text text not null check(length(text) between 1 and 16000), created_at timestamptz not null default now(),
  foreign key(contact_id,user_id) references public.contacts(id,user_id) on delete set null (contact_id)
 );
-create index replies_owner_recent on public.saved_replies(user_id,created_at desc);
-create index replies_contact on public.saved_replies(contact_id,user_id);
-create table public.credit_wallets (
+create index if not exists replies_owner_recent on public.saved_replies(user_id,created_at desc);
+create index if not exists replies_contact on public.saved_replies(contact_id,user_id);
+create table if not exists public.credit_wallets (
  user_id uuid primary key references auth.users(id) on delete cascade,
  balance integer not null default 20 check(balance>=0),created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
-create table public.credit_transactions (
+create table if not exists public.credit_transactions (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
- kind text not null check(kind in('welcome','spend','refund','purchase')),
+ kind text not null,
  amount integer not null check(amount<>0), description text not null, reference text not null unique,
  created_at timestamptz not null default now()
 );
-create index ledger_owner_recent on public.credit_transactions(user_id,created_at desc);
+alter table public.credit_transactions drop constraint if exists credit_transactions_kind_check,
+  add constraint credit_transactions_kind_check check (kind in ('welcome','spend','refund','purchase','grant')
+  and (kind <> 'grant' or amount>0));
+create index if not exists ledger_owner_recent on public.credit_transactions(user_id,created_at desc);
 do $$
 declare t text; owner_col text;
 begin
@@ -55,6 +58,10 @@ begin
   execute format('alter table public.%I enable row level security',t);
   execute format('revoke all on public.%I from public,anon,authenticated',t);
   execute format('grant select on public.%I to authenticated',t);
+  execute format('drop policy if exists own_read on public.%I',t);
+  execute format('drop policy if exists own_insert on public.%I',t);
+  execute format('drop policy if exists own_update on public.%I',t);
+  execute format('drop policy if exists own_delete on public.%I',t);
   execute format('create policy own_read on public.%I for select to authenticated using ((select auth.uid())=%I)',t,owner_col);
   if t not in ('credit_wallets','credit_transactions') then
    execute format('grant insert,update on public.%I to authenticated',t);
@@ -70,7 +77,7 @@ end $$;
 -- Only a Google identity, verified by Supabase Auth, can open a wallet.
 -- A transaction row contains only the digest of a per-call, server-generated random
 -- receipt. A refund requires the original, never returned or logged in the app.
-create function riffli_private.wallet(op text, receipt text default null)
+create or replace function riffli_private.wallet(op text, receipt text default null)
 returns integer language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); b integer; ref text;
 begin
@@ -108,37 +115,37 @@ begin
  update public.credit_wallets set balance=b,updated_at=now() where user_id=u;
  return b;
 end $$;
-create function public.ensure_riffli_account() returns integer language sql security invoker set search_path=''
+create or replace function public.ensure_riffli_account() returns integer language sql security invoker set search_path=''
  as $$select riffli_private.wallet('open')$$;
-create function public.spend_riffli_credit(p_reference text) returns integer language sql security invoker set search_path=''
+create or replace function public.spend_riffli_credit(p_reference text) returns integer language sql security invoker set search_path=''
  as $$select riffli_private.wallet('spend',p_reference)$$;
-create function public.refund_riffli_credit(p_reference text) returns integer language sql security invoker set search_path=''
+create or replace function public.refund_riffli_credit(p_reference text) returns integer language sql security invoker set search_path=''
  as $$select riffli_private.wallet('refund',p_reference)$$;
 -- Deletion is scoped to the current authenticated account. Foreign keys clear its rows.
-create function riffli_private.erase_self() returns void language plpgsql security definer set search_path='' as $$
+create or replace function riffli_private.erase_self() returns void language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid();
 begin
  if u is null or not exists(select 1 from auth.sessions s where s.user_id=u and s.id=(auth.jwt()->>'session_id')::uuid)
  then raise exception 'Sign in again' using errcode='42501'; end if;
  delete from auth.users where id=u;
 end $$;
-create function public.delete_riffli_account() returns void language sql security invoker set search_path=''
+create or replace function public.delete_riffli_account() returns void language sql security invoker set search_path=''
  as $$select riffli_private.erase_self()$$;
 revoke all on all functions in schema riffli_private from public, anon, authenticated;
 grant execute on function riffli_private.wallet(text,text),riffli_private.erase_self() to authenticated;
 revoke execute on function public.ensure_riffli_account(),public.spend_riffli_credit(text),public.refund_riffli_credit(text),public.delete_riffli_account() from public, anon;
 grant execute on function public.ensure_riffli_account(),public.spend_riffli_credit(text),public.refund_riffli_credit(text),public.delete_riffli_account() to authenticated;
 -- Play verification is optional. Only the server role can post a verified purchase.
-create function public.credit_verified_purchase(p_user uuid,p_receipt text,p_amount integer)
+create or replace function public.credit_verified_purchase(p_user uuid,p_receipt text,p_amount integer)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare b integer; duplicate boolean;
 begin
- if p_amount not in (150,500) or p_receipt !~ '^gplay:[0-9a-f]{32}$' then raise exception 'Invalid pack'; end if;
+ if p_user is null or p_amount is null or p_receipt is null or p_amount not in (60,150,500,1000) or p_receipt !~ '^gplay:[0-9a-f]{32}$' then raise exception 'Invalid pack'; end if;
  select balance into strict b from public.credit_wallets where user_id=p_user for update;
  insert into public.credit_transactions(user_id,kind,amount,description,reference)
  values(p_user,'purchase',p_amount,'Google Play credits',p_receipt) on conflict(reference) do nothing;
  duplicate:=not found;
- if duplicate and not exists(select from public.credit_transactions where reference=p_receipt and user_id=p_user)
+ if duplicate and not exists(select from public.credit_transactions where reference=p_receipt and user_id=p_user and kind='purchase' and amount=p_amount)
  then raise exception 'Receipt already used'; end if;
  if not duplicate then
   update public.credit_wallets set balance=balance+p_amount,updated_at=now() where user_id=p_user returning balance into b;
@@ -149,5 +156,17 @@ revoke all on function public.credit_verified_purchase(uuid,text,integer) from p
 grant execute on function public.credit_verified_purchase(uuid,text,integer) to service_role;
 grant select,insert on public.credit_transactions to service_role;
 grant select,update on public.credit_wallets to service_role;
+create or replace function riffli_private.touch_updated_at()
+returns trigger language plpgsql set search_path='' as $$
+begin new.updated_at=now(); return new; end $$;
+revoke execute on function riffli_private.touch_updated_at() from public, anon, authenticated;
+do $$
+declare t text;
+begin
+ foreach t in array array['profiles','app_controls','contacts','credit_wallets'] loop
+   execute format('drop trigger if exists riffli_update_time on public.%I',t);
+   execute format('create trigger riffli_update_time before update on public.%I for each row execute function riffli_private.touch_updated_at()',t);
+ end loop;
+end $$;
 notify pgrst,'reload schema';
 commit;

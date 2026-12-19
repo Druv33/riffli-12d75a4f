@@ -9,10 +9,20 @@ import java.util.Map;
 final class SignInRoute {
     private SignInRoute() {}
 
+    static boolean acceptsReturn(String frag) {
+        return frag != null && (frag.equals("retry=1")
+            || frag.matches("code=[a-zA-Z0-9._~-]{16,512}")
+            || frag.matches("state=[A-Za-z0-9_-]{43}&sealed=B[A-Za-z0-9_-]{86}[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{40,16000}"));
+    }
+
     static boolean allowed(String url, String origin) {
         try {
+            if (url.startsWith(origin + "/auth/native?") && origin.startsWith("https://")) {
+                return url.substring((origin + "/auth/native?").length())
+                    .matches("state=[A-Za-z0-9_-]{43}&publicKey=B[A-Za-z0-9_-]{86}");
+            }
             URI endpoint = new URI(url);
-            if (!"https".equals(endpoint.getScheme()) || endpoint.getHost() == null
+            if (!"https".equals(endpoint.getScheme()) || !"roqnqxbmltvzbtnjcrgf.supabase.co".equals(endpoint.getHost())
                     || endpoint.getRawUserInfo() != null || endpoint.getPort() != -1
                     || endpoint.getRawFragment() != null
                     || !"/auth/v1/authorize".equals(endpoint.getRawPath())

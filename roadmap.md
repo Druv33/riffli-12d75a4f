@@ -1,6 +1,6 @@
 # Release checks
 
-- [x] Build 3.0.2 for Vercel and Android.
+- [x] Build 3.0.3 for Vercel and Android.
 - [x] Verify the reversible intro and mobile language and style sheets.
 - [x] Test the one-time PKCE handoff, account isolation, charging and refund logic.
 - [ ] Enable the Google provider, check both allowed callbacks and sign in on a physical phone.

@@ -6,27 +6,7 @@ import { setState, useStore, type AppProfile, type Saved, type State } from "@/l
 
 export const TERMS_VERSION = "2026-12-07";
 export const STARTER_CREDITS = 20;
-export const CREDIT_PACKS = [
-  {
-    id: "starter",
-    playProductId: "riffli_starter_150",
-    name: "Starter Pack",
-    price: 99,
-    usd: 1.49,
-    credits: 150,
-    note: "Great for daily replies & assistant",
-  },
-  {
-    id: "pro",
-    playProductId: "riffli_pro_500",
-    name: "Pro Pack",
-    price: 299,
-    usd: 3.99,
-    credits: 500,
-    note: "Best value · lowest per credit",
-  },
-] as const;
-export type CreditPack = (typeof CREDIT_PACKS)[number]["id"];
+export { CREDIT_PACKS, type CreditPack } from "./packs";
 
 export type Contact = {
   id: string;
@@ -117,7 +97,9 @@ export function useAccount() {
   const query = useQuery({
     queryKey: ["riffli-account", userId],
     enabled: !!userId,
-    staleTime: 30_000,
+    staleTime: 12_000,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
     initialData: () => readCachedAccount(userId),
     initialDataUpdatedAt: 0,
     queryFn: async (): Promise<AccountData> => {

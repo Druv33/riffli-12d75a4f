@@ -3,6 +3,9 @@
 
     <queries>
         <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
@@ -69,6 +72,8 @@
             android:launchMode="singleInstance"
             android:exported="false" />
 
+        <activity android:name=".DictationActivity" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
         <activity android:name=".AttachmentActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
         <activity android:name=".ScreenGrantActivity" android:exported="false" android:excludeFromRecents="true"

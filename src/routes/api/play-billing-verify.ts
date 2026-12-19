@@ -31,16 +31,23 @@ export const Route = createFileRoute("/api/play-billing-verify")({
             packageName?: string;
           };
 
-          const productId = (body.productId || "").trim();
+          if (
+            !body ||
+            typeof body.productId !== "string" ||
+            typeof body.purchaseToken !== "string" ||
+            (body.packageName !== undefined && typeof body.packageName !== "string")
+          )
+            return Response.json({ error: "Invalid product details" }, { status: 400 });
+          const productId = body.productId.trim();
           const purchaseToken = (body.purchaseToken || "").trim();
-          const orderId = (body.orderId || "").trim();
+          const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
           const packageName = (body.packageName || PLAY_PACKAGE_NAME).trim();
 
-          if (!productId || !(productId in PLAY_PACKS)) {
+          if (!productId || !Object.hasOwn(PLAY_PACKS, productId)) {
             return Response.json({ error: "Invalid Google Play product ID." }, { status: 400 });
           }
 
-          if (!purchaseToken || purchaseToken.length < 16) {
+          if (!purchaseToken || purchaseToken.length < 16 || purchaseToken.length > 4096) {
             return Response.json({ error: "Missing or invalid purchase token." }, { status: 400 });
           }
 
@@ -49,6 +56,7 @@ export const Route = createFileRoute("/api/play-billing-verify")({
           }
 
           const apiCheck = await verifyWithGooglePlayApi({
+            userId,
             packageName,
             productId: productId as PlayProductId,
             purchaseToken,

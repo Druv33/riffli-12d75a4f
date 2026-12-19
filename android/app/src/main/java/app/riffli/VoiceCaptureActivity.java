@@ -35,7 +35,7 @@ public final class VoiceCaptureActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Use hands-free commands?")
+                .setTitle("Set up Assistant")
                 .setMessage(
                         "While the floating assistant is active, Riffli uses your microphone in the"
                             + " background to detect “Hey Riff” and local navigation commands on"
@@ -55,6 +55,11 @@ public final class VoiceCaptureActivity extends Activity {
                                         new String[] {Manifest.permission.RECORD_AUDIO}, 31);
                             } else enable();
                         })
+                .setNeutralButton("Tap to speak", (d,b) -> {
+                    getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();
+                    RiffBubbleService.askForDictation();
+                    finish();
+                })
                 .setNegativeButton("Use text", (d, b) -> decline())
                 .setOnCancelListener(d -> decline())
                 .show();

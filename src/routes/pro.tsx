@@ -2,7 +2,7 @@ import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { X, Check, Coins, Infinity as InfinityIcon, ShieldCheck, Lock } from "lucide-react";
+import { X, Check, Infinity as InfinityIcon, ShieldCheck, Lock } from "lucide-react";
 import { Riff } from "@/components/Riff";
 import { haptic } from "@/components/Shell";
 import { CREDIT_PACKS, useAccount, useRefreshAccount, type CreditPack } from "@/lib/account";
@@ -19,47 +19,18 @@ export const Route = createFileRoute("/pro")({
   component: Credits,
 });
 
-type CurrencyCode = "INR" | "USD" | "GBP" | "EUR" | "AED" | "CAD" | "AUD";
-
-const REGIONAL_PRICES: Record<CurrencyCode, { starter: string; pro: string }> = {
-  INR: { starter: "₹99", pro: "₹299" },
-  USD: { starter: "$1.49", pro: "$3.99" },
-  GBP: { starter: "£1.19", pro: "£3.29" },
-  EUR: { starter: "€1.39", pro: "€3.69" },
-  AED: { starter: "AED 5.49", pro: "AED 14.99" },
-  CAD: { starter: "CA$1.99", pro: "CA$5.49" },
-  AUD: { starter: "A$2.29", pro: "A$5.99" },
+type CurrencyCode = "INR" | "USD";
+const REGIONAL_PRICES: Record<CurrencyCode, Record<CreditPack, string>> = {
+  INR: { mini: "₹29", starter: "₹99", pro: "₹299", power: "₹499" },
+  USD: { mini: "$0.49", starter: "$1.49", pro: "$3.99", power: "$6.99" },
 };
-
 function detectLocalCurrency(): CurrencyCode {
   if (typeof window === "undefined") return "INR";
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    const lang = (navigator.language || "").toUpperCase();
-    if (tz === "Asia/Kolkata" || tz === "Asia/Calcutta" || lang.endsWith("-IN")) return "INR";
-    if (tz.startsWith("Europe/London") || lang.endsWith("-GB")) return "GBP";
-    if (tz.startsWith("Asia/Dubai") || lang.endsWith("-AE")) return "AED";
-    if (
-      tz.startsWith("America/Toronto") ||
-      tz.startsWith("America/Vancouver") ||
-      lang.endsWith("-CA")
-    )
-      return "CAD";
-    if (tz.startsWith("Australia/") || lang.endsWith("-AU")) return "AUD";
-    if (
-      tz.startsWith("Europe/") ||
-      ["-DE", "-FR", "-ES", "-IT", "-NL", "-PT", "-IE", "-BE", "-AT", "-FI"].some((r) =>
-        lang.endsWith(r),
-      )
-    ) {
-      return "EUR";
-    }
-    return "USD";
-  } catch {
-    return "INR";
-  }
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return /^(Asia\/(Kolkata|Calcutta))$/.test(tz) || /-IN$/i.test(navigator.language)
+    ? "INR"
+    : "USD";
 }
-
 function Credits() {
   const { signIn } = useAuth();
   const account = useAccount();
@@ -225,7 +196,7 @@ function Credits() {
       <div className="flex items-center justify-between">
         <div>
           <p className="section-label mb-0">RIFFLI WALLET</p>
-          <h1 className="font-display text-3xl font-extrabold">Credits, not commitments.</h1>
+          <h1 className="font-display text-3xl font-extrabold">Top up your credits</h1>
         </div>
         <Link
           to="/"
@@ -259,9 +230,7 @@ function Credits() {
             <InfinityIcon className="size-3.5" />
             Never expire
           </span>
-          <span className="rounded-full bg-card/70 px-3 py-1.5">
-            1 credit / Reply · 1–3 / Assistant
-          </span>
+          <span className="rounded-full bg-card/70 px-3 py-1.5">3 replies · 1 credit</span>
         </div>
       </div>
 
@@ -283,24 +252,28 @@ function Credits() {
         )}
       </div>
 
-      <div className="mt-3 space-y-3">
-        {CREDIT_PACKS.map((pack, i) => {
+      <div className="mt-4 space-y-5">
+        {CREDIT_PACKS.map((pack) => {
           const fallbackPrice = REGIONAL_PRICES[cur][pack.id];
           const displayPrice = playPrices[pack.playProductId] || fallbackPrice;
           return (
             <article
               key={pack.id}
-              className={`card-soft relative rounded-[22px] p-4 ${i === 1 ? "border-primary" : ""}`}
+              className={`card-soft relative rounded-[22px] p-4 ${pack.badge ? "border-primary" : ""}`}
             >
-              {i === 1 && (
+              {pack.badge && (
                 <span className="absolute right-4 top-0 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-xs font-black text-primary-foreground">
-                  BEST VALUE
+                  {pack.badge}
                 </span>
               )}
               <div className="flex items-center gap-3">
-                <span className="grid size-12 place-items-center rounded-2xl bg-secondary">
-                  <Coins className="size-6 text-secondary-foreground" />
-                </span>
+                <img
+                  src={"/packs/" + pack.playProductId + ".png"}
+                  width="56"
+                  height="56"
+                  className="size-14 rounded-2xl"
+                  alt=""
+                />
                 <div className="flex-1">
                   <p className="text-lg font-black">{pack.credits} credits</p>
                   <p className="text-xs font-semibold text-muted-foreground">
@@ -332,7 +305,8 @@ function Credits() {
         <div className="mt-2 space-y-1 text-sm font-semibold text-muted-foreground">
           <p className="flex gap-2">
             <Check className="size-4 shrink-0" />
-            Reply Mode is always 1 credit; Assistant Mode uses 1–3 credits based on task complexity.
+            Three replies cost 1 credit. Assistant answers cost 1–3 credits. Local navigation and
+            voice input are free.
           </p>
           <p className="flex gap-2">
             <Check className="size-4 shrink-0" />

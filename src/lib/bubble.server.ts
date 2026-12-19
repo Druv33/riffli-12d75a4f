@@ -11,6 +11,7 @@ const img = z
 const task = z.object({
   replyContext: z.enum(["chat", "post", "draft"]).default("chat"),
   mode: z.enum(["assistant", "reply"]),
+  draftKind: z.enum(["gmail", "whatsapp"]).optional(),
   text: z.string().max(9000).default(""),
   images: z.array(img).max(4).optional(),
   attachment: img.optional(),
@@ -23,6 +24,10 @@ const task = z.object({
   goal: z.string().max(1200).default("Reply to a message"),
   custom: z.string().max(1600).default(""),
   autoMemory: z.boolean().default(false),
+  contactContext: z.string().max(1200).optional(),
+  formality: z.number().min(1).max(5).optional(),
+  directness: z.number().min(1).max(5).optional(),
+  playfulness: z.number().min(1).max(5).optional(),
   previousSteps: z.string().max(1200).optional(),
   interactiveElements: z.string().max(6000).optional(),
 });
@@ -43,8 +48,8 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.2",
-    features: ["balance", "transcribe", "attachment", "post", "draft", "charge"],
+    version: "3.0.3",
+    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer"],
   });
 }
 export async function handleBubble(request: Request) {
@@ -70,7 +75,11 @@ export async function handleBubble(request: Request) {
     return error ? fail(503, "Could not save.") : ok({ ok: true });
   }
   const memoryCommand =
-    raw.mode === "assistant" && typeof raw.custom === "string" && !raw.attachment && !raw.action
+    raw.mode === "assistant" &&
+    !raw.draftKind &&
+    typeof raw.custom === "string" &&
+    !raw.attachment &&
+    !raw.action
       ? /^(?:remember that |remember my |remember: |yaad rakho |याद रखो )(.{3,390})$/iu.exec(
           raw.custom.trim(),
         )
@@ -238,7 +247,23 @@ export async function handleBubble(request: Request) {
       d.goal =
         "Write three public comments about only the supplied post. No imaginary private chat.";
   }
-  const spec = assistant ? analyzeImageRequest(command) : null;
+  if (d.draftKind) {
+    if (
+      !assistant ||
+      !d.custom.trim() ||
+      d.images?.length ||
+      d.attachment ||
+      d.text.trim() ||
+      d.previousSteps ||
+      d.interactiveElements ||
+      command.startsWith("/")
+    )
+      return fail(400, "Provide one text-only draft instruction.");
+    d.autoMemory = false;
+    d.platform = d.draftKind === "gmail" ? "Gmail" : "WhatsApp";
+    d.goal = "Compose an unsent draft";
+  }
+  const spec = assistant && !d.draftKind ? analyzeImageRequest(command) : null;
   if (assistant && /^\/edit\s/i.test(command) && !d.attachment)
     return fail(400, "Attach a reference photo to edit.");
   // Preserve the 2.8 text-first experience. Paid artwork needs an explicit slash command.
@@ -248,7 +273,9 @@ export async function handleBubble(request: Request) {
       "For image generation, type /image followed by a description. This uses 1–3 credits.",
     );
   }
-  const cost = computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
+  const cost = d.draftKind
+    ? 2
+    : computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
   // The client may not grant a continuation, pick an old charge ID or dictate its price.
   const ref = userId + ":" + crypto.randomUUID();
   let balance: number;
@@ -297,19 +324,20 @@ export async function handleBubble(request: Request) {
     const result = await generateReplies({
       ...d,
       images: d.attachment ? [d.attachment] : d.images,
-      contactContext: memory,
+      contactContext: assistant ? memory : (d.contactContext ?? ""),
       previousSteps: assistant ? d.previousSteps : undefined,
       custom: assistant ? d.custom : [d.custom, d.replyStyle].filter(Boolean).join("\n"),
       length: assistant ? "Detailed" : d.replyLength || "Short",
       emoji: (!assistant && d.emojiStyle) || "Match conversation",
-      formality: 2,
-      playfulness: 3,
-      directness: 3,
+      formality: d.formality ?? 2,
+      playfulness: d.playfulness ?? 3,
+      directness: d.directness ?? 3,
     });
     if (result.blocked)
       return fail(422, "Paused on a sensitive screen. No result was generated.", "BLOCKED");
     if (result.error || !result.suggestions.length)
       return fail(502, result.error || "No usable result.");
+    if (request.signal.aborted) return fail(499, "Request cancelled.");
     const response = ok({
       ...result,
       actions: [],

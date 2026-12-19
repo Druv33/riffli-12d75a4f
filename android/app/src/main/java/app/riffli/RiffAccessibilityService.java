@@ -774,9 +774,11 @@ public class RiffAccessibilityService extends AccessibilityService {
                     && !"com.grofers.customerapp".equals(p)
                     && (CHAT_APPS.contains(p)
                             || COMMENT_APPS.contains(p)
-                            || (!ASSISTANT_APPS.contains(p) && matchesEnabledAppLabel(p)))) {
+                            || enabledPackages.contains(p) || matchesEnabledAppLabel(p))) {
                 AccessibilityNodeInfo editor = findEditable(root);
-                chat = editor != null && !searchLabel(editor);
+                chat = editor != null && editor.isEnabled() && !isSecret(editor) && !searchLabel(editor)
+                        && (CHAT_APPS.contains(p) || COMMENT_APPS.contains(p)
+                            || label(editor).matches("(?s).*(chat_input|message_input|compose_message|message|messenger|type a reply|write a reply|comment|संदेश|मैसेज|जवाब|સંદેશ|મેસેજ|જવાબ|mensaje|responder|mensagem|رسالة|消息|メッセージ|답장|nachricht|сообщение).*"));
             }
             if (instance != this || MainActivity.foreground) return;
             lastPackage = p;
@@ -1657,8 +1659,16 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     boolean openFeed(boolean shorts, java.util.function.BooleanSupplier live) {
         String target = shorts ? "com.google.android.youtube" : "com.instagram.android";
-        if (disabledPackages.contains(target)) return false;
-        if (!matches(target) && !openAppByName(shorts ? "youtube" : "instagram")) return false;
+        if (disabledPackages.contains(target) || !live.getAsBoolean()) return false;
+        if (!matches(target)) {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(shorts ? "https://www.youtube.com/shorts/" : "https://www.instagram.com/reels/"))
+                        .setPackage(target).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException missing) {
+                if (!live.getAsBoolean() || !openAppByName(shorts ? "youtube" : "instagram")) return false;
+            }
+        }
         for (int i = 0; i < 14 && live.getAsBoolean(); i++) {
             if (matches(target)) {
                 AccessibilityNodeInfo n =
@@ -1677,7 +1687,10 @@ public class RiffAccessibilityService extends AccessibilityService {
                 && (String.valueOf(n.getContentDescription())
                                 .toLowerCase(Locale.ROOT)
                                 .matches(tab + "( tab|,? tab [0-9].*)?")
-                        || tab.equalsIgnoreCase(String.valueOf(n.getText())))) {
+                        || tab.equalsIgnoreCase(String.valueOf(n.getText()))
+                        || label(n).matches(tab.equals("reels")
+                            ? "(?s).*(clips_tab|reels_tab|रील्स|રીલ્સ|ريلز).*"
+                            : "(?s).*(shorts_tab|शॉर्ट्स|શોર્ટ્સ|شورتس).*"))) {
             Rect bounds = new Rect();
             n.getBoundsInScreen(bounds);
             if (n.isSelected()
@@ -1998,8 +2011,6 @@ public class RiffAccessibilityService extends AccessibilityService {
             url = "https://chatgpt.com";
         } else if (lower.contains("gemini")) {
             url = "https://gemini.google.com";
-        } else if (lower.contains("lovable")) {
-            url = "https://lovable.dev";
         } else if (lower.contains("supabase")) {
             url = "https://supabase.com/dashboard";
         } else if (lower.contains("gmail")) {

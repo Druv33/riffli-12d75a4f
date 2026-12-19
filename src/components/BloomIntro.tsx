@@ -4,14 +4,33 @@ import { Character, Wordmark } from "./PhoneStory";
 import { haptic } from "./Shell";
 import "./bloom.css";
 
-export function BloomIntro({ onDone }: { onDone: () => void }) {
+export function BloomIntro({
+  onDone,
+  onLogin,
+}: {
+  onDone: () => void;
+  onLogin?: (() => void) | undefined;
+}) {
   const [sun, move] = useState(0);
   const [open, finish] = useState(false);
   const dragging = useRef(false);
   const frame = useRef(0);
   const current = useRef(0);
-  const stop = () => cancelAnimationFrame(frame.current);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const advance = useRef<number | undefined>(undefined);
+  const stop = () => {
+    cancelAnimationFrame(frame.current);
+    window.clearTimeout(advance.current);
+  };
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      window.clearTimeout(advance.current);
+    },
+    [],
+  );
+  function doneSoon() {
+    advance.current = window.setTimeout(onDone, 760);
+  }
   function position(v: number) {
     const next = Math.max(0, Math.min(100, v));
     if (dragging.current && Math.floor(next / 25) !== Math.floor(current.current / 25)) haptic(7);
@@ -25,6 +44,7 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
     const from = current.current;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || from === 100) {
       position(100);
+      doneSoon();
       return;
     }
     const start = performance.now();
@@ -32,6 +52,7 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
       const p = Math.min(1, (now - start) / Math.max(160, (100 - from) * 8.4));
       position(from + (100 - from) * p * p * (3 - 2 * p));
       if (p < 1) frame.current = requestAnimationFrame(tick);
+      else doneSoon();
     };
     frame.current = requestAnimationFrame(tick);
   }
@@ -252,13 +273,13 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
       <footer>
         <label className="rb-slide">
           <span>
-            Slide the sun to bloom <ArrowRight size={16} />
+            {open ? "Welcome to Riffli" : "Slide the sun to bloom"} <ArrowRight size={16} />
           </span>
           <div className="rb-track" aria-hidden="true">
             <div />
           </div>
           <div className="rb-sun" aria-hidden="true">
-            <Sun size={24} strokeWidth={2} />
+            <Sun size={31} strokeWidth={2} />
           </div>
           <div className="rb-trail" aria-hidden="true">
             {Array.from({ length: 13 }, (_, i) => {
@@ -278,6 +299,13 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
           <input
             type="range"
             aria-label="Slide the sun to bloom"
+            aria-valuetext={open ? "Bloomed" : Math.round(sun) + "%"}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                bloom();
+              }
+            }}
             min="0"
             max="100"
             value={Math.round(sun)}
@@ -298,15 +326,16 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
             onChange={(e) => grow(Number(e.target.value))}
           />
         </label>
-        {open ? (
-          <button type="button" className="rb-go" onClick={onDone}>
-            See how it works <ArrowRight size={17} />
+        <div className="rb-links">
+          <button type="button" className="rb-alt" onClick={open ? onDone : bloom}>
+            {open ? "See how it works" : "Tap to bloom"}
           </button>
-        ) : (
-          <button className="rb-alt" type="button" onClick={bloom}>
-            Or tap to bloom
-          </button>
-        )}
+          {onLogin && (
+            <button type="button" className="rb-login" onClick={onLogin}>
+              Log in <ArrowRight size={16} />
+            </button>
+          )}
+        </div>
       </footer>
     </main>
   );

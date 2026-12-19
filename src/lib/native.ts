@@ -4,10 +4,12 @@ export type RiffStatus = {
   overlay: boolean;
   reader: boolean;
   running: boolean;
+  bubbleEnabled?: boolean;
   background?: boolean;
   mic?: boolean;
   voiceActive?: boolean;
   voiceConsent?: boolean;
+  sealedAuth?: boolean;
   notifications?: boolean;
   version?: string;
 };
@@ -52,6 +54,7 @@ type RiffNative = {
   syncCredits(o: { balance: number }): Promise<void>;
   stop(): Promise<void>;
   openBrowser(o: { url: string }): Promise<void>;
+  getAppIcon(o: { packageName: string }): Promise<{ icon?: string }>;
   getInstalledApps(): Promise<{ apps: InstalledAppInfo[] }>;
   getAuthTokens(): Promise<{ accessToken: string; refreshToken: string }>;
   syncAuthTokens(o: { accessToken: string; refreshToken: string }): Promise<void>;

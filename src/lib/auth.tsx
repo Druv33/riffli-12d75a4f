@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { publicConfig } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { beginNativeSession } from "./handshake";
 import { beginLogin } from "@/lib/native-auth";
 import { Riff, isAndroidApp } from "@/lib/native";
 
@@ -185,6 +186,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         beginLogin(native);
+        if (native && (await Riff.status()).sealedAuth) {
+          await Riff.openBrowser({ url: await beginNativeSession(location.origin) });
+          return;
+        }
         const redirectTo = location.origin + (native ? "/auth/native" : "/auth/callback");
         const { data, error } = await supabase.auth.signInWithOAuth({
           provider: "google",

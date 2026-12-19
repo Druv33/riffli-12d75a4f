@@ -363,7 +363,6 @@ public class RiffBubbleService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
-        workers.execute(this::detectProtocol);
         boolean startVisible = intent != null && intent.getBooleanExtra("visible", false);
         boolean assistantTheme = intent != null && intent.getBooleanExtra("assistantTheme", false);
         if (bubble == null && Settings.canDrawOverlays(this)) showBubble(startVisible);
@@ -566,8 +565,6 @@ public class RiffBubbleService extends Service {
                                         && reels.update(
                                                 labels, page, SystemClock.elapsedRealtime())) {
                                     displayCount();
-                                    if (reels.total == 2 && counterOwner.equals(userId))
-                                        deductCreditAsync(counterOwner);
                                 }
                             });
                 });
@@ -714,7 +711,6 @@ public class RiffBubbleService extends Service {
                                             ok = a.performVerticalSwipe(true);
                                     } catch (Exception ignored) {
                                     }
-                                    if (ok && left == 40) deductCreditAsync(owner);
                                     boolean again = ok && --left > 0;
                                     ui.post(
                                             () -> {
@@ -1118,6 +1114,67 @@ public class RiffBubbleService extends Service {
         }
     }
 
+    private volatile int dictationSeq = -1;
+    private String dictationOwner = "", dictationPackage = "";
+
+    static void askForDictation() {
+        RiffBubbleService s = activeInstance;
+        if (s != null) s.ui.postDelayed(s::dictate, 350);
+    }
+
+    private void dictate() {
+        if (panel == null || picking || taskInProgress || transcribing || !"assistant".equals(activeMode)) return;
+        if (customInput != null && customInput.length() > 0) {
+            setStatus("Finish or clear your typed message before speaking.");
+            return;
+        }
+        clearSpeech();
+        hideKeyboardAndUnfocus();
+        dictationOwner = userId;
+        dictationPackage = capturedPackage;
+        int seq = ++requestSeq;
+        dictationSeq = seq;
+        picking = true;
+        panel.setVisibility(View.INVISIBLE);
+        try {
+            startActivity(new Intent(this, DictationActivity.class).putExtra("seq", seq)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            ui.postDelayed(() -> {
+                if (dictationSeq == seq) finishDictation(seq, "", "Tap Mic to try again.");
+            }, 45000);
+        } catch (RuntimeException e) {
+            finishDictation(seq, "", "Couldn't open voice input. Please type instead.");
+        }
+    }
+
+    static boolean dictationActive(int id) {
+        RiffBubbleService s = activeInstance;
+        return id >= 0 && running && s != null && s.picking && s.dictationSeq == id
+                && s.requestSeq == id && !userId.isEmpty() && userId.equals(s.dictationOwner)
+                && !MainActivity.foreground;
+    }
+
+    static void finishDictation(int id, String words, String message) {
+        RiffBubbleService s = activeInstance;
+        if (s == null || id < 0) return;
+        s.ui.postDelayed(() -> {
+            if (s.dictationSeq != id) return;
+            boolean valid = dictationActive(id);
+            s.dictationSeq = -1;
+            s.picking = false;
+            if (s.panel == null) return;
+            RiffAccessibilityService reader = RiffAccessibilityService.instance;
+            if (!valid || reader == null || !s.dictationPackage.equals(RiffAccessibilityService.lastPackage)
+                    || !reader.matches(s.dictationPackage) || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+                s.closePanel();
+                return;
+            }
+            s.panel.setVisibility(View.VISIBLE);
+            if (words.isEmpty()) { s.setStatus(message); return; }
+            s.handlePromptSend(words);
+        }, 280);
+    }
+
     static void voicePermissionClosed() {
         RiffBubbleService s = activeInstance;
         if (s != null)
@@ -1201,14 +1258,6 @@ public class RiffBubbleService extends Service {
                         s.lastShopQuery = "";
                         s.previous = "";
                     });
-    }
-
-    static boolean useLocalDictation() {
-        RiffBubbleService s = activeInstance;
-        if (s == null) return false;
-        if (SystemClock.elapsedRealtime() >= s.nextVersionCheck && !s.workers.isShutdown())
-            s.workers.execute(s::detectProtocol);
-        return s.protocol == 22;
     }
 
     private boolean listeningPill;
@@ -1593,20 +1642,19 @@ public class RiffBubbleService extends Service {
             closePanel();
             return;
         }
-        boolean assistantMode = bubbleAssistantTheme;
+        boolean assistantMode = !RiffAccessibilityService.lastDetectedChatMode;
         activeMode = assistantMode ? "assistant" : "reply";
         capturedPackage = RiffAccessibilityService.lastPackage;
         lastCapturedChat = "";
         applyBubbleTheme(assistantMode);
         openPanel();
         if (panel == null) return;
-        if (cachedCredits == 0) {
+        if (cachedCredits == 0 && !assistantMode) {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
         if (!assistantMode) {
-            if (RiffAccessibilityService.lastDetectedChatMode) triggerReplyGeneration("", "");
-            else showGenerateReplyButton();
+            restoreDrafts();
         } else {
             setStatus(
                     HandsFreeService.active
@@ -1655,7 +1703,7 @@ public class RiffBubbleService extends Service {
         if (toneBar != null) toneBar.setVisibility(assistant ? View.GONE : View.VISIBLE);
         if (quickBar != null) quickBar.setVisibility(assistant ? View.VISIBLE : View.GONE);
         if (inputRow != null) inputRow.setVisibility(View.VISIBLE);
-        if (cachedCredits == 0) {
+        if (cachedCredits == 0 && !assistant) {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
@@ -1819,7 +1867,13 @@ public class RiffBubbleService extends Service {
     private void showGenerateReplyButton() {
         if (panel == null || resultsBox == null) return;
         clearResultsCompact();
-        setStatus("Tap below to generate 3 replies for this screen");
+        RiffAccessibilityService reader = RiffAccessibilityService.instance;
+        if (reader == null || reader.home(capturedPackage)) {
+            customInput.setHint("Paste a message or a topic…");
+            setStatus("Open a chat or type a topic for three drafts · 1 credit");
+            return;
+        }
+        setStatus("Use the visible conversation or add a hint below");
         TextView genBtn = pill("✨  Generate 3 Replies · 1 credit", true);
         genBtn.setGravity(Gravity.CENTER);
         genBtn.setOnClickListener(
@@ -1943,6 +1997,40 @@ public class RiffBubbleService extends Service {
         runTask(command, false);
     }
 
+    private void openComposer(DraftRequest d, String answer) {
+        if (d == null || RiffAccessibilityService.disabledPackages.contains(d.target)
+                || getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        String[] parts = DraftRequest.split(answer, d.gmail);
+        String body = parts[1];
+        if (body.isEmpty()) return;
+        Intent compose;
+        if (d.gmail) {
+            android.net.Uri address = android.net.Uri.parse("mailto:"
+                    + android.net.Uri.encode(d.recipient, "@")
+                    + "?subject=" + android.net.Uri.encode(parts[0])
+                    + "&body=" + android.net.Uri.encode(body));
+            compose = new Intent(Intent.ACTION_SENDTO, address)
+                    .putExtra(Intent.EXTRA_EMAIL, new String[]{d.recipient})
+                    .putExtra(Intent.EXTRA_SUBJECT, parts[0]).putExtra(Intent.EXTRA_TEXT, body);
+        } else if (d.recipient.isEmpty()) {
+            compose = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, body);
+        } else {
+            compose = new Intent(Intent.ACTION_VIEW, new android.net.Uri.Builder()
+                    .scheme("whatsapp").authority("send")
+                    .appendQueryParameter("phone", d.recipient)
+                    .appendQueryParameter("text", body).build());
+        }
+        try {
+            // The destination app owns editing, recipient review and sending.
+            startActivity(compose.setPackage(d.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            setStatus("Review your draft before sending");
+            keepReceiptUntil = 0;
+        } catch (RuntimeException e) {
+            setStatus("Couldn’t open that app. Copy the draft below.");
+        }
+    }
+
     private void triggerAssistantCommand(String command) {
         handlePromptSend(command);
     }
@@ -1973,10 +2061,6 @@ public class RiffBubbleService extends Service {
     private void runTask(String raw, boolean reply, String expectedContact) {
         if (panel == null || taskInProgress || picking) return;
         removePointer();
-        if (cachedCredits == 0) {
-            showTopUpCard("Your balance is empty.", 1);
-            return;
-        }
         if (customInput.hasFocus()) hideKeyboardAndUnfocus();
         if (raw.length() > 1500) {
             setStatus("Shorten your command to 1,500 characters");
@@ -1996,8 +2080,24 @@ public class RiffBubbleService extends Service {
                     getSharedPreferences("riff-shortcuts", 0).getString(who + "." + alias.name, "");
             if (Shortcuts.permitted(action)) route = action;
         }
+        DraftRequest draft = reply || photo != null ? null : DraftRequest.parse(raw);
+        if (draft != null) {
+            if (!draft.problem.isEmpty()) {
+                setStatus(draft.problem);
+                customInput.setText(raw);
+                return;
+            }
+            if (RiffAccessibilityService.disabledPackages.contains(draft.target)) {
+                setStatus("Enable this app in Riffli before creating a draft.");
+                return;
+            }
+        }
         Commands c = Commands.parse(route);
-        boolean local = !reply && photo == null && c.kind != Commands.Kind.ASK;
+        boolean local = draft == null && !reply && photo == null && c.kind != Commands.Kind.ASK;
+        if (!local && cachedCredits == 0) {
+            showTopUpCard("Your balance is empty.", 1);
+            return;
+        }
         localAction = local;
         taskInProgress = true;
         clearResultsCompact();
@@ -2007,7 +2107,7 @@ public class RiffBubbleService extends Service {
                         ? "Reading this conversation…"
                         : local
                                 ? "Running…"
-                                : photo != null ? "Working on your photo…" : "Thinking…");
+                                : draft != null ? "Writing your draft · 2 credits" : photo != null ? "Working on your photo…" : "Thinking…");
         lastPrompt = raw;
         sayLine(raw.isEmpty() ? "" : "You  ·  " + shorten(raw, 165));
         setStatus(reply ? "Reply · " + tone : "");
@@ -2025,11 +2125,9 @@ public class RiffBubbleService extends Service {
                                     409, "Open an enabled, unlocked app and try again.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
                         if (local) {
-                            ensureCreditsForLocal();
                             if (seq != requestSeq
                                     || !who.equals(userId)
-                                    || !a.matches(pkg)
-                                    || cachedCredits <= 0) returnOrPause();
+                                    || !a.matches(pkg)) returnOrPause();
                             String screen =
                                     a.home(pkg)
                                                     || c.kind == Commands.Kind.HELP
@@ -2059,13 +2157,6 @@ public class RiffBubbleService extends Service {
                                 return;
                             }
                             String result = perform(a, pkg, screen, c, seq);
-                            if (seq == requestSeq
-                                    && c.kind != Commands.Kind.HELP
-                                    && c.kind != Commands.Kind.START_COUNT
-                                    && c.kind != Commands.Kind.AUTO
-                                    && TaskPlan.successfulLocal(result)) {
-                                deductCreditAsync(who);
-                            }
                             ui.post(
                                     () -> {
                                         if (seq != requestSeq || !who.equals(userId)) return;
@@ -2177,8 +2268,7 @@ public class RiffBubbleService extends Service {
                                             lastContext = "draft";
                                             customInput.setHint("Describe what to write…");
                                             setStatus(
-                                                    "Write a draft from a topic, or open a chat or"
-                                                            + " post.");
+                                                    "No clear incoming message. Paste it below. No credit used.");
                                         });
                                 return;
                             }
@@ -2200,6 +2290,10 @@ public class RiffBubbleService extends Service {
                                         "chat".equals(replyKind)
                                                 ? (chat.isEmpty() ? labels : chat)
                                                 : raw;
+                        } else if (draft != null) {
+                            // Compose from the explicit instruction only. Don't include screen or contacts.
+                            if (a.checkRestrictedScreen(a.home(pkg) ? "" : a.visibleLabels(), pkg) != null)
+                                throw new ApiProblem(403, "Paused on a sensitive screen.", 1);
                         } else if (photo == null
                                 && raw.toLowerCase(Locale.ROOT).contains("4 screens")
                                 && pkg.toLowerCase(Locale.ROOT)
@@ -2218,7 +2312,7 @@ public class RiffBubbleService extends Service {
                             try {
                                 scan =
                                         a.deepScanScreen(
-                                                pkg, () -> requestSeq == seq && cachedCredits > 0);
+                                                pkg, () -> requestSeq == seq && running);
                             } finally {
                                 ui.post(
                                         () -> {
@@ -2294,9 +2388,14 @@ public class RiffBubbleService extends Service {
                                                         : shorten(raw, 1180))
                                         .put("custom", raw)
                                         .put("autoMemory", autoMemory);
+                        if (draft != null)
+                            body.put("draftKind", draft.gmail ? "gmail" : "whatsapp")
+                                .put("goal", "Compose an unsent draft")
+                                .put("custom", draft.prompt).put("autoMemory", false)
+                                .put("language", "Auto").put("platform", draft.gmail ? "Gmail" : "WhatsApp");
                         if (photo != null) body.put("attachment", photo);
                         if (!images.isEmpty()) body.put("images", new JSONArray(images));
-                        if (!reply
+                        if (!reply && draft == null
                                 && !history.isEmpty()
                                 && photo == null
                                 && !raw.startsWith("/image ")
@@ -2312,11 +2411,9 @@ public class RiffBubbleService extends Service {
                         if (seq != requestSeq || !who.equals(userId)) return;
                         JSONArray suggestions = response.getJSONArray("suggestions");
                         int left = response.getInt("creditsRemaining");
-                        if (reply
-                                && (!a.matches(pkg)
-                                        || ("chat".equals(context)
-                                                && !snapshot.equals(a.readVisibleChat()))))
-                            throw new ApiProblem(409, "Conversation changed. Tap Riff again.", 1);
+                        if (!a.matches(pkg)) returnOrPause();
+                        boolean changed = reply && "chat".equals(context)
+                                && !snapshot.equals(a.readVisibleChat());
                         String image = response.optString("generatedImageUrl", "");
                         String answer = suggestions.getJSONObject(0).getString("text");
                         ui.post(
@@ -2325,8 +2422,8 @@ public class RiffBubbleService extends Service {
                                         return;
                                     taskInProgress = false;
                                     if (reply) {
-                                        lastContext = context;
-                                        lastCapturedChat = "chat".equals(context) ? snapshot : "";
+                                        lastContext = changed ? "draft" : context;
+                                        lastCapturedChat = !changed && "chat".equals(context) ? snapshot : "";
                                         forgetDrafts();
                                         if (lastCapturedChat.startsWith("VISIBLE_CHAT_ONLY")) {
                                             recentDrafts = suggestions;
@@ -2337,6 +2434,7 @@ public class RiffBubbleService extends Service {
                                             draftExpiry = SystemClock.elapsedRealtime() + 120000;
                                         }
                                         showReplySuggestions(suggestions, left, seq);
+                                        if (changed) setStatus("Chat changed · Copy only · " + left + " credits left");
                                     } else {
                                         if (photo != null) {
                                             attachment = null;
@@ -2345,13 +2443,19 @@ public class RiffBubbleService extends Service {
                                         }
                                         previous =
                                                 photo == null && image.isEmpty()
-                                                        ? "User: "
+                                                        ? (history.isEmpty() ? "" : history.substring(Math.max(0,history.length()-305)) + "\n") + "User: "
                                                                 + shorten(raw, 320)
                                                                 + "\nAssistant: "
-                                                                + shorten(answer, 800)
+                                                                + shorten(answer, 535)
                                                         : "";
                                         previousAt = SystemClock.elapsedRealtime();
                                         showAssistantAnswer(suggestions, left, seq, image);
+                                        if (draft != null) {
+                                            previous = "";
+                                            if (a.matches(pkg) && !a.home(pkg)
+                                                    && a.checkRestrictedScreen(a.visibleLabels(), pkg) != null) return;
+                                            if (a.matches(pkg)) openComposer(draft, answer);
+                                        }
                                     }
                                 });
                     } catch (Exception e) {
@@ -2496,7 +2600,6 @@ public class RiffBubbleService extends Service {
             }
             if (!live.getAsBoolean()) return;
             if (!chat) {
-                deductCreditAsync(account);
                 finishPlan(
                         seq,
                         "Opened the first visible post for “" + spec.query + "” in Instagram.");
@@ -2519,7 +2622,6 @@ public class RiffBubbleService extends Service {
             return;
         }
         if (!spec.cart || !searched) {
-            if (searched && live.getAsBoolean()) deductCreditAsync(account);
             finishPlan(seq, title + " · " + report);
             return;
         }
@@ -2591,10 +2693,6 @@ public class RiffBubbleService extends Service {
                                                                                                             userId)
                                                                                             && cachedCredits
                                                                                                     > 0);
-                                                            if (result.startsWith(
-                                                                            "Blinkit reported")
-                                                                    && id == requestSeq)
-                                                                deductCreditAsync(account);
                                                             finishPlan(id, result + " " + note);
                                                         } catch (Exception e) {
                                                             ui.post(
@@ -2686,7 +2784,7 @@ public class RiffBubbleService extends Service {
 
     private String perform(
             RiffAccessibilityService a, String pkg, String screen, Commands c, int seq) {
-        if (seq != requestSeq || cachedCredits < 1 || !a.matches(pkg)) return "Task paused.";
+        if (seq != requestSeq || !a.matches(pkg)) return "Task paused.";
         String q = c.arg;
         switch (c.kind) {
             case SHORTCUT:
@@ -2718,7 +2816,7 @@ public class RiffBubbleService extends Service {
                             + "”.";
                 }
             case NAVIGATE:
-                return a.navigate(pkg, q, () -> seq == requestSeq && cachedCredits > 0);
+                return a.navigate(pkg, q, () -> seq == requestSeq && running);
             case HELP:
                 return "Say “Hey Riff” before each command, or type.\n\n"
                         + "Open Instagram · Next reel · Count my reels · Stop counting\n\n"
@@ -2758,7 +2856,7 @@ public class RiffBubbleService extends Service {
                 }
             case FIRST:
             case MOVE:
-                return a.playMove(pkg, q, () -> seq == requestSeq && cachedCredits > 0);
+                return a.playMove(pkg, q, () -> seq == requestSeq && running);
             case PRIVATE:
                 {
                     String link = Commands.uniqueUrl(q);
@@ -2830,7 +2928,7 @@ public class RiffBubbleService extends Service {
             case SHORTS:
                 return a.openFeed(
                                 c.kind == Commands.Kind.SHORTS,
-                                () -> requestSeq == seq && cachedCredits > 0)
+                                () -> requestSeq == seq && running)
                         ? "Selected the video tab."
                         : "Couldn’t verify the video tab. Check the app is enabled.";
             case OPEN:
@@ -2849,7 +2947,7 @@ public class RiffBubbleService extends Service {
             case SEARCH:
             case JOBS:
                 {
-                    String report = a.search(q, pkg, () -> requestSeq == seq && cachedCredits > 0);
+                    String report = a.search(q, pkg, () -> requestSeq == seq && running);
                     rememberQuery(pkg, q, report, seq);
                     if (report != null) return report;
                     if (seq != requestSeq || !a.matches(pkg))
@@ -2878,13 +2976,13 @@ public class RiffBubbleService extends Service {
             case MUTE:
                 return a.adjustMute(false) ? "Audio muted." : "Couldn’t change audio.";
             case TAP:
-                return a.navigate(pkg, q, () -> seq == requestSeq && cachedCredits > 0);
+                return a.navigate(pkg, q, () -> seq == requestSeq && running);
             case LONG_PRESS:
-                return a.namedGesture(pkg, q, null, () -> seq == requestSeq && cachedCredits > 0);
+                return a.namedGesture(pkg, q, null, () -> seq == requestSeq && running);
             case DRAG:
                 String[] pair = q.split(" to ", 2);
                 return a.namedGesture(
-                        pkg, pair[0], pair[1], () -> seq == requestSeq && cachedCredits > 0);
+                        pkg, pair[0], pair[1], () -> seq == requestSeq && running);
             case NOTE:
                 return a.createNote(q) ? "Opened Notes with your note." : "No Notes app found.";
             case MATH:
@@ -2947,142 +3045,6 @@ public class RiffBubbleService extends Service {
         setPanelFocusable(false);
     }
 
-    private String[][] quickActionsForPackage(String pkg) {
-        RiffAccessibilityService reader = RiffAccessibilityService.instance;
-        if (reader != null && reader.home(pkg))
-            return new String[][] {
-                {"Commands", "show commands"},
-                {"Open Instagram", "open instagram"},
-                {"Open Blinkit", "open blinkit"},
-                {"Open YouTube", "open youtube"},
-                {"Timer · 5 min", "set a timer for 5 minutes"}
-            };
-        if (TaskPlan.BLINKIT.equals(pkg))
-            return new String[][] {
-                {
-                    "Compare prices",
-                    "Compare the visible products on this screen by unit price and pack size. Point"
-                            + " out unclear fees."
-                },
-                {"Find search", "highlight search"},
-                {"Commands", "show commands"}
-            };
-        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        if (p.contains("chess"))
-            return new String[][] {
-                {"First move", "play first move"},
-                {
-                    "Explain board",
-                    "Explain this visible chess position for practice. If uncertain, ask for FEN."
-                }
-            };
-        if (p.contains("linkedin")
-                || p.contains("indeed")
-                || p.contains("naukri")
-                || p.contains("apnatime"))
-            return new String[][] {
-                {
-                    "Job fit",
-                    "Analyze this visible role. List must-have skills, missing details and three"
-                            + " questions for the recruiter."
-                },
-                {"Recruiter DM", "Draft a concise DM on this role. Never invent experience."},
-                {
-                    "Interview prep",
-                    "Create 5 realistic interview questions from this job post and outline strong"
-                            + " answers."
-                }
-            };
-        if (p.contains("gallery") || p.contains("photos") || p.contains("files")) {
-            return new String[][] {
-                {
-                    "🧹 What to delete?",
-                    "Look at these photos and tell me which duplicates, screenshots, or blurry"
-                            + " photos I should delete (give exact row/column)"
-                },
-                {"✨ Best photo", "Which photo here looks the sharpest and best to keep or post?"},
-                {
-                    "Scan 4 screens",
-                    "Scan these photos across 4 screens. List likely duplicates and best picks by"
-                        + " frame, row and column. Identify overlapping views without counting them"
-                        + " twice."
-                }
-            };
-        }
-        if (p.contains("tinder") || p.contains("bumble") || p.contains("hinge")) {
-            return new String[][] {
-                {
-                    "🔥 Roast & fix profile",
-                    "Analyze this dating profile thoroughly: tell me which photos to keep/cut, and"
-                            + " rewrite the bio/prompts to get more matches"
-                },
-                {
-                    "💬 Opening line",
-                    "Give me 1 standout, natural opening message based on this dating profile"
-                },
-                {
-                    "⭐ Rate 1–10",
-                    "Rate this dating profile honestly out of 10 with the top 3 improvements"
-                }
-            };
-        }
-        if (p.contains("youtube")) {
-            return new String[][] {
-                {"Count Shorts", "count my shorts"},
-                {
-                    "Hook ideas",
-                    "Give three original hooks and a cut-by-cut edit plan based on this visible"
-                            + " frame"
-                },
-                {
-                    "📝 Short summary",
-                    "Summarize this YouTube video/screen in 3–4 crisp bullet points"
-                },
-                {"💡 Comment idea", "Suggest 1 smart, natural comment for this video"},
-                {"🔍 Key takeaways", "List the main actionable takeaways from this screen"}
-            };
-        }
-        if (p.contains("instagram") || p.contains("musically")) {
-            return new String[][] {
-                {"Count Reels", "count my reels"},
-                {
-                    "Edit plan",
-                    "Based on this visible frame, write a hook, shot list, caption and editing"
-                            + " beats."
-                },
-                {
-                    "Image prompt",
-                    "Write an image prompt matching this visible post, including lens, lighting and"
-                            + " framing."
-                },
-                {
-                    "📝 Summarize",
-                    "Briefly explain what this post/reel is about and the key takeaway"
-                },
-                {"💡 Caption / Comment", "Suggest a sharp, natural comment or caption for this"},
-                {"🔥 Profile audit", "Analyze this profile/feed and suggest top improvements"}
-            };
-        }
-        if (p.contains("gm") || p.contains("mail") || p.contains("outlook")) {
-            return new String[][] {
-                {
-                    "✉️ Write email",
-                    "Write a clear, polished, ready-to-send email reply for what's on screen"
-                },
-                {"📝 Summarize", "Summarize this email thread and list action items"},
-                {"✨ Polish tone", "Rewrite this email so it sounds confident, polite, and concise"}
-            };
-        }
-        return new String[][] {
-            {"📝 Short summary", "Summarize what's on this screen clearly in short bullet points"},
-            {"🔍 Analyze screen", "Analyze this screen and tell me the smartest next step"},
-            {
-                "✉️ Draft message",
-                "Write a clean, ready-to-send email or message based on this screen"
-            }
-        };
-    }
-
     private String evalSimpleMath(String expr) {
         try {
             String s =
@@ -3125,69 +3087,6 @@ public class RiffBubbleService extends Service {
         } catch (Exception ignored) {
         }
         return "Try a simpler expression like 245 * 18 or 15% of 4200.";
-    }
-
-    private final Object chargeLock = new Object();
-    private volatile java.util.concurrent.CompletableFuture<Void> settlement =
-            java.util.concurrent.CompletableFuture.completedFuture(null);
-
-    private void deductCreditAsync(String owner) {
-        if (!owner.equals(userId) || workers.isShutdown()) return;
-        java.util.concurrent.CompletableFuture<Void> done =
-                new java.util.concurrent.CompletableFuture<>();
-        synchronized (chargeLock) {
-            if (!settlement.isDone()) return;
-            settlement = done;
-            if (cachedCredits > 0) syncWallet(cachedCredits - 1);
-        }
-        workers.execute(
-                () -> {
-                    try {
-                        if (!owner.equals(userId)) return;
-                        JSONObject res = post(new JSONObject().put("action", "charge"), 12000);
-                        int left = res.optInt("creditsRemaining", -1);
-                        if (left >= 0 && owner.equals(userId)) syncWallet(left);
-                    } catch (Exception failed) {
-                        if (owner.equals(userId)) {
-                            try {
-                                verifyBalance();
-                            } catch (Exception unavailable) {
-                                if (owner.equals(userId)) cachedCredits = -1;
-                            }
-                            ui.post(
-                                    () -> {
-                                        if (owner.equals(userId) && panel != null)
-                                            setStatus("Credit status changed · Check your balance");
-                                    });
-                        }
-                    } finally {
-                        done.complete(null);
-                    }
-                });
-    }
-
-    // ==================== FLOATING PANEL UI ====================
-
-    private void fillCommand(String prompt) {
-        if (customInput == null || taskInProgress || picking || transcribing) return;
-        String current = customInput.getText().toString().trim();
-        if (!current.isEmpty() && !current.equals("/image") && !current.equals("/edit")) {
-            setStatus("Finish or clear your draft first");
-            return;
-        }
-        customInput.setText(prompt);
-        customInput.setSelection(prompt.length());
-        if (prompt.startsWith("/")) {
-            setPanelFocusable(true);
-            customInput.requestFocus();
-            customInput.post(
-                    () -> {
-                        if (customInput != null && customInput.isFocused())
-                            ((android.view.inputmethod.InputMethodManager)
-                                            getSystemService(INPUT_METHOD_SERVICE))
-                                    .showSoftInput(customInput, 0);
-                    });
-        }
     }
 
     private TextView toolChip(String label, View.OnClickListener action) {
@@ -3313,35 +3212,9 @@ public class RiffBubbleService extends Service {
         quickBar.setHorizontalScrollBarEnabled(false);
         LinearLayout tools = new LinearLayout(this);
         photoBtn = toolChip("＋ Photo", v -> choosePhoto());
-        String[][] actions = quickActionsForPackage(capturedPackage);
-        if (!"Commands".equals(actions[0][0]))
-            tools.addView(toolChip(actions[0][0], v -> fillCommand(actions[0][1])));
+        tools.addView(toolChip("Mic", v -> dictate()));
         tools.addView(photoBtn);
         tools.addView(toolChip("Share screen", v -> shareScreen()));
-        tools.addView(
-                toolChip("Image", v -> fillCommand(attachment == null ? "/image " : "/edit ")));
-        tools.addView(
-                toolChip(
-                        "Commands",
-                        v ->
-                                localResult(
-                                        "Say “Hey Riff” or type a command.\n"
-                                            + "\n"
-                                            + "Open Instagram and search for coffee then open the"
-                                            + " first post\n"
-                                            + "\n"
-                                            + "Open WhatsApp and search Rahul then draft a reply\n"
-                                            + "\n"
-                                            + "Highlight Search · Count my reels · Stop listening\n"
-                                            + "\n"
-                                            + "Use /image and describe a picture, or attach a photo"
-                                            + " and type /edit with instructions.",
-                                        requestSeq)));
-        for (int i = 1; i < actions.length; i++) {
-            String[] item = actions[i];
-            if (!"Commands".equals(item[0]) && !"Scan 4 screens".equals(item[0]))
-                tools.addView(toolChip(item[0], v -> fillCommand(item[1])));
-        }
         quickBar.addView(tools);
         quickBar.setVisibility("assistant".equals(activeMode) ? View.VISIBLE : View.GONE);
         panel.addView(quickBar, new LinearLayout.LayoutParams(-1, -2));
@@ -3770,6 +3643,7 @@ public class RiffBubbleService extends Service {
             tabAssistant = null;
             hideWorkingPill();
             toneBar = null;
+            if (visible) applyBubbleTheme(!RiffAccessibilityService.lastDetectedChatMode);
             quickBar = null;
             inputRow = null;
         }
@@ -3883,159 +3757,13 @@ public class RiffBubbleService extends Service {
     }
 
     // Version check carries no account data. Never discover the server by retrying a paid POST.
-    private volatile int protocol;
-    private volatile long nextVersionCheck;
-    private final Object versionLock = new Object();
-
-    // A timeout (0) is inconclusive. Only a confirmed legacy server (22) needs reduced input.
-    private int detectProtocol() {
-        if (SystemClock.elapsedRealtime() < nextVersionCheck) return protocol;
-        synchronized (versionLock) {
-            if (SystemClock.elapsedRealtime() < nextVersionCheck) return protocol;
-            HttpURLConnection probe = null;
-            int version = 0;
-            try {
-                probe = (HttpURLConnection) new URL(apiBase + "/api/reply").openConnection();
-                probe.setUseCaches(false);
-                probe.setInstanceFollowRedirects(false);
-                probe.setConnectTimeout(2000);
-                probe.setReadTimeout(2400);
-                probe.setRequestProperty("Accept", "application/json");
-                int code = probe.getResponseCode();
-                if (code == 200
-                        && String.valueOf(probe.getContentType()).contains("application/json")) {
-                    JSONObject info = new JSONObject(smallResponse(probe, 3072));
-                    if ("riffli".equals(info.optString("product")) && info.optInt("protocol") >= 24)
-                        version = 24;
-                } else if (code == 404 || code == 405 || code == 200) version = 22;
-            } catch (Exception ignored) {
-            } finally {
-                if (probe != null) probe.disconnect();
-            }
-            // Version 2.3 supported balance and speech before the public GET was added.
-            if (version == 22) {
-                try {
-                    JSONObject check = post(new JSONObject().put("action", "balance"), 3400);
-                    if (check.optBoolean("verified")) version = 23;
-                } catch (ApiProblem e) {
-                    if (e.code == 402) version = 23;
-                } catch (Exception ignored) {
-                }
-            }
-            protocol = version;
-            nextVersionCheck =
-                    SystemClock.elapsedRealtime()
-                            + (version == 24 ? 120000 : version == 0 ? 6000 : 30000);
-            return version;
-        }
-    }
-
-    private static String smallResponse(HttpURLConnection c, int max) throws Exception {
-        StringBuilder out = new StringBuilder();
-        try (Reader reader = new InputStreamReader(c.getInputStream(), "UTF-8")) {
-            char[] buf = new char[512];
-            int n;
-            while ((n = reader.read(buf)) != -1) {
-                if (out.length() + n > max) throw new IOException();
-                out.append(buf, 0, n);
-            }
-        }
-        return out.toString();
-    }
-
-    private void legacyBalance() throws Exception {
-        // Same RLS-protected user wallet queried by the web client. No service-role credential.
-        String who = userId;
-        if (who == null || !who.matches("[0-9a-fA-F-]{36}") || accessToken.isEmpty())
-            throw new ApiProblem(401, "Sign in to check your credits.", 1);
-        if (!supabaseUrl.matches("https://[a-zA-Z0-9.-]+/?") || supabaseKey.isEmpty())
-            throw new ApiProblem(503, "Open Riffli to sync your account.", 1);
-        String url =
-                supabaseUrl.replaceAll("/+$", "")
-                        + "/rest/v1/credit_wallets?select=balance&user_id=eq."
-                        + who;
-        for (int attempt = 0; attempt < 2; attempt++) {
-            String token = accessToken;
-            if (!who.equals(userId)) throw new IOException();
-            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            try {
-                c.setInstanceFollowRedirects(false);
-                c.setUseCaches(false);
-                c.setConnectTimeout(3800);
-                c.setReadTimeout(4500);
-                c.setRequestProperty("apikey", supabaseKey);
-                c.setRequestProperty("Authorization", "Bearer " + token);
-                c.setRequestProperty("Cache-Control", "no-store");
-                int code = c.getResponseCode();
-                if (!who.equals(userId)) throw new IOException();
-                if (code == 401 && attempt == 0 && renew(token)) continue;
-                if (code != 200)
-                    throw new ApiProblem(
-                            code == 401 ? 401 : 503,
-                            "Couldn’t check your balance. Reopen Riffli and sync.",
-                            1);
-                JSONArray rows = new JSONArray(smallResponse(c, 1024));
-                if (rows.length() != 1 || !who.equals(userId)) throw new IOException();
-                Object value = rows.getJSONObject(0).get("balance");
-                if (!(value instanceof Integer) || ((Integer) value) < 0) throw new IOException();
-                int count = (Integer) value;
-                syncWallet(count);
-                getSharedPreferences("riff", 0).edit().putInt("cachedCredits", count).apply();
-                if (count == 0) throw new ApiProblem(402, "Your balance is empty.", 1);
-                return;
-            } finally {
-                c.disconnect();
-            }
-        }
-        throw new IOException();
-    }
-
-    private String legacyJpeg(String src) throws ApiProblem {
-        if (src.length() <= 450000) return src;
-        Bitmap bmp = decodeImageFromUrlOrDataUrl(src);
-        if (bmp != null)
-            try {
-                for (int q : new int[] {72, 55, 36}) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    if (bmp.compress(Bitmap.CompressFormat.JPEG, q, out) && out.size() < 337400)
-                        return "data:image/jpeg;base64,"
-                                + android.util.Base64.encodeToString(
-                                        out.toByteArray(), android.util.Base64.NO_WRAP);
-                }
-            } finally {
-                bmp.recycle();
-            }
-        throw new ApiProblem(413, "This screenshot is too large. Try a smaller image or a text question.", 1);
-    }
-
     private JSONObject post(JSONObject request, int timeout) throws Exception {
         String who = userId;
         if (who.isEmpty() || accessToken.isEmpty())
             throw new ApiProblem(401, "Sign in to Riffli.", 1);
         if (request.has("mode")) {
             request.put("reference", "android-" + UUID.randomUUID());
-            if (detectProtocol() == 22) {
-                String command = request.optString("custom");
-                if (request.has("attachment")
-                        || command.matches("(?is)^/(image|edit)\\b.*")
-                        || command.matches("(?is)^(remember |yaad rakho |याद रखो ).*"))
-                    throw new ApiProblem(
-                            409, "Photo tools and memory are unavailable. Try again later.", 1);
-                if (command.length() > 1200)
-                    throw new ApiProblem(413, "This server accepts up to 1,200 characters.", 1);
-                request.put("goal", shorten(request.optString("goal"), 120));
-                request.put("platform", shorten(request.optString("platform"), 80));
-                JSONArray imgs = request.optJSONArray("images");
-                if (imgs != null)
-                    for (int i = 0; i < imgs.length(); i++)
-                        imgs.put(i, legacyJpeg(imgs.getString(i)));
-            }
         }
-        if ("transcribe".equals(request.optString("action")) && detectProtocol() == 22)
-            throw new ApiProblem(
-                    409,
-                    "Long voice commands are unavailable. Try “Hey Riff, scroll” or type.",
-                    1);
         byte[] payload = request.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         for (int attempt = 0; attempt < 2; attempt++) {
             String token = accessToken;
@@ -4076,7 +3804,6 @@ public class RiffBubbleService extends Service {
                             503, "Riffli’s server returned a web page. Check the deployed API.", 1);
                 JSONObject obj = new JSONObject(result.toString());
                 if (code == 400 && obj.optString("error").matches("(?i)invalid request[.]?")) {
-                    nextVersionCheck = 0;
                     throw new ApiProblem(
                             409,
                             "Riffli could not read the request. Reopen the app and try again.",
@@ -4085,7 +3812,6 @@ public class RiffBubbleService extends Service {
                 if (!who.equals(userId)) throw new IOException();
                 int left = obj.optInt("creditsRemaining", -1);
                 if (code == 402
-                        && protocol >= 24
                         && "NO_CREDITS".equals(obj.optString("errorCode"))
                         && left < 0
                         && obj.optInt("requiredCredits", 1) == 1) left = 0;
@@ -4106,17 +3832,7 @@ public class RiffBubbleService extends Service {
         throw new IOException();
     }
 
-    private void ensureCreditsForLocal() throws Exception {
-        if (cachedCredits == 0) throw new ApiProblem(402, "Your balance is empty.", 1);
-        settlement.get(15, java.util.concurrent.TimeUnit.SECONDS);
-        verifyBalance();
-    }
-
     private void verifyBalance() throws Exception {
-        if (detectProtocol() == 22) {
-            legacyBalance();
-            return;
-        }
         JSONObject result = post(new JSONObject().put("action", "balance"), 6200);
         if (!result.optBoolean("verified") || result.optInt("creditsRemaining", -1) < 1)
             throw new ApiProblem(
@@ -4292,13 +4008,9 @@ public class RiffBubbleService extends Service {
         resultsBox.removeAllViews();
         resultsScroll.setVisibility(View.VISIBLE);
         String friendly = detailText == null ? "" : detailText.trim();
-        if (friendly.isEmpty()
-                || friendly.toLowerCase(Locale.ROOT).contains("verify a useful")
-                || friendly.toLowerCase(Locale.ROOT).contains("server")
-                || friendly.toLowerCase(Locale.ROOT).contains("provider")
-                || friendly.toLowerCase(Locale.ROOT).contains("incomplete")) {
-            friendly = "Need a quick refresh — tap Try again or add a short hint below.";
-        }
+        if (friendly.isEmpty()) friendly = "Couldn't finish. Check your connection and retry.";
+        if (friendly.toLowerCase(Locale.ROOT).contains("verify a useful"))
+            friendly = "The answer was incomplete. Please add a little more context.";
         TextView detail = new TextView(this);
         detail.setText(friendly);
         detail.setTextSize(12);

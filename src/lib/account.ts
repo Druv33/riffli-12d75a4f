@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -221,9 +221,11 @@ export function useAccount() {
 export function useRefreshAccount() {
   const client = useQueryClient();
   const { session } = useAuth();
-  return async () => {
-    await client.invalidateQueries({ queryKey: ["riffli-account", session?.user.id] });
-  };
+  const userId = session?.user.id;
+  // Keep billing recovery effects stable when the native product list updates state.
+  return useCallback(async () => {
+    await client.invalidateQueries({ queryKey: ["riffli-account", userId] });
+  }, [client, userId]);
 }
 
 export async function acceptTerms() {

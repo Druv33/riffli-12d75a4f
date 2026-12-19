@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { useAccount } from "@/lib/account";
+import { useAccount, useRefreshAccount } from "@/lib/account";
 const m = vi.hoisted(() => ({ completed: false, upsert: vi.fn(), setState: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ session: { user: { id: "user-1", user_metadata: {} } } }),
@@ -96,4 +96,16 @@ it("restores existing cloud choices without overwriting them with the phone draf
   expect(m.setState).toHaveBeenCalledWith(
     expect.objectContaining({ language: "Gujarati", style: "Professional", onboarded: true }),
   );
+});
+
+it("keeps the wallet refresh callback stable across product price renders", () => {
+  const client = new QueryClient();
+  const { result, rerender } = renderHook(() => useRefreshAccount(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  const refresh = result.current;
+  rerender();
+  expect(result.current).toBe(refresh);
 });

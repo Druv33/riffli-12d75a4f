@@ -89,7 +89,7 @@ function Credits() {
     [refresh],
   );
 
-  // Load real localized Google Play prices + recover any unconsumed purchases
+  // Load the catalog once. Account changes should only restart purchase recovery.
   useEffect(() => {
     if (!isAndroidApp()) return;
     let active = true;
@@ -110,12 +110,21 @@ function Credits() {
         // Fallback to auto-detected regional currency if running outside Play Store
       });
 
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    let active = true;
     const token = account.session?.access_token;
     if (token) {
       PlayBilling.getPendingPurchases()
         .then(async ({ purchases }) => {
           if (!active || !purchases?.length) return;
           for (const p of purchases) {
+            if (!active) break;
             if (p.purchaseToken && p.productId) {
               try {
                 await verifyAndConsume(p, token, true);

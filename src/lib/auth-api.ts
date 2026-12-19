@@ -18,15 +18,28 @@ export async function requireRequestUser(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || token.split(".").length !== 3)
     throw new Error("Sign in with Google inside Riffli first");
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  const url = process.env["SUPABASE_URL"];
+  const key =
+    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
+    process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  const url =
+    process.env["SUPABASE_URL"] ||
+    process.env["VITE_SUPABASE_URL"] ||
+    import.meta.env["VITE_SUPABASE_URL"];
   if (!key || !url) throw new Error("Account service is unavailable");
   const supabase = createClient<Database>(url, key, {
     global: { fetch: apiFetch(key), headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
   });
   const { data, error } = await supabase.auth.getClaims(token);
-  if (error || !data?.claims?.sub) throw new Error("Your session expired — sign in again");
+  if (
+    error ||
+    !data?.claims?.sub ||
+    data.claims.iss !== url + "/auth/v1" ||
+    data.claims.role !== "authenticated" ||
+    data.claims.app_metadata?.provider !== "google"
+  )
+    throw new Error("Your session expired — sign in again");
   return { supabase, userId: data.claims.sub };
 }
 
@@ -79,7 +92,7 @@ export async function refundCredit(
       /* retry the same unit */
     }
   }
-  console.error("Credit refund needs reconciliation", reference);
+  console.error("Credit refund needs reconciliation", userId);
 }
 
 /**

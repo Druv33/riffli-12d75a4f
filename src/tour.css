@@ -1477,7 +1477,7 @@
   justify-content: center;
 }
 .rt-complete img {
-  box-shadow: 0 6px 20px #53250520;
+  box-shadow:none; background:transparent;filter:drop-shadow(0 7px 11px #632b1529);
 }
 .rt-complete img + img {
   margin-left: -13px;

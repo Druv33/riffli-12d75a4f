@@ -1,3 +1,4 @@
+import { Riff as RiffChrome, isAndroidApp } from "@/lib/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -12,9 +13,9 @@ import { useEffect, type ReactNode } from "react";
 
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+
 import { AuthProvider } from "@/lib/auth";
-import { preloadCoreAssets } from "@/lib/preload-assets";
+import { openingArt, preloadCoreAssets } from "@/lib/preload-assets";
 
 function NotFoundComponent() {
   return (
@@ -41,10 +42,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -86,24 +83,44 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#FFFBF5" },
       { title: "Riffli — Your words, just better" },
-      { name: "description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
-      
+      {
+        name: "description",
+        content:
+          "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages.",
+      },
+
       { property: "og:title", content: "Riffli — Your words, just better" },
-      { property: "og:description", content: "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages." },
+      {
+        property: "og:description",
+        content:
+          "Riff, your smart AI assistant that writes natural replies and helps on any screen — in English, Hinglish and 20+ languages.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      
     ],
     links: [
+      ...openingArt.map((href) => ({ rel: "preload", href, as: "image" })),
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "icon", href: "/riffli-303.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=303" },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "preload", href: "/fonts/bricolage-grotesque.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
-      { rel: "preload", href: "/fonts/outfit.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+      {
+        rel: "preload",
+        href: "/fonts/bricolage-grotesque.woff2",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
+      {
+        rel: "preload",
+        href: "/fonts/outfit.woff2",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -127,6 +144,20 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    let last: boolean | undefined;
+    function sync() {
+      const photo = !!document.querySelector(".rt-hero, .rt-mast");
+      if (photo === last) return;
+      last = photo;
+      void RiffChrome.systemChrome({ photo }).catch(() => {});
+    }
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true });
+    sync();
+    return () => observer.disconnect();
+  }, []);
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
     preloadCoreAssets();
@@ -137,7 +168,10 @@ function RootComponent() {
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <Toaster position="top-center" toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }} />
+        <Toaster
+          position="top-center"
+          toastOptions={{ style: { borderRadius: 20, fontWeight: 700 } }}
+        />
       </AuthProvider>
     </QueryClientProvider>
   );

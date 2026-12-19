@@ -18,8 +18,8 @@ import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
-import { Route as ApiReplyRouteImport } from './routes/api/reply'
 import { Route as ApiPlayBillingVerifyRouteImport } from './routes/api/play-billing-verify'
+import { Route as ApiReplyRouteImport } from './routes/api/reply'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthNativeRouteImport } from './routes/auth/native'
 
@@ -68,14 +68,14 @@ const YouRoute = YouRouteImport.update({
   path: '/you',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiReplyRoute = ApiReplyRouteImport.update({
-  id: '/api/reply',
-  path: '/api/reply',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPlayBillingVerifyRoute = ApiPlayBillingVerifyRouteImport.update({
   id: '/api/play-billing-verify',
   path: '/api/play-billing-verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReplyRoute = ApiReplyRouteImport.update({
+  id: '/api/reply',
+  path: '/api/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -99,8 +99,8 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/reply': typeof ApiReplyRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
+  '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -114,8 +114,8 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/reply': typeof ApiReplyRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
+  '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -130,8 +130,8 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/reply': typeof ApiReplyRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
+  '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/native': typeof AuthNativeRoute
 }
@@ -147,8 +147,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/reply'
     | '/api/play-billing-verify'
+    | '/api/reply'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesByTo: FileRoutesByTo
@@ -162,8 +162,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/reply'
     | '/api/play-billing-verify'
+    | '/api/reply'
     | '/auth/callback'
     | '/auth/native'
   id:
@@ -177,8 +177,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/reply'
     | '/api/play-billing-verify'
+    | '/api/reply'
     | '/auth/callback'
     | '/auth/native'
   fileRoutesById: FileRoutesById
@@ -193,8 +193,8 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   TermsRoute: typeof TermsRoute
   YouRoute: typeof YouRoute
-  ApiReplyRoute: typeof ApiReplyRoute
   ApiPlayBillingVerifyRoute: typeof ApiPlayBillingVerifyRoute
+  ApiReplyRoute: typeof ApiReplyRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthNativeRoute: typeof AuthNativeRoute
 }
@@ -264,18 +264,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof YouRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/reply': {
-      id: '/api/reply'
-      path: '/api/reply'
-      fullPath: '/api/reply'
-      preLoaderRoute: typeof ApiReplyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/play-billing-verify': {
       id: '/api/play-billing-verify'
       path: '/api/play-billing-verify'
       fullPath: '/api/play-billing-verify'
       preLoaderRoute: typeof ApiPlayBillingVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/reply': {
+      id: '/api/reply'
+      path: '/api/reply'
+      fullPath: '/api/reply'
+      preLoaderRoute: typeof ApiReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -305,8 +305,8 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   TermsRoute: TermsRoute,
   YouRoute: YouRoute,
-  ApiReplyRoute: ApiReplyRoute,
   ApiPlayBillingVerifyRoute: ApiPlayBillingVerifyRoute,
+  ApiReplyRoute: ApiReplyRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthNativeRoute: AuthNativeRoute,
 }

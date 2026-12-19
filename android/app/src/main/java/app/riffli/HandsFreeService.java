@@ -17,13 +17,18 @@ import java.io.*;
 import java.util.concurrent.*;
 import java.util.regex.Matcher;
 
-/** Single foreground audio owner. Local phrase spotting and short commands use no audio focus. */
+/** One foreground microphone owner. Explicit conversation sessions have a fixed deadline. */
 public final class HandsFreeService extends Service {
     private static final String CHANNEL = "riff_voice_2";
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     static volatile boolean active;
     static volatile String state = "Type a question or choose a shortcut";
     private volatile boolean ending;
+    private volatile boolean conversation;
+    private String sessionPackage="";
+    private long until;
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final Runnable expire = () -> shutdown("Voice stopped");
     private final BroadcastReceiver locked =
             new BroadcastReceiver() {
                 public void onReceive(Context c, Intent i) {
@@ -32,7 +37,8 @@ public final class HandsFreeService extends Service {
                         if (reader != null) reader.refreshActiveApp();
                         return;
                     }
-                    status("Paused · Unlock to resume");
+                    if (conversation) shutdown("Voice stopped");
+                    else status("Paused · Unlock to resume");
                     stopRecorder();
                     RiffBubbleService.locked();
                 }
@@ -93,6 +99,12 @@ public final class HandsFreeService extends Service {
                     startForeground(
                             33, note(state), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 else startForeground(33, note(state));
+                conversation = i != null && i.getBooleanExtra("conversation", false);
+                if (conversation) {
+                    sessionPackage=RiffAccessibilityService.lastPackage;
+                    until=SystemClock.elapsedRealtime()+45000;
+                    timer.postDelayed(expire,45000);
+                }
                 active = true;
                 RiffBubbleService.voiceState(state);
                 worker.execute(this::listen);
@@ -127,6 +139,7 @@ public final class HandsFreeService extends Service {
     @Override
     public void onDestroy() {
         ending = true;
+        timer.removeCallbacks(expire);
         active = false;
         RiffBubbleService.voiceState("Voice stopped");
         stopRecorder();
@@ -172,8 +185,76 @@ public final class HandsFreeService extends Service {
                 && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
+    private boolean currentTurn() {
+        return !ending && unlocked() && SystemClock.elapsedRealtime()<until
+                && sessionPackage.equals(RiffAccessibilityService.lastPackage)
+                && sessionPackage.length()>0 && RiffBubbleService.voiceAllowed();
+    }
+
+    private void converse() {
+        AudioRecord mic=null;
+        AcousticEchoCanceler echo=null;
+        NoiseSuppressor noise=null;
+        byte[] frame=new byte[3200], lead=new byte[3200];
+        try (SpeechFocus focus=new SpeechFocus(this)) {
+            Thread.sleep(350);
+            if (!currentTurn()) return;
+            if (!focus.usable()) { shutdown("Pause playback, then tap the mic."); return; }
+            int size=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
+            mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
+                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(size*2,32768));
+            recording=mic;
+            try {
+                if (AcousticEchoCanceler.isAvailable()) echo=AcousticEchoCanceler.create(mic.getAudioSessionId());
+                if (echo!=null) echo.setEnabled(true);
+                if (NoiseSuppressor.isAvailable()) noise=NoiseSuppressor.create(mic.getAudioSessionId());
+                if (noise!=null) noise.setEnabled(true);
+            } catch(RuntimeException unsupported) {}
+            mic.startRecording();
+            if (mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IOException();
+            status("Listening");
+            VoiceRules.Turn turn=new VoiceRules.Turn();
+            ByteArrayOutputStream clip=new ByteArrayOutputStream();
+            int leadSize=0;
+            while(currentTurn() && focus.usable()) {
+                int n=mic.read(frame,0,frame.length);
+                if(n<=0)throw new IOException();
+                if (!currentTurn() || !focus.usable()) break;
+                if (!RiffBubbleService.readyForUtterance()) {
+                    clip.reset(); leadSize=0; turn=new VoiceRules.Turn(); continue;
+                }
+                int rms=VoiceRules.volume(frame,n);
+                if (clip.size()==0 && rms<380) {
+                    System.arraycopy(frame,0,lead,0,n); leadSize=n; continue;
+                }
+                if (clip.size()==0 && leadSize>0) clip.write(lead,0,leadSize);
+                clip.write(frame,0,n);
+                boolean done=turn.completed(rms);
+                if (done || turn.tooLong() || (!turn.speaking() && rms<380)) {
+                    if(done && currentTurn() && focus.usable() && RiffBubbleService.readyForUtterance()) {
+                        byte[] bytes=clip.toByteArray();
+                        try { RiffBubbleService.heard(sessionPackage,null,VoiceRules.wav(bytes,0)); }
+                        finally { java.util.Arrays.fill(bytes,(byte)0); }
+                    } else if(turn.tooLong()) status("Use a shorter voice command");
+                    clip.reset(); turn=new VoiceRules.Turn(); leadSize=0;
+                }
+            }
+        } catch(Exception error) {
+            shutdown("Mic busy. Tap the mic to retry.");
+        } finally {
+            java.util.Arrays.fill(frame,(byte)0);
+            java.util.Arrays.fill(lead,(byte)0);
+            recording=null;
+            if(echo!=null) echo.release();
+            if(noise!=null) noise.release();
+            if(mic!=null) mic.release();
+            shutdown("Voice stopped");
+        }
+    }
+
     private void listen() {
         try {
+            if (conversation) { converse(); return; }
             File path = new File(getNoBackupFilesDir(), "riff-us-015"),
                     marker = new File(path, ".ready");
             if (!marker.isFile()) {
@@ -413,37 +494,7 @@ public final class HandsFreeService extends Service {
                                     || !pkg.equals(RiffAccessibilityService.lastPackage)) return;
                             byte[] buf = clip.toByteArray();
                             try {
-                                if (RiffBubbleService.useLocalDictation()) {
-                                    // Legacy server has no speech endpoint. Reuse the packaged
-                                    // speech model.
-                                    byte[] spoken =
-                                            java.util.Arrays.copyOfRange(buf, first, buf.length);
-                                    try (Recognizer open = new Recognizer(model, 16000f)) {
-                                        open.setWords(true);
-                                        open.acceptWaveForm(spoken, spoken.length);
-                                        JSONObject decoded = new JSONObject(open.getFinalResult());
-                                        String local =
-                                                VoiceRules.strip(decoded.optString("text", ""));
-                                        JSONArray items = decoded.optJSONArray("result");
-                                        double conf = 0;
-                                        if (items != null)
-                                            for (int k = 0; k < items.length(); k++)
-                                                conf += items.getJSONObject(k).optDouble("conf", 0);
-                                        if (!ending
-                                                && items != null
-                                                && items.length() > 0
-                                                && conf / items.length() > .76
-                                                && !local.isEmpty()
-                                                && (VoiceRules.fast(local)
-                                                        || Commands.parse(local).kind
-                                                                == Commands.Kind.ASK))
-                                            RiffBubbleService.heard(pkg, local, null);
-                                        else RiffBubbleService.reviewSpeech(pkg, local);
-                                    } finally {
-                                        java.util.Arrays.fill(spoken, (byte) 0);
-                                    }
-                                } else
-                                    RiffBubbleService.heard(pkg, null, VoiceRules.wav(buf, first));
+                                RiffBubbleService.heard(pkg, null, VoiceRules.wav(buf, first));
                             } finally {
                                 java.util.Arrays.fill(buf, (byte) 0);
                             }

@@ -2,12 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const gateway = vi.hoisted(() => ({
   generateImage: vi.fn(),
-  editImage: vi.fn(),
-  streamResponse: vi.fn(),
+  structuredAnswer: vi.fn(),
   transcribeAudio: vi.fn(),
 }));
 const database = vi.hoisted(() => ({ requireRequestUser: vi.fn() }));
-vi.mock("@lovable.dev/ai-gateway", () => gateway);
+vi.mock("@/lib/gemini.server", () => gateway);
 vi.mock("@/lib/auth-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth-api")>()),
   ...database,
@@ -56,11 +55,8 @@ beforeEach(() => {
   refunded.clear();
   balance = 0;
   database.requireRequestUser.mockResolvedValue({ supabase, userId: "test" });
-  gateway.generateImage.mockResolvedValue({ data: [{ b64_json: "/9j/" + "A".repeat(570) }] });
-  gateway.editImage.mockResolvedValue({ data: [{ b64_json: "/9j/" + "B".repeat(570) }] });
-  gateway.streamResponse.mockImplementation(async function* () {
-    yield { type: "response.output_text.delta", delta: output("One", "Two", "Three") };
-  });
+  gateway.generateImage.mockResolvedValue("/9j/" + "A".repeat(570));
+  gateway.structuredAnswer.mockResolvedValue(output("One", "Two", "Three"));
 });
 describe("credit checks and trusted execution", () => {
   for (const payload of [
@@ -101,7 +97,7 @@ describe("credit checks and trusted execution", () => {
     view.setUint16(34, 16, true);
     view.setUint32(36, 0x64617461);
     view.setUint32(40, 6400, true);
-    gateway.transcribeAudio.mockResolvedValueOnce({ text: "open Instagram" });
+    gateway.transcribeAudio.mockResolvedValueOnce("open Instagram");
     const result = await request({
       action: "transcribe",
       wav: btoa(String.fromCharCode(...new Uint8Array(buf))),
@@ -110,9 +106,9 @@ describe("credit checks and trusted execution", () => {
     const cmd = { action: "transcribe", wav: btoa(String.fromCharCode(...new Uint8Array(buf))) };
     gateway.transcribeAudio
       .mockRejectedValueOnce({ status: 500 })
-      .mockResolvedValueOnce({ text: "Blinkit kholo" });
+      .mockResolvedValueOnce("Blinkit kholo");
     expect((await (await request(cmd)).json()).text).toBe("Blinkit kholo");
-    expect(gateway.transcribeAudio.mock.calls.at(-1)?.[0].model).toBe("openai/gpt-4o-transcribe");
+    expect(gateway.transcribeAudio).toHaveBeenCalledTimes(3);
     gateway.transcribeAudio.mockRejectedValueOnce({ status: 402 });
     const funding = await request(cmd);
     expect(funding.status).toBe(503);
@@ -133,7 +129,7 @@ describe("credit checks and trusted execution", () => {
     const v = await probe.json();
     expect(v.product).toBe("riffli");
     expect(v.protocol).toBe(27);
-    expect(v.version).toBe("3.0.0");
+    expect(v.version).toBe("3.0.4");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });
@@ -160,7 +156,18 @@ describe("credit checks and trusted execution", () => {
       platform: "com.instagram.android",
     });
     expect((await res.json()).suggestions).toHaveLength(3);
-    expect(gateway.streamResponse.mock.calls[0]?.[0].instructions).toContain("public post");
+    expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain("public post");
+    expect(balance).toBe(0);
+  });
+  it("returns three copy-only suggestions for a note without inventing a sender", async () => {
+    balance = 1;
+    expect((await request({ mode: "reply", replyContext: "note", text: "" })).status).toBe(422);
+    expect(balance).toBe(1);
+    const res = await request({ mode: "reply", replyContext: "note", text: "Kal milte hain?" });
+    expect((await res.json()).suggestions).toHaveLength(3);
+    expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain(
+      "unknown authorship",
+    );
     expect(balance).toBe(0);
   });
   it("checks empty drafts and supports a topic on Home", async () => {
@@ -238,8 +245,11 @@ describe("credit checks and trusted execution", () => {
     });
     expect(result.status).toBe(200);
     expect(balance).toBe(1);
-    expect(gateway.editImage).toHaveBeenCalledTimes(1);
-    expect(gateway.generateImage).not.toHaveBeenCalled();
+    expect(gateway.generateImage).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      "data:image/jpeg;base64,/9j/AA==",
+    );
   });
   it("returns a real last-credit reply, no free continuation", async () => {
     balance = 1;
@@ -272,5 +282,103 @@ describe("credit checks and trusted execution", () => {
     expect(analyzeImageRequest("Draw a conclusion from my notes").isImageRequest).toBe(false);
     expect(analyzeImageRequest("/image moonlight").credits).toBe(2);
     expect(analyzeImageRequest("/image detailed logo").credits).toBe(3);
+  });
+  it("delivers three distinct English replies and one assistant answer", async () => {
+    balance = 4;
+    const replies = await request({
+      mode: "reply",
+      text: "Kaise ho?",
+      language: "English",
+      tone: "Friendly",
+    });
+    expect(replies.status).toBe(200);
+    expect((await replies.json()).suggestions).toHaveLength(3);
+    expect(gateway.structuredAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining("requested text in English"),
+        assistant: false,
+        brief: expect.stringContaining("Friendly"),
+      }),
+    );
+    const answer = await request({
+      mode: "assistant",
+      custom: "Write a hook",
+      language: "English",
+    });
+    expect(answer.status).toBe(200);
+    expect((await answer.json()).suggestions).toHaveLength(1);
+    expect(gateway.structuredAnswer).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining("requested text in English"),
+        assistant: true,
+      }),
+    );
+  });
+  for (const mode of ["reply", "assistant"]) {
+    for (const status of [429, 50301]) {
+      it("refunds " + mode + " after Gemini status " + status, async () => {
+        balance = 4;
+        gateway.structuredAnswer.mockRejectedValueOnce({ status });
+        const response = await request({
+          mode,
+          text: "Can we meet tomorrow?",
+          custom: "Write one line",
+        });
+        expect(response.status).toBe(502);
+        expect(gateway.structuredAnswer).toHaveBeenCalledTimes(1);
+        expect(balance).toBe(4);
+        expect(charges.size).toBeGreaterThan(0);
+        expect(charges).toEqual(refunded);
+      });
+    }
+  }
+});
+
+describe("user-selected draft composers", () => {
+  for (const draftKind of ["gmail", "whatsapp"])
+    it("writes a text-only " + draftKind + " draft with no executable action", async () => {
+      balance = 4;
+      gateway.structuredAnswer.mockResolvedValueOnce(
+        output("Subject: Update\n\nPlease confirm the time."),
+      );
+      const res = await request({
+        mode: "assistant",
+        draftKind,
+        language: "French",
+        custom: "Kal ki meeting ka time confirm karo",
+        autoMemory: true,
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        actions: [],
+        continueLoop: false,
+        creditsUsed: 2,
+        creditsRemaining: 2,
+      });
+      expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).toContain("text-only draft");
+      expect(gateway.structuredAnswer.mock.calls[0]?.[0].instructions).not.toContain("in French.");
+      expect(gateway.generateImage).not.toHaveBeenCalled();
+    });
+  it("rejects screen or previous-chat content in a composer without a charge", async () => {
+    balance = 4;
+    for (const extra of [
+      { text: "sensitive screen" },
+      { previousSteps: "old chat" },
+      { images: ["data:image/jpeg;base64,QQ=="] },
+      { draftKind: "bank" },
+    ]) {
+      expect(
+        (
+          await request({
+            mode: "assistant",
+            draftKind: "gmail",
+            custom: "write a meeting reminder",
+            ...extra,
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(balance).toBe(4);
+    expect(gateway.structuredAnswer).not.toHaveBeenCalled();
   });
 });

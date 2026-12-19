@@ -226,7 +226,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      demo_topup_riffli_credits: { Args: { p_pack: string }; Returns: number }
+      delete_riffli_account: { Args: Record<PropertyKey, never>; Returns: undefined }
+      credit_verified_purchase: { Args: {p_user:string; p_receipt:string; p_amount:number}; Returns: {duplicate:boolean;balance:number} }
       ensure_riffli_account: {
         Args: Record<PropertyKey, never>
         Returns: number

@@ -1,3 +1,4 @@
+import { copyText } from "@/lib/clipboard";
 import { useState, useEffect, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -354,7 +355,7 @@ export function TryAssistant({
                   aria-label="Copy sample answer"
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(scene.result);
+                      await copyText(scene.result);
                       setCopied(true);
                     } catch {
                       setCopied(false);

@@ -30,7 +30,9 @@ export function AuthScreen() {
       <div className="pointer-events-none absolute -left-24 bottom-24 size-60 rounded-full bg-blush/50 blur-3xl" />
 
       <div className="relative flex items-center justify-between">
-        <span className="font-display text-3xl font-extrabold tracking-tight text-primary">riffli</span>
+        <span className="font-display text-3xl font-extrabold tracking-tight text-primary">
+          riffli
+        </span>
         <span className="flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1.5 text-xs font-extrabold text-muted-foreground shadow-2xs">
           <span className="size-2 rounded-full bg-primary" />
           Final step
@@ -49,7 +51,8 @@ export function AuthScreen() {
       <div className="relative mt-6 text-center">
         <p className="section-label mb-1.5">Your Riff is ready</p>
         <h1 className="font-display text-[34px] font-extrabold leading-[1.06]">
-          Sign in once.<br />
+          Sign in once.
+          <br />
           <span className="text-primary">Reply anywhere.</span>
         </h1>
         <p className="mx-auto mt-3 max-w-[300px] text-[15px] font-semibold leading-relaxed text-muted-foreground">
@@ -84,8 +87,14 @@ export function AuthScreen() {
 
       <p className="relative mt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
         By continuing, you agree to Riffli&apos;s{" "}
-        <Link to="/terms" className="font-bold underline">Terms</Link> and{" "}
-        <Link to="/privacy" className="font-bold underline">Privacy Policy</Link>.
+        <Link to="/terms" className="font-bold underline">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link to="/privacy" className="font-bold underline">
+          Privacy Policy
+        </Link>
+        .
       </p>
     </main>
   );

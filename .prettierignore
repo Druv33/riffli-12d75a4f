@@ -6,3 +6,10 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
+
+.vercel
+.tanstack
+android/**/build
+android/.gradle
+src/integrations/supabase/auth-attacher.ts
+src/integrations/supabase/types.ts

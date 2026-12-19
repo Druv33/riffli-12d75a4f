@@ -4,35 +4,53 @@ import type { Database } from "@/integrations/supabase/types";
 
 export const PLAY_PACKAGE_NAME = "com.savageselfe.app";
 
-export type PlayProductId = "riffli_starter_150" | "riffli_pro_500";
-
-export interface PlayPackConfig {
+import { CREDIT_PACKS, type PlayProductId, type CreditPack } from "./packs";
+export type { PlayProductId } from "./packs";
+export type PlayPackConfig = {
   productId: PlayProductId;
-  packId: "starter" | "pro";
+  packId: CreditPack;
   name: string;
   credits: number;
   priceInr: number;
   priceUsd: number;
-}
-
-export const PLAY_PACKS: Record<PlayProductId, PlayPackConfig> = {
-  riffli_starter_150: {
-    productId: "riffli_starter_150",
-    packId: "starter",
-    name: "Starter Pack",
-    credits: 150,
-    priceInr: 99,
-    priceUsd: 1.49,
-  },
-  riffli_pro_500: {
-    productId: "riffli_pro_500",
-    packId: "pro",
-    name: "Pro Pack",
-    credits: 500,
-    priceInr: 299,
-    priceUsd: 3.99,
-  },
 };
+export const PLAY_PACKS = Object.freeze(
+  Object.fromEntries(
+    CREDIT_PACKS.map((p) => [
+      p.playProductId,
+      {
+        productId: p.playProductId,
+        packId: p.id,
+        name: p.name,
+        credits: p.credits,
+        priceInr: p.price,
+        priceUsd: p.usd,
+      },
+    ]),
+  ),
+) as Readonly<Record<PlayProductId, PlayPackConfig>>;
+
+export function validPurchase(
+  data: {
+    purchaseState?: number;
+    productId?: string;
+    quantity?: number;
+    obfuscatedExternalAccountId?: string;
+    consumptionState?: number;
+  },
+  productId: string,
+  userId: string,
+) {
+  return (
+    !!userId &&
+    Object.hasOwn(PLAY_PACKS, productId) &&
+    data.purchaseState === 0 &&
+    data.consumptionState === 0 &&
+    (data.quantity ?? 1) === 1 &&
+    (!data.productId || data.productId === productId) &&
+    data.obfuscatedExternalAccountId === userId
+  );
+}
 
 interface GoogleServiceAccount {
   client_email: string;
@@ -48,9 +66,50 @@ function base64Url(input: Buffer | string): string {
     .replace(/\//g, "_");
 }
 
+function parseServiceAccount(raw: string): GoogleServiceAccount {
+  const data = JSON.parse(raw.replace(/^\uFEFF/, "").trim());
+  const sa = typeof data === "string" ? JSON.parse(data) : data;
+  if (typeof sa?.private_key !== "string" || typeof sa.client_email !== "string")
+    throw new Error("Invalid credentials");
+  return { client_email: sa.client_email, private_key: sa.private_key.replace(/\\n/g, "\n") };
+}
+
+export async function checkPlayCatalog() {
+  let token: string | null;
+  try {
+    token = await getGooglePlayAccessToken(
+      parseServiceAccount(process.env["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] || ""),
+    );
+  } catch {
+    return [{ id: "service-account", status: "check-json-and-key" }];
+  }
+  if (!token) return [{ id: "publisher", status: "authentication-failed" }];
+  return Promise.all(
+    CREDIT_PACKS.map(async ({ playProductId: id }) => {
+      const r = await fetch(
+        "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" +
+          PLAY_PACKAGE_NAME +
+          "/oneTimeProducts/" +
+          id,
+        {
+          redirect: "error",
+          headers: { Authorization: "Bearer " + token },
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!r.ok) return { id, status: "HTTP " + r.status };
+      const product = await r.json();
+      const active =
+        product.productId === id &&
+        product.purchaseOptions?.some((o: { state: string }) => o.state === "ACTIVE");
+      return { id, status: active ? "active" : "check-purchase-option" };
+    }),
+  );
+}
+
 async function getGooglePlayAccessToken(sa: GoogleServiceAccount): Promise<string | null> {
   const now = Math.floor(Date.now() / 1000);
-  const tokenUri = sa.token_uri || "https://oauth2.googleapis.com/token";
+  const tokenUri = "https://oauth2.googleapis.com/token";
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = base64Url(
     JSON.stringify({
@@ -69,6 +128,8 @@ async function getGooglePlayAccessToken(sa: GoogleServiceAccount): Promise<strin
   const jwt = `${signingInput}.${signature}`;
 
   const resp = await fetch(tokenUri, {
+    redirect: "error",
+    signal: AbortSignal.timeout(12000),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -87,24 +148,28 @@ async function getGooglePlayAccessToken(sa: GoogleServiceAccount): Promise<strin
  */
 export async function verifyWithGooglePlayApi(params: {
   packageName: string;
+  userId: string;
   productId: string;
   purchaseToken: string;
 }): Promise<{ verified: boolean; checkedRemotely: boolean; error?: string }> {
   const raw = (process.env["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] || "").trim();
   if (!raw) {
-    return { verified: true, checkedRemotely: false };
+    return {
+      verified: false,
+      checkedRemotely: false,
+      error: "Google Play verification is not configured.",
+    };
   }
 
   try {
-    const cleaned = raw.replace(/^\uFEFF/, "").trim();
-    const sa = JSON.parse(cleaned) as GoogleServiceAccount;
-    if (!sa.client_email || !sa.private_key) {
-      return { verified: true, checkedRemotely: false };
-    }
-    sa.private_key = sa.private_key.replace(/\\n/g, "\n");
+    const sa = parseServiceAccount(raw);
     const accessToken = await getGooglePlayAccessToken(sa);
     if (!accessToken) {
-      return { verified: false, checkedRemotely: true, error: "Could not authenticate with Google Play API." };
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: "Could not authenticate with Google Play API.",
+      };
     }
 
     const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(
@@ -112,23 +177,37 @@ export async function verifyWithGooglePlayApi(params: {
     )}/purchases/products/${encodeURIComponent(params.productId)}/tokens/${encodeURIComponent(params.purchaseToken)}`;
 
     const resp = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(12000),
       headers: { Authorization: `Bearer ${accessToken}` },
     });
 
     if (!resp.ok) {
-      return { verified: false, checkedRemotely: true, error: `Google Play rejected purchase token (${resp.status}).` };
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: `Google Play rejected purchase token (${resp.status}).`,
+      };
     }
 
     const data = (await resp.json().catch(() => ({}))) as { purchaseState?: number };
     // purchaseState === 0 means Purchased (1 = Canceled, 2 = Pending)
-    if (data.purchaseState !== 0) {
-      return { verified: false, checkedRemotely: true, error: "Purchase is pending or canceled in Google Play." };
+    if (!validPurchase(data, params.productId, params.userId)) {
+      return {
+        verified: false,
+        checkedRemotely: true,
+        error: "Check that Google Play completed the order for this Riffli account.",
+      };
     }
 
     return { verified: true, checkedRemotely: true };
-  } catch (err) {
-    console.error("Google Play API verify error:", err instanceof Error ? err.message : "unknown");
-    return { verified: false, checkedRemotely: true, error: "Could not verify purchase with Google Play." };
+  } catch {
+    console.error("Google Play verification failed");
+    return {
+      verified: false,
+      checkedRemotely: true,
+      error: "Could not verify purchase with Google Play.",
+    };
   }
 }
 
@@ -137,7 +216,10 @@ export async function grantPlayBillingCredits(params: {
   productId: string;
   purchaseToken: string;
   orderId?: string | undefined;
-}): Promise<{ ok: true; duplicate: boolean; creditsAdded: number; balance: number } | { ok: false; error: string; status: number }> {
+}): Promise<
+  | { ok: true; duplicate: boolean; creditsAdded: number; balance: number }
+  | { ok: false; error: string; status: number }
+> {
   const supabaseUrl = process.env["SUPABASE_URL"]?.trim();
   const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
@@ -145,69 +227,45 @@ export async function grantPlayBillingCredits(params: {
   }
 
   const pack = PLAY_PACKS[params.productId as PlayProductId];
-  if (!pack) {
+  if (!Object.hasOwn(PLAY_PACKS, params.productId) || !pack) {
     return { ok: false, error: "Unknown Google Play product ID", status: 400 };
   }
 
   const admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (
+          serviceRoleKey.startsWith("sb_secret_") &&
+          headers.get("authorization") === "Bearer " + serviceRoleKey
+        )
+          headers.delete("authorization");
+        headers.set("apikey", serviceRoleKey);
+        return fetch(input, {
+          ...init,
+          headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(12000),
+        });
+      },
+    },
   });
 
   // Stable idempotency key from purchaseToken so a token can never be credited twice
   const tokenHash = createHash("sha256").update(params.purchaseToken).digest("hex").slice(0, 32);
   const reference = `gplay:${tokenHash}`;
 
-  const { data: existing, error: lookupErr } = await admin
-    .from("credit_transactions")
-    .select("id")
-    .eq("reference", reference)
-    .maybeSingle();
-
-  if (lookupErr) {
-    console.error("Play Billing idempotency lookup failed:", lookupErr.message);
-    return { ok: false, error: "Database error", status: 500 };
-  }
-
-  const { data: wallet } = await admin
-    .from("credit_wallets")
-    .select("balance")
-    .eq("user_id", params.userId)
-    .maybeSingle();
-
-  const currentBalance = wallet?.balance ?? 0;
-
-  if (existing) {
-    return { ok: true, duplicate: true, creditsAdded: 0, balance: currentBalance };
-  }
-
-  const nextBalance = currentBalance + pack.credits;
-
-  const { error: walletErr } = await admin.from("credit_wallets").upsert(
-    {
-      user_id: params.userId,
-      balance: nextBalance,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-
-  if (walletErr) {
-    console.error("Play Billing wallet credit update failed:", walletErr.message);
-    return { ok: false, error: "Could not credit wallet", status: 500 };
-  }
-
-  const orderTag = params.orderId ? ` (${params.orderId})` : "";
-  const { error: txErr } = await admin.from("credit_transactions").insert({
-    user_id: params.userId,
-    amount: pack.credits,
-    kind: "purchase",
-    description: `Google Play · ${pack.name} (+${pack.credits} credits)${orderTag}`,
-    reference,
+  const { data, error } = await admin.rpc("credit_verified_purchase", {
+    p_user: params.userId,
+    p_receipt: reference,
+    p_amount: pack.credits,
   });
-
-  if (txErr) {
-    console.error("Play Billing transaction log insert failed:", txErr.message);
-  }
-
-  return { ok: true, duplicate: false, creditsAdded: pack.credits, balance: nextBalance };
+  if (error || !data) return { ok: false, error: "Could not credit wallet", status: 500 };
+  return {
+    ok: true,
+    duplicate: data.duplicate,
+    creditsAdded: data.duplicate ? 0 : pack.credits,
+    balance: data.balance,
+  };
 }

@@ -312,10 +312,22 @@ public class RiffAccessibilityService extends AccessibilityService {
         loadSavedPackages();
         homePackage();
         reviveBubbleServiceIfNeeded(false, false);
+        ui.removeCallbacks(recovery);
+        ui.postDelayed(recovery, 300);
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        if (!watchingScreen) {
+            androidx.core.content.ContextCompat.registerReceiver(this, screenEvents, filter,
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            watchingScreen = true;
+        }
+        refreshActiveApp();
     }
 
     @Override
     public void onDestroy() {
+        if (watchingScreen) { unregisterReceiver(screenEvents); watchingScreen = false; }
         if (cue != null) cue.clear();
         instance = null;
         enabledWindow = false;
@@ -656,6 +668,31 @@ public class RiffAccessibilityService extends AccessibilityService {
     private final AtomicBoolean scheduled = new AtomicBoolean(false);
     private volatile String candidate = "";
     private volatile long lastCheck;
+    private boolean watchingScreen;
+    private final android.content.BroadcastReceiver screenEvents = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context ctx, Intent event) {
+            if (Intent.ACTION_SCREEN_OFF.equals(event.getAction())) {
+                enabledWindow = false;
+                RiffBubbleService.hideNow(ctx);
+            } else {
+                ui.removeCallbacks(secondLook);
+                ui.postDelayed(secondLook, 400);
+            }
+        }
+    };
+    private final Runnable recovery = new Runnable() {
+        @Override public void run() {
+            if (instance != RiffAccessibilityService.this || monitor.isShutdown()) return;
+            boolean screen = getSystemService(android.os.PowerManager.class).isInteractive();
+            if (screen && !scheduled.get() && BubbleVisibility.recover(
+                    getSharedPreferences("riff", MODE_PRIVATE).getBoolean("bubbleEnabled",false),
+                    !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked(),
+                    MainActivity.foreground, RiffBubbleService.bubbleShown(),
+                    !dismissedPackage.isEmpty() && candidate.equals(dismissedPackage),
+                    android.os.SystemClock.uptimeMillis() - lastCheck)) refreshActiveApp();
+            ui.postDelayed(this, screen ? 3000 : 15000);
+        }
+    };
     public static volatile boolean enabledWindow;
 
     @Override
@@ -686,8 +723,8 @@ public class RiffAccessibilityService extends AccessibilityService {
             ui.removeCallbacks(settle);
             ui.removeCallbacks(secondLook);
             ui.postDelayed(settle, 210);
-            if (BubbleVisibility.GOOGLE.equals(pkg) || BubbleVisibility.GEMINI.equals(pkg))
-                ui.postDelayed(secondLook, 720);
+            // Slow launches, keyboard dismissal and Custom Tabs can all attach late.
+            ui.postDelayed(secondLook, 760);
         }
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED
                 && enabledWindow
@@ -774,11 +811,14 @@ public class RiffAccessibilityService extends AccessibilityService {
                     && !"com.grofers.customerapp".equals(p)
                     && (CHAT_APPS.contains(p)
                             || COMMENT_APPS.contains(p)
-                            || (!ASSISTANT_APPS.contains(p) && matchesEnabledAppLabel(p)))) {
+                            || enabledPackages.contains(p) || matchesEnabledAppLabel(p))) {
                 AccessibilityNodeInfo editor = findEditable(root);
-                chat = editor != null && !searchLabel(editor);
+                chat = editor != null && editor.isEnabled() && !isSecret(editor) && !searchLabel(editor)
+                        && (CHAT_APPS.contains(p) || COMMENT_APPS.contains(p)
+                            || label(editor).matches("(?s).*(chat_input|message_input|compose_message|message|messenger|type a reply|write a reply|comment|संदेश|मैसेज|जवाब|સંદેશ|મેસેજ|જવાબ|mensaje|responder|mensagem|رسالة|消息|メッセージ|답장|nachricht|сообщение).*"));
             }
-            if (instance != this || MainActivity.foreground) return;
+            if (instance != this || MainActivity.foreground || !hasAllRequiredSetup()
+                    || !getSystemService(android.os.PowerManager.class).isInteractive()) return;
             lastPackage = p;
             enabledWindow = can;
             boolean modeChanged = lastDetectedChatMode != chat;
@@ -794,7 +834,7 @@ public class RiffAccessibilityService extends AccessibilityService {
             else {
                 if (!previous || !same || !RiffBubbleService.bubbleShown())
                     RiffBubbleService.setChatVisible(this, true);
-                if ((!previous || modeChanged || !same) && !RiffBubbleService.isBusyOrOpen())
+                if ((!previous || modeChanged || !same || !RiffBubbleService.bubbleShown()) && !RiffBubbleService.isBusyOrOpen())
                     RiffBubbleService.setAssistantBubbleMode(!chat);
             }
         } catch (RuntimeException ignored) {
@@ -1150,6 +1190,42 @@ public class RiffAccessibilityService extends AccessibilityService {
             if (f != null) return f;
         }
         return null;
+    }
+
+    private void collectFields(AccessibilityNodeInfo n, FormRequest request, List<AccessibilityNodeInfo> found, int depth) {
+        if (n==null || depth>35 || found.size()>1 || !n.isVisibleToUser() || isSecret(n)) return;
+        if (n.isEditable() && n.isEnabled()) {
+            String hint = n.getHintText()==null ? "" : n.getHintText().toString();
+            String desc = n.getContentDescription()==null ? "" : n.getContentDescription().toString();
+            String id = n.getViewIdResourceName()==null ? "" : n.getViewIdResourceName().replaceFirst("^.*/","");
+            String info = (hint+" "+desc+" "+id).toLowerCase(Locale.ROOT).replace('_',' ');
+            if(!searchLabel(n) && !info.matches(".*(url|omnibox|search|browser|card|billing|account|password|login|payment|checkout|recipient|confirm|otp|upi).*")
+                    && (request.matches(hint) || request.matches(desc) || request.matches(id))) found.add(n);
+        }
+        for(int i=0;i<n.getChildCount();i++) collectFields(n.getChild(i),request,found,depth+1);
+    }
+
+    AccessibilityNodeInfo emptyField(String pkg, FormRequest request) {
+        if (!matches(pkg) || home(pkg) || checkRestrictedScreen(visibleLabels(),pkg)!=null) return null;
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if(root==null || !pkg.contentEquals(root.getPackageName()) || hasProtectedInput(root,new int[]{500},0)) return null;
+        List<AccessibilityNodeInfo> found = new ArrayList<>();
+        collectFields(root,request,found,0);
+        if(found.size()!=1)return null;
+        AccessibilityNodeInfo field=found.get(0);
+        return field.isShowingHintText() || field.getText()==null || field.getText().length()==0 ? field : null;
+    }
+
+    boolean fillReviewed(String pkg, FormRequest request, AccessibilityNodeInfo original) {
+        AccessibilityNodeInfo field=emptyField(pkg,request);
+        if(field==null || !field.equals(original) || field.getWindowId()!=original.getWindowId()
+                || !field.refresh() || isSecret(field) || !field.isVisibleToUser()
+                || !field.isEditable() || !field.isEnabled() || !matches(pkg)
+                || !pkg.contentEquals(field.getPackageName())
+                || (!field.isShowingHintText() && field.getText()!=null && field.getText().length()!=0)) return false;
+        Bundle value=new Bundle();
+        value.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,request.value);
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,value);
     }
 
     /** Insert a draft without the clipboard. The user decides whether to send. */
@@ -1657,8 +1733,16 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     boolean openFeed(boolean shorts, java.util.function.BooleanSupplier live) {
         String target = shorts ? "com.google.android.youtube" : "com.instagram.android";
-        if (disabledPackages.contains(target)) return false;
-        if (!matches(target) && !openAppByName(shorts ? "youtube" : "instagram")) return false;
+        if (disabledPackages.contains(target) || !live.getAsBoolean()) return false;
+        if (!matches(target)) {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(shorts ? "https://www.youtube.com/shorts/" : "https://www.instagram.com/reels/"))
+                        .setPackage(target).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException missing) {
+                if (!live.getAsBoolean() || !openAppByName(shorts ? "youtube" : "instagram")) return false;
+            }
+        }
         for (int i = 0; i < 14 && live.getAsBoolean(); i++) {
             if (matches(target)) {
                 AccessibilityNodeInfo n =
@@ -1677,7 +1761,10 @@ public class RiffAccessibilityService extends AccessibilityService {
                 && (String.valueOf(n.getContentDescription())
                                 .toLowerCase(Locale.ROOT)
                                 .matches(tab + "( tab|,? tab [0-9].*)?")
-                        || tab.equalsIgnoreCase(String.valueOf(n.getText())))) {
+                        || tab.equalsIgnoreCase(String.valueOf(n.getText()))
+                        || label(n).matches(tab.equals("reels")
+                            ? "(?s).*(clips_tab|reels_tab|रील्स|રીલ્સ|ريلز).*"
+                            : "(?s).*(shorts_tab|शॉर्ट्स|શોર્ટ્સ|شورتس).*"))) {
             Rect bounds = new Rect();
             n.getBoundsInScreen(bounds);
             if (n.isSelected()
@@ -1998,8 +2085,6 @@ public class RiffAccessibilityService extends AccessibilityService {
             url = "https://chatgpt.com";
         } else if (lower.contains("gemini")) {
             url = "https://gemini.google.com";
-        } else if (lower.contains("lovable")) {
-            url = "https://lovable.dev";
         } else if (lower.contains("supabase")) {
             url = "https://supabase.com/dashboard";
         } else if (lower.contains("gmail")) {
@@ -2423,6 +2508,21 @@ public class RiffAccessibilityService extends AccessibilityService {
         return new ScreenScanResult(text, images, interactive);
     }
 
+    String readVisibleNote(String pkg) {
+        if (!matches(pkg) || !CHAT_APPS.contains(pkg) || home(pkg)) return "";
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null || !pkg.contentEquals(root.getPackageName())
+                || hasProtectedInput(root,new int[] {650},0)) return "";
+        AccessibilityNodeInfo editor = findEditable(root);
+        if (editor == null || !editor.isEnabled() || searchLabel(editor) || isSecret(editor)) return "";
+        Rect screen = new Rect(), box = new Rect();
+        root.getBoundsInScreen(screen);
+        editor.getBoundsInScreen(box);
+        List<ChatSnapshot.Message> items = new ArrayList<>();
+        collect(root,items,screen,box.top,false,true);
+        return matches(pkg) ? ChatSnapshot.note(items) : "";
+    }
+
     public String readVisibleChat() {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null
@@ -2440,7 +2540,7 @@ public class RiffAccessibilityService extends AccessibilityService {
             composerTop = box.top;
         }
         List<ChatSnapshot.Message> messages = new ArrayList<>();
-        collect(root, messages, screen, composerTop, generalScreen || composer == null);
+        collect(root, messages, screen, composerTop, generalScreen || composer == null,false);
         if (generalScreen || composer == null) {
             if (messages.isEmpty()) return "";
             StringBuilder out =
@@ -2470,8 +2570,8 @@ public class RiffAccessibilityService extends AccessibilityService {
             List<ChatSnapshot.Message> out,
             Rect screen,
             int composerTop,
-            boolean generalScreen) {
-        if (n == null || n.isPassword() || n.isEditable() || !n.isVisibleToUser()) return;
+            boolean generalScreen, boolean noteOnly) {
+        if (n == null || isSecret(n) || n.isEditable() || !n.isVisibleToUser()) return;
         Rect nodeRect = new Rect();
         n.getBoundsInScreen(nodeRect);
         if (nodeRect.bottom <= screen.top
@@ -2516,13 +2616,14 @@ public class RiffAccessibilityService extends AccessibilityService {
                                             || (lastDetectedChatMode
                                                     && ids.trim().isEmpty()
                                                     && bounds.top > screen.height() * .22));
+            boolean body = ids.toLowerCase(Locale.ROOT).matches(".*(message_text|msg_text|message_body|text_message|direct_text|chat_text|bubble_text|message_content).*");
             if (!text.isEmpty()
-                    && text.length() < 1200
+                    && (!noteOnly || body)
+                    && (text.length() < 1200 || (body && !generalScreen && text.length() <= 6000))
                     && !isNoise(text)
                     && messageNode
-                    && bounds.top
-                            > screen.top
-                                    + Math.round(48 * getResources().getDisplayMetrics().density)
+                    && (bounds.top > screen.top + Math.round(48 * getResources().getDisplayMetrics().density)
+                       || (noteOnly && body && bounds.bottom > screen.top + screen.height() / 3))
                     && bounds.bottom <= composerTop
                     && !bounds.isEmpty()) {
                 boolean rtl =
@@ -2542,11 +2643,11 @@ public class RiffAccessibilityService extends AccessibilityService {
                 for (ChatSnapshot.Message m : out)
                     if (m.top == bounds.top && m.text.equals(text)) duplicate = true;
                 if (!duplicate)
-                    out.add(new ChatSnapshot.Message(text, speaker, bounds.top, bounds.left));
+                    out.add(new ChatSnapshot.Message(text.substring(0,Math.min(text.length(),2400)), speaker, bounds.top, bounds.left));
             }
         }
         for (int i = 0; i < n.getChildCount(); i++)
-            collect(n.getChild(i), out, screen, composerTop, generalScreen);
+            collect(n.getChild(i), out, screen, composerTop, generalScreen, noteOnly);
     }
 
     private boolean isNoise(String s) {

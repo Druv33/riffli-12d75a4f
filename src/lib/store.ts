@@ -31,7 +31,10 @@ export type State = {
 
 const KEY = "riffli-state-v1";
 const defaults = (): State => ({
-  installId: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()),
+  installId:
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : String(Date.now()),
   onboarded: false,
   focus: "Everything",
   language: "Auto",
@@ -97,13 +100,17 @@ export function isPro(s: Pick<State, "pro">, now = Date.now()) {
   return !!s.pro && s.pro.expiresAt > now;
 }
 export function remaining(s: Pick<State, "pro" | "freeUsed">, now = Date.now()) {
-  return isPro(s, now) ? Math.max(0, PRO_LIMIT - s.pro!.used) : Math.max(0, FREE_LIMIT - s.freeUsed);
+  return isPro(s, now)
+    ? Math.max(0, PRO_LIMIT - s.pro!.used)
+    : Math.max(0, FREE_LIMIT - s.freeUsed);
 }
 export function activatePro(now = Date.now()) {
   setState({ pro: { activatedAt: now, expiresAt: now + MONTH_MS, used: 0 } });
 }
 export function consumeGeneration() {
-  setState((s) => (isPro(s) ? { pro: { ...s.pro!, used: s.pro!.used + 1 } } : { freeUsed: s.freeUsed + 1 }));
+  setState((s) =>
+    isPro(s) ? { pro: { ...s.pro!, used: s.pro!.used + 1 } } : { freeUsed: s.freeUsed + 1 },
+  );
 }
 export function exportBackup() {
   return btoa(unescape(encodeURIComponent(JSON.stringify(load()))));

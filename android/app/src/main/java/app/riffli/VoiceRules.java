@@ -105,6 +105,19 @@ final class VoiceRules {
 
     // RMS over a 100ms mono PCM16 frame. Use the trailing silence only for a woken,
     // unrecognized utterance. Fast commands never wait for the transcription tail.
+    // 100 ms frames. Never infer a command from a noise spike or a truncated utterance.
+    static final class Turn {
+        private int loud, quiet, frames;
+        boolean speaking() { return loud >= 2; }
+        boolean completed(int rms) {
+            frames++;
+            if(rms>=380){ loud++; quiet=0; }
+            else { quiet++; if(!speaking() && quiet>=2) loud=0; }
+            return speaking() && quiet>=6;
+        }
+        boolean tooLong() { return frames>=140; }
+    }
+
     static int volume(byte[] frame, int bytes) {
         long power = 0;
         for (int i = 1; i < bytes; i += 2) {

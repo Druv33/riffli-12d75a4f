@@ -33,47 +33,7 @@ function AppsPage() {
   );
 }
 
-const DEFAULT_PACKAGES: Record<string, string> = {
-  "Home screen": "riffli.device.home",
-  Blinkit: "com.grofers.customerapp",
-  WhatsApp: "com.whatsapp",
-  "WhatsApp Business": "com.whatsapp.w4b",
-  Telegram: "org.telegram.messenger",
-  Signal: "org.thoughtcrime.securesms",
-  "Google Messages": "com.google.android.apps.messaging",
-  Messenger: "com.facebook.orca",
-  Discord: "com.discord",
-  Instagram: "com.instagram.android",
-  Snapchat: "com.snapchat.android",
-  X: "com.twitter.android",
-  Facebook: "com.facebook.katana",
-  Tinder: "com.tinder",
-  Bumble: "com.bumble.app",
-  Hinge: "co.hinge.app",
-  OkCupid: "com.okcupid.okcupid",
-  Badoo: "com.badoo.mobile",
-  Aisle: "com.aisle.app",
-  Yubo: "co.yellw.yellowapp",
-  Spotify: "com.spotify.music",
-  LinkedIn: "com.linkedin.android",
-  Slack: "com.Slack",
-  Teams: "com.microsoft.teams",
-  Gmail: "com.google.android.gm",
-  Chrome: "com.android.chrome",
-  ChatGPT: "com.openai.chatgpt",
-  Gemini: "com.google.android.apps.bard",
-  Claude: "com.anthropic.claude",
-  Gallery: "com.miui.gallery",
-  "Google Photos": "com.google.android.apps.photos",
-  YouTube: "com.google.android.youtube",
-  Threads: "com.instagram.barcelona",
-  Pinterest: "com.pinterest",
-  Files: "com.google.android.apps.nbu.files",
-  "Google Keep": "com.google.android.keep",
-  "Google Docs": "com.google.android.apps.docs",
-  Amazon: "in.amazon.mShop.android.shopping",
-  Flipkart: "com.flipkart.android",
-};
+import { DEFAULT_PACKAGES } from "@/lib/app-packages";
 const ALL_APPS = Object.values(PLATFORMS)
   .flat()
   .filter((a) => a !== "Other App");
@@ -101,6 +61,7 @@ function Apps() {
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
   const [installedFilter, setInstalledFilter] = useState("");
   const [loadingInstalled, setLoadingInstalled] = useState(false);
+  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!add || !isAndroidApp() || installedApps.length > 0) return;
@@ -115,22 +76,38 @@ function Apps() {
 
   const customApps = (account.data?.apps ?? []).map((a) => a.app_name);
   const visibleApps = [...new Set([...ALL_APPS, ...customApps])];
-  const isEnabled = (app: string) =>
-    account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
+  const isEnabled = (app: string) => {
+    if (app in optimistic) return optimistic[app]!;
+    return account.data?.apps.find((a) => a.app_name === app)?.enabled ?? true;
+  };
   const toggle = async (app: string, enabled: boolean) => {
+    setOptimistic((prev) => ({ ...prev, [app]: enabled }));
     try {
-      const existingPkg =
-        account.data?.apps.find((a) => a.app_name === app)?.package_name ?? undefined;
-      await saveAppControl(
-        app,
-        enabled,
-        account.data?.apps.find((a) => a.app_name === app)?.mode ||
-          (app === "Home screen" || app === "Blinkit" || app === "Gemini" ? "assistant" : "reply"),
-        app === "Gemini" ? DEFAULT_PACKAGES["Gemini"] : existingPkg || inferPackageForName(app),
-      );
-      refresh();
+      const existing = account.data?.apps.find((a) => a.app_name === app);
+      const existingPkg = existing?.package_name ?? undefined;
+      const mode =
+        existing?.mode ||
+        (app === "Home screen" || app === "Blinkit" || app === "Gemini" ? "assistant" : "reply");
+      const pkg =
+        app === "Home screen"
+          ? DEFAULT_PACKAGES["Home screen"]
+          : app === "Gemini"
+            ? DEFAULT_PACKAGES["Gemini"]
+            : existingPkg || inferPackageForName(app);
+      await saveAppControl(app, enabled, mode, pkg);
+      await refresh();
+      setOptimistic((prev) => {
+        const next = { ...prev };
+        delete next[app];
+        return next;
+      });
       toast.success(`${app} bubble ${enabled ? "on" : "off"}`);
     } catch (e) {
+      setOptimistic((prev) => {
+        const next = { ...prev };
+        delete next[app];
+        return next;
+      });
       toast.error(e instanceof Error ? e.message : "Could not save");
     }
   };

@@ -100,6 +100,22 @@ public final class AssistantTest {
                         && a2.preference.equals("Cash on delivery"),
                 "hinglish selection");
         check(!TaskPlan.parse("open Blinkit and search water bottle").cart, "no inferred cart");
+        VoiceRules.Turn turn=new VoiceRules.Turn();
+        check(!turn.completed(1000) && !turn.speaking(),"noise spike");
+        check(!turn.completed(900) && turn.speaking(),"voice activity");
+        for(int i=0;i<5;i++) check(!turn.completed(50),"brief pause");
+        check(turn.completed(0),"sentence boundary");
+        check(TaskPlan.parse("Blinkit mein milk ko cart mein add karo").query.equals("milk"),"Hindi cart item");
+        check(TaskPlan.parse("add bananas to cart on Blinkit").cart,"English cart review");
+        check(TaskPlan.parse("Blinkit mein milk ko cart mein add karo then pay")==null,"no payment");
+        check(FormRequest.parse("form mein name mein Ravi Shah add karo").value.equals("Ravi Shah"),"name input");
+        check(FormRequest.parse("fill email with ravi at example dot com").value.equals("ravi@example.com"),"spoken email");
+        check(FormRequest.parse("type 21 Park Road in address").matches("Street address"),"address");
+        check(FormRequest.parse("नाम में रिया लिखो").matches("नाम"),"Hindi name");
+        check(FormRequest.parse("નામ માં રિયા લખો").matches("નામ"),"Gujarati name");
+        check(!FormRequest.parse("fill name with Ravi").matches("Name on card"),"no card fields");
+        check(FormRequest.parse("fill password with text")==null,"no passwords");
+        check(FormRequest.parse("fill name with Ravi then submit")==null,"no submit");
         check(TaskPlan.parse("open blinkit and pay online") == null, "no checkout");
         check(
                 TaskPlan.matchesProduct("water bottle", "Cello Water Bottle 1 L ₹119 ADD"),

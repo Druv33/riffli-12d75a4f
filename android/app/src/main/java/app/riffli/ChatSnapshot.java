@@ -49,5 +49,16 @@ public final class ChatSnapshot {
         return result.append("\nLAST_INCOMING_MESSAGE: ").append(target.text.replace('\n', ' ')).toString();
     }
 
+    /** Only a visible message body may seed a copy-only suggestion. No attributed sender. */
+    static String note(List<Message> messages) {
+        if (messages.isEmpty()) return "";
+        Message newest = java.util.Collections.max(messages,
+                Comparator.comparingInt((Message m)->m.top).thenComparingInt(m->m.left));
+        String text = newest.text.replace('\n',' ').trim();
+        if (text.length() < 2 || text.matches("(?iu)^(?:read more|edited|forwarded|message yourself|[0-9: .]+)$")
+                || text.matches("(?iu).*(?:\\b(?:otp|password|passcode|verification code|cvv|security code)\\b|LAST_INCOMING_MESSAGE:).*")) return "";
+        return text.substring(0, Math.min(2400,text.length()));
+    }
+
     public static int initialX(int screenWidth, int bubbleSize) { return Math.max(0, (screenWidth - bubbleSize) / 2); }
 }

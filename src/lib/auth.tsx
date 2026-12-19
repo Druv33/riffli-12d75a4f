@@ -1,10 +1,19 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+import { publicConfig } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { beginNativeLogin } from "@/lib/native-auth";
+import { beginNativeSession } from "./handshake";
+import { beginLogin } from "@/lib/native-auth";
 import { Riff, isAndroidApp } from "@/lib/native";
 
 type AuthContextValue = {
@@ -16,35 +25,73 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function hasStoredAuthToken(): boolean {
-  if (typeof window === "undefined") return false;
+// Used only to order already stored credentials. Supabase verifies each restored session.
+function tokenTime(token: string, userId: string) {
   try {
-    return Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+    const payload = JSON.parse(atob(token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")));
+    return payload.sub === userId && typeof payload.iat === "number" ? payload.iat : -1;
   } catch {
-    return false;
+    return -1;
   }
 }
 
+function readStoredSession(): Session | null {
+  if (typeof window === "undefined") return null;
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as Partial<Session> & { currentSession?: Session };
+        const candidate = parsed?.access_token ? parsed : parsed?.currentSession;
+        if (candidate?.access_token && candidate?.user?.id) {
+          return candidate as Session;
+        }
+      }
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  // Show Onboarding instantly (0ms) on fresh installs without waiting for getSession()
-  const [loading, setLoading] = useState<boolean>(() => hasStoredAuthToken());
+  const [session, setSession] = useState<Session | null>(() => readStoredSession());
+  const [loading, setLoading] = useState(() => !readStoredSession());
   const queryClient = useQueryClient();
   const signingOutRef = useRef(false);
   const syncingFromNativeRef = useRef(false);
 
   useEffect(() => {
+    // The native OAuth routes own the session transition. Don't restore stale
+    // Android credentials while a different Google account is being installed.
+    if (["/auth/native", "/auth/callback"].includes(location.pathname.replace(/\/$/, ""))) return;
     let mounted = true;
     const safetyTimer = window.setTimeout(() => {
       if (mounted) setLoading(false);
-    }, 1800);
+    }, 10000);
 
     const syncFromNativeIfNewer = async (currentSession: Session | null) => {
       if (!isAndroidApp() || signingOutRef.current || syncingFromNativeRef.current) return;
       syncingFromNativeRef.current = true;
       try {
         const nativeTokens = await Riff.getAuthTokens();
-        if (!nativeTokens.accessToken || !nativeTokens.refreshToken) return;
+        if (
+          !mounted ||
+          signingOutRef.current ||
+          !nativeTokens.accessToken ||
+          !nativeTokens.refreshToken
+        )
+          return;
+        if (
+          currentSession &&
+          tokenTime(nativeTokens.accessToken, currentSession.user.id) <=
+            tokenTime(currentSession.access_token, currentSession.user.id)
+        ) {
+          if (currentSession.refresh_token !== nativeTokens.refreshToken)
+            pushToNative(currentSession);
+          return;
+        }
         // If native RiffBubbleService rotated the refresh token in the background,
         // adopt the fresh pair so Supabase never logs the WebView out.
         if (!currentSession || currentSession.refresh_token !== nativeTokens.refreshToken) {
@@ -64,31 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const forwardNativeOAuthReturn = (hasSession: boolean) => {
-      if (typeof window === "undefined" || isAndroidApp()) return false;
-      if (window.location.pathname === "/auth/native") return false;
-      let pendingReq: string | null = null;
-      let pendingStarted: string | null = null;
-      try {
-        pendingReq = sessionStorage.getItem("riffli-native-request") || localStorage.getItem("riffli-native-request");
-        pendingStarted = sessionStorage.getItem("riffli-native-started") || localStorage.getItem("riffli-native-started");
-      } catch {}
-      if (!pendingReq || !pendingStarted) return false;
-      const qs = new URLSearchParams(window.location.search);
-      const hs = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-      if (qs.get("error") || hs.get("error")) {
-        window.location.replace(`/auth/native${window.location.search}${window.location.hash}`);
-        return true;
-      }
-      if (hasSession) {
-        window.location.replace("/auth/native");
-        return true;
-      }
-      return false;
-    };
-
-    forwardNativeOAuthReturn(false);
-
     const pushToNative = (next: Session | null) => {
       if (!isAndroidApp() || !next?.access_token || !next?.refresh_token) return;
       Riff.syncAuthTokens({
@@ -102,11 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         if (!mounted) return;
         if (data.session) {
-          if (forwardNativeOAuthReturn(true)) return;
           setSession(data.session);
-          setLoading(false);
-          // Check if native background service holds a newer rotated refresh token
           await syncFromNativeIfNewer(data.session);
+          if (mounted) setLoading(false);
         } else {
           // Try recovering session from native SharedPreferences before showing login
           await syncFromNativeIfNewer(null);
@@ -120,13 +140,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
+      if (
+        event === "SIGNED_IN" ||
+        event === "TOKEN_REFRESHED" ||
+        event === "USER_UPDATED" ||
+        event === "INITIAL_SESSION"
+      ) {
         if (next) {
-          if (forwardNativeOAuthReturn(true)) return;
           setSession(next);
           setLoading(false);
+          try {
+            localStorage.setItem("riffli-has-signed-in", "1");
+          } catch {}
           pushToNative(next);
-        } else if (event === "INITIAL_SESSION") {
+        } else if (event === "INITIAL_SESSION" && !isAndroidApp()) {
           setLoading(false);
         }
       } else if (event === "SIGNED_OUT") {
@@ -157,7 +184,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let resumeHandle: { remove: () => Promise<void> } | null = null;
     if (isAndroidApp()) {
       Riff.addListener("appResumed", () => {
-        supabase.auth.getSession().then(({ data: s }) => syncFromNativeIfNewer(s.session)).catch(() => {});
+        supabase.auth
+          .getSession()
+          .then(({ data: s }) => syncFromNativeIfNewer(s.session))
+          .catch(() => {});
       })
         .then((h) => {
           resumeHandle = h;
@@ -178,17 +208,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       signIn: async () => {
-        // In the Android app, sign in inside an in-app Chrome Custom Tab so the user's phone Google accounts appear with 1-tap login.
-        if (isAndroidApp()) {
-          const request = await beginNativeLogin();
-          await Riff.openBrowser({ url: `${window.location.origin}/auth/native?${new URLSearchParams(request)}` });
+        const native = isAndroidApp();
+        const { url } = publicConfig();
+        beginLogin(native);
+        if (native && (await Riff.status()).sealedAuth) {
+          await Riff.openBrowser({ url: await beginNativeSession(location.origin) });
           return;
         }
-        const result = await lovable.auth.signInWithOAuth("google", {
-          redirect_uri: window.location.origin,
-          extraParams: { prompt: "select_account" },
+        const redirectTo = location.origin + (native ? "/auth/native" : "/auth/callback");
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+            skipBrowserRedirect: true,
+            queryParams: { prompt: "select_account" },
+          },
         });
-        if (result.error) toast.error(result.error.message || "Google sign-in could not start");
+        if (error || !data.url || new URL(data.url).origin !== url)
+          throw new Error("Google unavailable");
+        if (native) await Riff.openBrowser({ url: data.url });
+        else location.assign(data.url);
       },
       signOut: async () => {
         signingOutRef.current = true;
@@ -198,12 +237,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await Riff.clearAuthTokens().catch(() => {});
         }
         await supabase.auth.signOut();
-        localStorage.removeItem("riffli-state-v1");
         try {
+          localStorage.removeItem("riffli-state-v1");
+          localStorage.removeItem("riffli-has-signed-in");
           for (const k of Object.keys(localStorage)) {
             if (k.startsWith("riffli-account-cache-v1:")) localStorage.removeItem(k);
           }
-        } catch {}
+        } catch {
+          /* Always leave the signed-out screen, including private browsing. */
+        }
         window.location.replace(window.location.origin);
       },
     }),

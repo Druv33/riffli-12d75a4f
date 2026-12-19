@@ -1,29 +1,37 @@
-import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { beginNativeLogin, openNativeSession, sealNativeSession } from "@/lib/native-auth";
-
-beforeEach(() => { vi.stubGlobal("crypto", webcrypto); sessionStorage.clear(); localStorage.clear(); });
-describe("phone login handoff", () => {
-  it("returns only to the launching app, once, without plaintext credentials", async () => {
-    const request = await beginNativeLogin();
-    const session = { access_token: "private-access", refresh_token: "private-refresh" };
-    const url = await sealNativeSession(request, session);
-    expect(url).not.toContain(session.access_token);
-    expect(url).not.toContain(session.refresh_token);
-    expect(await openNativeSession(url.slice(url.indexOf("#")))).toEqual(session);
-    await expect(openNativeSession(url.slice(url.indexOf("#")))).rejects.toThrow();
+import { authCode, nativeReturn, beginLogin, consumeLogin } from "@/lib/native-auth";
+const code = "644cdbf7-157c-44cc-9d59-e3bc7e8c37aa";
+beforeEach(() => {
+  localStorage.clear();
+  vi.useRealTimers();
+});
+describe("PKCE code handoff", () => {
+  it("forwards only a one-time code", () =>
+    expect(nativeReturn("?code=" + code + "&next=https://bad.invalid")).toBe(
+      "riffli://auth#code=" + code,
+    ));
+  it("rejects token fragments, provider errors and duplicate codes", () => {
+    for (const text of [
+      "error=denied",
+      "refresh_token=secret",
+      "access_token=secret",
+      "code=" + code,
+      "code=%26token",
+    ])
+      expect(() => nativeReturn("?code=" + code + "&" + text)).toThrow();
   });
-  it("rejects another login request", async () => {
-    const request = await beginNativeLogin();
-    const url = await sealNativeSession(request, { access_token: "a", refresh_token: "r" });
-    await beginNativeLogin();
-    await expect(openNativeSession(url.slice(url.indexOf("#")))).rejects.toThrow();
+  it("binds redemption to the right client and prevents replay", () => {
+    beginLogin(true);
+    expect(() => consumeLogin(false)).toThrow();
+    consumeLogin(true);
+    expect(() => consumeLogin(true)).toThrow();
   });
-  it("rejects changed ciphertext", async () => {
-    const request = await beginNativeLogin();
-    const url = await sealNativeSession(request, { access_token: "a", refresh_token: "r" });
-    const p = new URLSearchParams(url.slice(url.indexOf("#") + 1));
-    p.set("payload", "AAAA");
-    await expect(openNativeSession(p.toString())).rejects.toThrow();
+  it("expires pending sign-ins", () => {
+    vi.useFakeTimers();
+    beginLogin(false);
+    vi.advanceTimersByTime(901000);
+    expect(() => consumeLogin(false)).toThrow();
+    vi.useRealTimers();
   });
+  it("rejects an empty callback", () => expect(() => authCode(new URLSearchParams())).toThrow());
 });

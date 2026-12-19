@@ -1,10 +1,30 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
-export type RiffStatus = { overlay: boolean; reader: boolean; running: boolean; background?: boolean; mic?: boolean; voiceActive?: boolean; voiceConsent?: boolean; notifications?: boolean; version?: string };
-export type NativeAppControl = { app_name: string; package_name: string | null; enabled: boolean; mode: string };
+export type RiffStatus = {
+  overlay: boolean;
+  reader: boolean;
+  running: boolean;
+  bubbleEnabled?: boolean;
+  background?: boolean;
+  mic?: boolean;
+  voiceActive?: boolean;
+  voiceConsent?: boolean;
+  sealedAuth?: boolean;
+  notifications?: boolean;
+  version?: string;
+};
+export type NativeAppControl = {
+  app_name: string;
+  package_name: string | null;
+  enabled: boolean;
+  mode: string;
+};
 export type InstalledAppInfo = { name: string; packageName: string; icon: string };
 
 type RiffNative = {
+  readClipboard(): Promise<{ text: string }>;
+  writeClipboard(o: { text: string }): Promise<void>;
+  systemChrome(o: { photo: boolean }): Promise<void>;
   status(): Promise<RiffStatus>;
   openOverlaySettings(): Promise<void>;
   openReaderSettings(): Promise<void>;
@@ -37,6 +57,7 @@ type RiffNative = {
   syncCredits(o: { balance: number }): Promise<void>;
   stop(): Promise<void>;
   openBrowser(o: { url: string }): Promise<void>;
+  getAppIcon(o: { packageName: string }): Promise<{ icon?: string }>;
   getInstalledApps(): Promise<{ apps: InstalledAppInfo[] }>;
   getAuthTokens(): Promise<{ accessToken: string; refreshToken: string }>;
   syncAuthTokens(o: { accessToken: string; refreshToken: string }): Promise<void>;
@@ -67,14 +88,19 @@ export type PlayPurchaseResult = {
 
 type PlayBillingNative = {
   getProducts(o: { productIds: string[] }): Promise<{ products: PlayProductInfo[] }>;
-  purchase(o: { productId: string; obfuscatedAccountId?: string }): Promise<PlayPurchaseResult>;
+  purchase(o: {
+    productId: string;
+    expectedPrice: string;
+    obfuscatedAccountId?: string;
+  }): Promise<PlayPurchaseResult>;
   consumePurchase(o: { purchaseToken: string }): Promise<{ ok: boolean; purchaseToken: string }>;
   getPendingPurchases(): Promise<{ purchases: PlayPurchaseResult[] }>;
 };
 
 export const Riff = registerPlugin<RiffNative>("Riff");
 export const PlayBilling = registerPlugin<PlayBillingNative>("PlayBilling");
-export const isAndroidApp = () => typeof window !== "undefined" && Capacitor.getPlatform() === "android";
+export const isAndroidApp = () =>
+  typeof window !== "undefined" && Capacitor.getPlatform() === "android";
 
 export function getSupabasePublicConfig(): { supabaseUrl: string; supabaseKey: string } {
   return {

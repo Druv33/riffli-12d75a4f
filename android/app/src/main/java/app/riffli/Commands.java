@@ -80,12 +80,13 @@ final class Commands {
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
         // Keep free-form questions/drafts unchanged. Normalise only named navigation requests.
         if (q.matches(
-                "(?:जेमिनी|जैमिनी|व्हाट्सएप|व्हाट्सऐप|इंस्टाग्राम|यूट्यूब|જેમિની|ઇન્સ્ટાગ્રામ|યુટ્યુબ|વોટ્સએપ|gemini|instagram|whatsapp|youtube)"
+                "(?:जीमेल|જીમેલ|gmail|जेमिनी|जैमिनी|व्हाट्सएप|व्हाट्सऐप|इंस्टाग्राम|यूट्यूब|જેમિની|ઇન્સ્ટાગ્રામ|યુટ્યુબ|વોટ્સએપ|gemini|instagram|whatsapp|youtube)"
                     + " (?:खोलो|ओपन करो|ખોલો|ઓપન કરો)")) {
             String name = q.substring(0, q.indexOf(' '));
             q =
                     "open "
                             + switch (name) {
+                                case "जीमेल", "જીમેલ" -> "gmail";
                                 case "जेमिनी", "जैमिनी", "જેમિની" -> "gemini";
                                 case "व्हाट्सएप", "व्हाट्सऐप", "વોટ્સએપ" -> "whatsapp";
                                 case "इंस्टाग्राम", "ઇન્સ્ટાગ્રામ" -> "instagram";

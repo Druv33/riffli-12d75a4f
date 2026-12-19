@@ -20,6 +20,9 @@ public final class ChatSnapshotTest {
         equal(true, result.endsWith("LAST_INCOMING_MESSAGE: Kal kitne baje milna hai?"));
         equal("", ChatSnapshot.format(Arrays.asList(new ChatSnapshot.Message("My message", "ME", 100, 160))));
         equal("", ChatSnapshot.format(Arrays.asList(new ChatSnapshot.Message("Hi", "THEM", 100, 16), new ChatSnapshot.Message("Unknown", "UNKNOWN", 200, 16))));
+        equal("Kal milte hai", ChatSnapshot.note(Arrays.asList(new ChatSnapshot.Message("Kal milte hai","ME",100,90))));
+        equal("Need a plan", ChatSnapshot.note(Arrays.asList(new ChatSnapshot.Message("Need a plan","UNKNOWN",200,90),new ChatSnapshot.Message("Hi","THEM",100,10))));
+        equal("", ChatSnapshot.note(Arrays.asList(new ChatSnapshot.Message("OTP 123456","ME",200,90))));
         equal(157, ChatSnapshot.initialX(360, 46));
         equal(0, ChatSnapshot.initialX(40, 46));
         java.util.List<ChatSnapshot.Message> longChat = new java.util.ArrayList<>();

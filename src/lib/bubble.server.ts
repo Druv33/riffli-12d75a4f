@@ -1,4 +1,4 @@
-import { transcribeAudio } from "@lovable.dev/ai-gateway";
+import { transcribeAudio } from "./gemini.server";
 import { z } from "zod";
 import { requireRequestUser, reserveCredits, refundCredits } from "./auth-api";
 import { generateReplies, computeAssistantCreditCost } from "./reply.server";
@@ -9,8 +9,9 @@ const img = z
   .max(1_500_000)
   .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/);
 const task = z.object({
-  replyContext: z.enum(["chat", "post", "draft"]).default("chat"),
+  replyContext: z.enum(["chat", "post", "draft", "note"]).default("chat"),
   mode: z.enum(["assistant", "reply"]),
+  draftKind: z.enum(["gmail", "whatsapp"]).optional(),
   text: z.string().max(9000).default(""),
   images: z.array(img).max(4).optional(),
   attachment: img.optional(),
@@ -23,6 +24,10 @@ const task = z.object({
   goal: z.string().max(1200).default("Reply to a message"),
   custom: z.string().max(1600).default(""),
   autoMemory: z.boolean().default(false),
+  contactContext: z.string().max(1200).optional(),
+  formality: z.number().min(1).max(5).optional(),
+  directness: z.number().min(1).max(5).optional(),
+  playfulness: z.number().min(1).max(5).optional(),
   previousSteps: z.string().max(1200).optional(),
   interactiveElements: z.string().max(6000).optional(),
 });
@@ -43,8 +48,8 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.0",
-    features: ["balance", "transcribe", "attachment", "post", "draft", "charge"],
+    version: "3.0.5",
+    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer"],
   });
 }
 export async function handleBubble(request: Request) {
@@ -70,7 +75,11 @@ export async function handleBubble(request: Request) {
     return error ? fail(503, "Could not save.") : ok({ ok: true });
   }
   const memoryCommand =
-    raw.mode === "assistant" && typeof raw.custom === "string" && !raw.attachment && !raw.action
+    raw.mode === "assistant" &&
+    !raw.draftKind &&
+    typeof raw.custom === "string" &&
+    !raw.attachment &&
+    !raw.action
       ? /^(?:remember that |remember my |remember: |yaad rakho |याद रखो )(.{3,390})$/iu.exec(
           raw.custom.trim(),
         )
@@ -173,72 +182,24 @@ export async function handleBubble(request: Request) {
         v.getUint32(40, true) !== bytes.length - 44
       )
         return fail(400, "Bad audio format");
-      const file = new File([bytes], "command.wav", { type: "audio/wav" });
-      const geminiKey = (
-        process.env["GEMINI_API_KEY"] || process.env["GOOGLE_GENERATIVE_AI_API_KEY"]
-      )?.trim();
-      const models = ["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"] as const;
-      for (const model of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const res = await transcribeAudio(
-            { model, file, response_format: "json" },
-            { signal: AbortSignal.timeout(10000) },
-          );
-          const text = (typeof res === "string" ? res : res.text)?.trim().slice(0, 1050);
+          const text = await transcribeAudio(raw.wav);
           if (!text)
             return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
           return ok({ text, creditsRemaining: data.balance });
         } catch (e) {
-          const code = Number(
-            (e as { status?: number; statusCode?: number })?.status ??
-              (e as { statusCode?: number })?.statusCode,
-          );
-          if ([401, 402, 403, 429].includes(code)) {
-            if (geminiKey) break;
+          if (
+            [400, 401, 402, 403, 404, 422, 429, 50301].includes(
+              Number((e as { status?: number }).status),
+            )
+          ) {
             return fail(
               503,
               "Voice service unavailable. Short local commands still work.",
               "VOICE_PROVIDER",
             );
           }
-          // On a temporary error try the next transcription model.
-        }
-      }
-      if (geminiKey) {
-        try {
-          const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(12000),
-              body: JSON.stringify({
-                contents: [
-                  {
-                    role: "user",
-                    parts: [
-                      {
-                        text: "Transcribe the exact spoken words in this audio (any language: English, Hindi, Hinglish, Gujarati, etc.). Output ONLY the spoken transcript text with no quotes or extra commentary. If silence, output empty.",
-                      },
-                      { inlineData: { mimeType: "audio/wav", data: raw.wav } },
-                    ],
-                  },
-                ],
-                generationConfig: { temperature: 0 },
-              }),
-            },
-          );
-          if (gRes.ok) {
-            const gJson = (await gRes.json()) as {
-              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-            };
-            const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim().slice(0, 1050);
-            if (!text)
-              return fail(422, "No words detected. Speak clearly and try again.", "NO_SPEECH");
-            return ok({ text, creditsRemaining: data.balance });
-          }
-        } catch {
-          // fall through
         }
       }
     } catch {
@@ -273,6 +234,13 @@ export async function handleBubble(request: Request) {
   if (assistant && /^\/(image|edit)\s/i.test(command) && d.images?.length)
     return fail(400, "Use the photo picker to attach a reference.");
   if (!assistant) {
+    if (d.replyContext === "note") {
+      if (!d.text.trim() || d.text.length > 2400 || d.images?.length || d.attachment)
+        return fail(422, "Select one visible text message.");
+      d.autoMemory = false;
+      d.language = "Auto";
+      d.goal = "Write three short, copy-ready responses to this note or topic.";
+    }
     if (d.replyContext === "draft") {
       if (!d.custom.trim()) return fail(422, "Describe the message you want to write.");
       d.text = d.custom.trim();
@@ -286,7 +254,23 @@ export async function handleBubble(request: Request) {
       d.goal =
         "Write three public comments about only the supplied post. No imaginary private chat.";
   }
-  const spec = assistant ? analyzeImageRequest(command) : null;
+  if (d.draftKind) {
+    if (
+      !assistant ||
+      !d.custom.trim() ||
+      d.images?.length ||
+      d.attachment ||
+      d.text.trim() ||
+      d.previousSteps ||
+      d.interactiveElements ||
+      command.startsWith("/")
+    )
+      return fail(400, "Provide one text-only draft instruction.");
+    d.autoMemory = false;
+    d.platform = d.draftKind === "gmail" ? "Gmail" : "WhatsApp";
+    d.goal = "Compose an unsent draft";
+  }
+  const spec = assistant && !d.draftKind ? analyzeImageRequest(command) : null;
   if (assistant && /^\/edit\s/i.test(command) && !d.attachment)
     return fail(400, "Attach a reference photo to edit.");
   // Preserve the 2.8 text-first experience. Paid artwork needs an explicit slash command.
@@ -296,7 +280,9 @@ export async function handleBubble(request: Request) {
       "For image generation, type /image followed by a description. This uses 1–3 credits.",
     );
   }
-  const cost = computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
+  const cost = d.draftKind
+    ? 2
+    : computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
   // The client may not grant a continuation, pick an old charge ID or dictate its price.
   const ref = userId + ":" + crypto.randomUUID();
   let balance: number;
@@ -345,19 +331,20 @@ export async function handleBubble(request: Request) {
     const result = await generateReplies({
       ...d,
       images: d.attachment ? [d.attachment] : d.images,
-      contactContext: memory,
+      contactContext: assistant ? memory : (d.contactContext ?? ""),
       previousSteps: assistant ? d.previousSteps : undefined,
       custom: assistant ? d.custom : [d.custom, d.replyStyle].filter(Boolean).join("\n"),
       length: assistant ? "Detailed" : d.replyLength || "Short",
       emoji: (!assistant && d.emojiStyle) || "Match conversation",
-      formality: 2,
-      playfulness: 3,
-      directness: 3,
+      formality: d.formality ?? 2,
+      playfulness: d.playfulness ?? 3,
+      directness: d.directness ?? 3,
     });
     if (result.blocked)
       return fail(422, "Paused on a sensitive screen. No result was generated.", "BLOCKED");
     if (result.error || !result.suggestions.length)
       return fail(502, result.error || "No usable result.");
+    if (request.signal.aborted) return fail(499, "Request cancelled.");
     const response = ok({
       ...result,
       actions: [],

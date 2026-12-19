@@ -1,46 +1,73 @@
-import { useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Sparkles, Sun } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ArrowRight, Sun } from "lucide-react";
 import { Character, Wordmark } from "./PhoneStory";
 import { haptic } from "./Shell";
 import "./bloom.css";
 
-const PETALS = [
-  { x: 18, delay: 0, dur: 1.6, size: 10, color: "#ffe28a" },
-  { x: 34, delay: 0.12, dur: 1.9, size: 12, color: "#ff9d6c" },
-  { x: 50, delay: 0.05, dur: 1.7, size: 11, color: "#fff2a8" },
-  { x: 66, delay: 0.2, dur: 1.85, size: 13, color: "#ffb786" },
-  { x: 82, delay: 0.08, dur: 1.65, size: 10, color: "#ffe28a" },
-  { x: 26, delay: 0.28, dur: 2.0, size: 9, color: "#ff7d4d" },
-  { x: 74, delay: 0.24, dur: 1.75, size: 9, color: "#fff7c2" },
-];
-
-export function BloomIntro({ onDone }: { onDone: () => void }) {
+export function BloomIntro({
+  onDone,
+  onLogin,
+}: {
+  onDone: () => void;
+  onLogin?: (() => void) | undefined;
+}) {
   const [sun, move] = useState(0);
-  const lastTick = useRef(0);
-  const open = sun === 100;
-
-  const grow = (v: number) => {
-    if (open) return;
-    if (v >= 88) {
-      haptic(28);
-      move(100);
+  const [open, finish] = useState(false);
+  const dragging = useRef(false);
+  const frame = useRef(0);
+  const current = useRef(0);
+  const advance = useRef<number | undefined>(undefined);
+  const stop = () => {
+    cancelAnimationFrame(frame.current);
+    window.clearTimeout(advance.current);
+  };
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      window.clearTimeout(advance.current);
+    },
+    [],
+  );
+  function doneSoon() {
+    advance.current = window.setTimeout(onDone, 760);
+  }
+  function position(v: number) {
+    const next = Math.max(0, Math.min(100, v));
+    if (dragging.current && Math.floor(next / 25) !== Math.floor(current.current / 25)) haptic(7);
+    current.current = next;
+    move(next);
+  }
+  function bloom() {
+    stop();
+    finish(true);
+    haptic(24);
+    const from = current.current;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || from === 100) {
+      position(100);
+      doneSoon();
       return;
     }
-    const bucket = Math.floor(v / 22);
-    if (bucket > lastTick.current) {
-      lastTick.current = bucket;
-      haptic(10);
-    }
-    move(v);
-  };
-
-  const slideLabel =
-    sun >= 60 ? "Almost blooming!" : sun >= 18 ? "Keep sliding the sun…" : "Slide the sun to bloom";
-
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / Math.max(160, (100 - from) * 8.4));
+      position(from + (100 - from) * p * p * (3 - 2 * p));
+      if (p < 1) frame.current = requestAnimationFrame(tick);
+      else doneSoon();
+    };
+    frame.current = requestAnimationFrame(tick);
+  }
+  function grow(v: number) {
+    stop();
+    position(v);
+    if (v < 90) finish(false);
+    if (!dragging.current && v >= 90) bloom();
+  }
+  const t = sun / 100,
+    split = t * t * (3 - 2 * t);
   return (
     <main
-      className={"rt-shell rb-garden" + (open ? " bloomed" : "") + (sun > 6 ? " sliding" : "")}
-      style={{ "--sun": sun / 100 } as CSSProperties}
+      className={"rt-shell rb-garden" + (open ? " bloomed" : "")}
+      style={{ "--sun": t, "--split": split, "--rise": Math.sin(Math.PI * t) } as CSSProperties}
     >
       <header>
         <Wordmark />
@@ -71,26 +98,8 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
         </p>
       </section>
       <div className="rb-stage">
+        <div className="rb-light" />
         <div className="rb-rays" aria-hidden="true" />
-        <div className="rb-light" aria-hidden="true" />
-        <div className="rb-particles" aria-hidden="true">
-          {PETALS.map((p, idx) => (
-            <span
-              key={idx}
-              className="rb-petal"
-              style={
-                {
-                  left: `${p.x}%`,
-                  width: `${p.size}px`,
-                  height: `${p.size}px`,
-                  background: p.color,
-                  animationDelay: `${p.delay}s`,
-                  animationDuration: `${p.dur}s`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
         <svg viewBox="0 0 350 340" aria-hidden="true">
           <defs>
             <linearGradient id="rb-stem">
@@ -103,24 +112,92 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
               <stop offset=".5" stopColor="#aaca59" />
               <stop offset="1" stopColor="#467332" />
             </linearGradient>
-            <linearGradient id="rb-fill" x2=".35" y2=".98">
-              <stop stopColor="#fffbe6" />
-              <stop offset=".46" stopColor="#ffb786" />
-              <stop offset="1" stopColor="#f0693a" />
+            <linearGradient id="rb-fill">
+              <stop stopColor="#1e6048" />
+              <stop offset=".11" stopColor="#529364" />
+              <stop offset=".31" stopColor="#b8d68b" />
+              <stop offset=".5" stopColor="#84b775" />
+              <stop offset=".8" stopColor="#3c875f" />
+              <stop offset="1" stopColor="#134c40" />
             </linearGradient>
+            <linearGradient id="rb-glaze" x2="0" y2="1">
+              <stop stopColor="#073c27" stopOpacity=".76" />
+              <stop offset=".38" stopColor="#1c5740" stopOpacity=".2" />
+              <stop offset=".6" stopColor="#cbffbd" stopOpacity=".09" />
+              <stop offset="1" stopColor="#06392d" stopOpacity=".59" />
+            </linearGradient>
+            <linearGradient id="rb-rim" x2="0" y2="1">
+              <stop stopColor="#e4ffba" />
+              <stop offset=".22" stopColor="#e8ffb3" stopOpacity=".42" />
+              <stop offset=".6" stopColor="#fff" stopOpacity="0" />
+              <stop offset="1" stopColor="#0a4733" stopOpacity=".74" />
+            </linearGradient>
+            <radialGradient id="rb-soil">
+              <stop stopColor="#915533" />
+              <stop offset="1" stopColor="#502b1c" />
+            </radialGradient>
+            <path id="rb-pot" d="M114 263 L236 263 L225 308 Q224 318 175 319 Q126 318 125 308Z" />
+            <clipPath id="rb-clip">
+              <use href="#rb-pot" />
+            </clipPath>
+            <pattern id="rb-speck" width="27" height="16" patternUnits="userSpaceOnUse">
+              <path
+                d="M2 3h.4 M18 9h.35 M8 12h.1 M24 14h.1"
+                stroke="#143124"
+                opacity=".46"
+                strokeWidth="1"
+                strokeLinecap="round"
+              />
+              <path
+                d="M12 5h.65 M3 9h.15 M24 2h.3"
+                stroke="#ffffd9"
+                opacity=".66"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+            </pattern>
           </defs>
           <ellipse
             cx="174"
-            cy="303"
+            cy="316"
             rx="81"
-            ry="10"
-            fill="#A03609"
-            opacity=".17"
+            ry="9"
+            fill="#a3411b"
+            opacity=".21"
             style={{ filter: "blur(6px)" }}
           />
+          <ellipse
+            cx="175"
+            cy="316"
+            rx="48"
+            ry="5"
+            fill="#633922"
+            opacity=".22"
+            style={{ filter: "blur(2px)" }}
+          />
+          <use href="#rb-pot" fill="url(#rb-fill)" />
+          <g clipPath="url(#rb-clip)">
+            {Array.from({ length: 13 }, (_, i) => {
+              const dx = (i - 6) * 9.6;
+              return (
+                <path
+                  key={i}
+                  d={`M${175 + dx} 278 l${-dx * 0.16} 34`}
+                  strokeWidth={i % 2 ? 1.5 : 1}
+                  strokeLinecap="round"
+                  stroke={i % 2 ? "#f5ffbb" : "#153b2a"}
+                  opacity={i % 2 ? 0.29 : 0.12}
+                />
+              );
+            })}
+          </g>
+          <use href="#rb-pot" fill="url(#rb-speck)" />
+          <use href="#rb-pot" fill="url(#rb-glaze)" />
+          <ellipse cx="175" cy="260" rx="68" ry="12" fill="#aadc90" />
+          <ellipse cx="175" cy="260" rx="58" ry="8" fill="url(#rb-soil)" />
           <g className="rb-stalk">
             <path
-              d="M175 293 Q182 256 174 230 T176 146"
+              d="M175 265 Q182 256 174 230 T176 146"
               fill="none"
               stroke="url(#rb-stem)"
               strokeWidth="10"
@@ -131,55 +208,134 @@ export function BloomIntro({ onDone }: { onDone: () => void }) {
             <path d="M176 232 Q183 164 248 182 Q236 231 176 232Z" fill="url(#rb-leaf)" />
             <path d="M176 232 Q197 197 248 182 Q234 230 176 232Z" fill="#628431" opacity=".37" />
           </g>
-          <path d="M121 267 Q175 277 229 267 L219 303 Q175 318 131 303Z" fill="url(#rb-fill)" />
-          <rect x="114" y="257" width="122" height="23" rx="11" fill="url(#rb-fill)" />
-          <ellipse cx="175" cy="260" rx="51" ry="6" fill="#8c4926" />
-          <path d="M176 260v-11" stroke="url(#rb-stem)" strokeWidth="10" />
+          {["url(#rb-fill)", "url(#rb-rim)", "url(#rb-speck)"].map((fill) => (
+            <path
+              key={fill}
+              fill={fill}
+              d="M107 259 C109 273 241 273 243 259 L242 271 C241 286 109 286 108 271 Z"
+            />
+          ))}
+          <path
+            d="M111 263 C124 272 229 274 240 263 M119 257 Q140 252 161 253"
+            fill="none"
+            stroke="#f3ffce"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            opacity=".77"
+          />
+          <path
+            d="M131 273 q5 1 12 1"
+            stroke="#fffdd4"
+            strokeWidth="4"
+            strokeLinecap="round"
+            opacity=".68"
+          />
+          <path
+            d="M129 288 l3 13"
+            stroke="#fcffc4"
+            strokeWidth="3"
+            strokeLinecap="round"
+            opacity=".44"
+          />
           <g fill="#fff9d9" className="rb-sparks">
             <path d="M52 108q0 16 12 16-12 1-12 16-1-15-13-16 12 0 13-16M286 44q1 17 14 18-13 0-14 17-1-17-13-17 12 0 13-18" />
             <circle cx="79" cy="77" r="4" />
             <circle cx="292" cy="161" r="4" />
           </g>
         </svg>
+        {Array.from({ length: 15 }, (_, i) => {
+          const u = Math.min(1, Math.max(0, (t - i * 0.035) * 2.25));
+          return (
+            <i
+              aria-hidden="true"
+              key={i}
+              className="rb-seed"
+              style={{
+                left: 50 + Math.sin(i * 7.5) * u * 45 + "%",
+                top: 74 - u * (37 + 3 * (i % 9)) + "%",
+                opacity: Math.sin(u * Math.PI),
+                transform: "rotate(" + (i * 38 + u * 200) + "deg)",
+              }}
+            />
+          );
+        })}
         <div className="rb-bloom">
           <Character size={178} />
-          {open && <b>Reply</b>}
         </div>
-        {open && (
-          <div className="rb-arrow">
-            <Character red size={137} />
-            <b>Assistant</b>
-          </div>
-        )}
+        <div className="rb-arrow" aria-hidden="true">
+          <Character red size={137} />
+        </div>
+        <div className="rb-names" aria-hidden={!open}>
+          <b>Reply</b>
+          <b>Assistant</b>
+        </div>
       </div>
       <footer>
-        {open ? (
-          <button type="button" className="rt-next" onClick={onDone}>
-            See how it works <ArrowRight />
+        <label className="rb-slide">
+          <span>
+            {open ? "Welcome to Riffli" : "Slide the sun to bloom"} <ArrowRight size={16} />
+          </span>
+          <div className="rb-track" aria-hidden="true">
+            <div />
+          </div>
+          <div className="rb-sun" aria-hidden="true">
+            <Sun size={31} strokeWidth={2} />
+          </div>
+          <div className="rb-trail" aria-hidden="true">
+            {Array.from({ length: 13 }, (_, i) => {
+              const f = Math.min(1, Math.max(0, (t - 0.072 * i) * 4.4));
+              return (
+                <i
+                  key={i}
+                  style={{
+                    left: 7.2 * i + "%",
+                    opacity: Math.sin(Math.PI * f),
+                    transform: `translate(${Math.sin(i * 69) * f * 26}px, ${-f * (36 + 14 * (i % 4))}px) rotate(${f * 180 + i * 23}deg) scale(${0.5 + 0.6 * f})`,
+                  }}
+                />
+              );
+            })}
+          </div>
+          <input
+            type="range"
+            aria-label="Slide the sun to bloom"
+            aria-valuetext={open ? "Bloomed" : Math.round(sun) + "%"}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                bloom();
+              }
+            }}
+            min="0"
+            max="100"
+            value={Math.round(sun)}
+            onPointerDown={(e) => {
+              stop();
+              dragging.current = true;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerUp={(e) => {
+              dragging.current = false;
+              grow(Number(e.currentTarget.value));
+            }}
+            onPointerCancel={() => {
+              dragging.current = false;
+              finish(false);
+              position(0);
+            }}
+            onChange={(e) => grow(Number(e.target.value))}
+          />
+        </label>
+        <div className="rb-links">
+          <button type="button" className="rb-alt" onClick={open ? onDone : bloom}>
+            {open ? "See how it works" : "Tap to bloom"}
           </button>
-        ) : (
-          <>
-            <label className="rb-slide">
-              <div className="rb-slide-fill" aria-hidden="true" />
-              <span className="rb-slide-text">{slideLabel}</span>
-              {sun >= 60 ? <Sparkles size={17} className="rb-slide-icon" /> : <ArrowRight size={18} className="rb-slide-icon" />}
-              <i>
-                <Sun />
-              </i>
-              <input
-                type="range"
-                aria-label="Slide the sun to bloom"
-                min="0"
-                max="100"
-                value={sun}
-                onChange={(e) => grow(Number(e.target.value))}
-              />
-            </label>
-            <button className="rb-alt" type="button" onClick={() => grow(100)}>
-              Or tap to bloom
+          {onLogin && (
+            <button type="button" className="rb-login" onClick={onLogin}>
+              Log in <ArrowRight size={16} />
             </button>
-          </>
-        )}
+          )}
+        </div>
       </footer>
     </main>
   );

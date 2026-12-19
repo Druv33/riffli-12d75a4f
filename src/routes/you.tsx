@@ -111,7 +111,9 @@ export function You() {
       clearCachedAccount();
       try {
         localStorage.removeItem("riffli-state-v1");
-      } catch {}
+      } catch {
+        /* Finish signing out even when local storage is disabled. */
+      }
       setShowDeleteModal(false);
       toast.success("Your Riffli account and data have been deleted.");
       await signOut();
@@ -139,7 +141,6 @@ export function You() {
     <div className="rt-settings">
       <header>
         <h1>Settings</h1>
-        <span>{phone.status?.version ? "v" + phone.status.version : "Riffli"}</span>
       </header>
       <div className="flex items-center gap-3">
         {avatar ? (
@@ -232,7 +233,18 @@ export function You() {
           <div className="mt-3 space-y-2">
             {account.data!.transactions.slice(0, 8).map((t) => (
               <div key={t.id} className="flex justify-between gap-3 text-xs">
-                <span className="font-semibold text-muted-foreground">{t.description}</span>
+                <span className="font-semibold text-muted-foreground">
+                  {t.description}
+                  <time className="mt-0.5 block text-[11px] font-medium" dateTime={t.created_at}>
+                    {new Date(t.created_at).toLocaleString(undefined, {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                </span>
                 <span
                   className={`shrink-0 font-black ${t.amount > 0 ? "text-accent-foreground" : "text-foreground"}`}
                 >

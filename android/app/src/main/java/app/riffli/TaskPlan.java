@@ -155,6 +155,15 @@ final class TaskPlan {
                         .trim()
                         .replaceAll("[.]$", "")
                         .replaceAll("\\bblink it\\b|ब्लिंकिट", "blinkit");
+        // Normalize a named Blinkit item into the existing search and explicit review flow.
+        Matcher cartCommand = Pattern.compile("^(?:open )?blinkit (?:me |mai |mein |par |pe |में )?(?:add )?(.{2,90}?) (?:ko )?(?:to (?:my |the )?cart|cart (?:mein|me|mai) (?:add|daal)(?: karo| kar do)?|कार्ट में (?:ऐड करो|जोड़ो))$").matcher(s);
+        Matcher cartEnd = Pattern.compile("^add (.{2,90}?) to (?:my |the )?cart (?:on|in) blinkit$").matcher(s);
+        if(cartEnd.matches()) cartCommand=cartEnd;
+        if(cartCommand.matches() && !s.matches(".*(?:search|find|dhundo|खोजो|सर्च).*")) {
+            String item=cartCommand.group(1).trim();
+            if(item.matches(".*(?:\\b(?:pay|checkout|buy|order|don't|not|never|mat|and|aur|then)\\b|https?://|नहीं|मत).*")) return null;
+            s="open blinkit and search for "+item+" and add it to cart";
+        }
         TaskPlan extra = extended(s);
         if (extra != null) return extra;
         if (s.matches(

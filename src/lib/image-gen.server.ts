@@ -1,4 +1,4 @@
-import { editImage, generateImage } from "@lovable.dev/ai-gateway";
+import { generateImage } from "./gemini.server";
 
 export type ImageComplexity = {
   isImageRequest: boolean;
@@ -99,35 +99,9 @@ export function analyzeImageRequest(command: string, goal?: string): ImageComple
 
 export async function generateAssistantImage(spec: ImageComplexity, reference?: string) {
   const prompt = spec.cleanPrompt.trim().slice(0, 1200);
-  const size =
-    spec.width > spec.height ? "1536x1024" : spec.height > spec.width ? "1024x1536" : "1024x1024";
-  const quality = spec.credits === 1 ? "low" : spec.credits === 2 ? "medium" : "high";
-  const options = { signal: AbortSignal.timeout(95_000) };
-  let data: string | undefined;
-  const model = "openai/gpt-image-2" as const;
-      const fields = {
-        model,
-        prompt,
-        size,
-        quality,
-        n: 1,
-        output_format: "jpeg",
-      } as const;
-      const response = reference
-        ? await editImage(
-            {
-              ...fields,
-              image: new File(
-                [Uint8Array.from(atob(reference.split(",")[1]!), (ch) => ch.charCodeAt(0))],
-                "reference.jpg",
-                { type: "image/jpeg" },
-              ),
-            },
-            options,
-          )
-        : await generateImage(fields, options);
-      data = response.data?.[0]?.b64_json;
-  if (!data || data.length < 500 || data.length > 9_500_000)
+  const ratio = spec.width > spec.height ? "16:9" : spec.height > spec.width ? "9:16" : "1:1";
+  const data = await generateImage(prompt, ratio, reference);
+  if (!data || data.length < 500 || data.length > 4_100_000)
     throw new Error("Empty or oversized picture");
   const mime = data.startsWith("/9j/")
     ? "jpeg"

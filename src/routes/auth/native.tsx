@@ -1,223 +1,138 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+import { createClient } from "@supabase/supabase-js";
+import { useEffect, useRef, useState } from "react";
+import { publicConfig } from "@/integrations/supabase/client";
 import { Riff } from "@/components/Riff";
-import { sealNativeSession, type NativeLoginRequest } from "@/lib/native-auth";
+import { nativeReturn, authCode } from "@/lib/native-auth";
+import { acceptPair, getPair, clearPair, sealNativeSession, oauthDetail } from "@/lib/handshake";
 import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/auth/native")({
-  head: () => pageMeta("Signing in · Riffli", "Finishing Google sign-in for the Riffli Android app."),
+  head: () => pageMeta("Signing in · Riffli", "Return to the Riffli Android app."),
   component: NativeAuth,
 });
-
-const REQ_KEY = "riffli-native-request";
-const STARTED_KEY = "riffli-native-started";
-
-function readTemp(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key) || localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function writeTemp(key: string, value: string) {
-  try {
-    sessionStorage.setItem(key, value);
-  } catch {}
-  try {
-    localStorage.setItem(key, value);
-  } catch {}
-}
-function clearTemp(key: string) {
-  try {
-    sessionStorage.removeItem(key);
-  } catch {}
-  try {
-    localStorage.removeItem(key);
-  } catch {}
-}
-
-// Opened in the phone browser by the Android app. Signs in with Google there, then hands the session back to the app.
 function NativeAuth() {
-  const [msg, setMsg] = useState("Opening Google…");
-  const [detail, setDetail] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
-  const [canRetry, setCanRetry] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  const retrySignIn = useCallback(() => {
-    clearTemp(STARTED_KEY);
-    setCanRetry(false);
-    setDetail(null);
-    setLink(null);
-    setMsg("Opening Google…");
-    // Strip any old ?error= params from URL before retrying
-    if (window.location.search.includes("error")) {
-      history.replaceState(null, "", "/auth/native");
-    }
-    setAttempt((n) => n + 1);
-  }, []);
-
-  useEffect(() => {
-    let done = false;
-    let cancelled = false;
-    const params = new URLSearchParams(window.location.search);
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-
-    const cached = readTemp(REQ_KEY);
-    let parsedCached: NativeLoginRequest | null = null;
-    if (cached) {
-      try {
-        parsedCached = JSON.parse(cached) as NativeLoginRequest;
-      } catch {
-        parsedCached = null;
-      }
-    }
-
-    const request: NativeLoginRequest | null =
-      params.get("state") && params.get("publicKey")
-        ? { state: params.get("state")!, publicKey: params.get("publicKey")! }
-        : parsedCached;
-
-    if (!request) {
-      setMsg("Open sign-in from the Riffli app to continue.");
-      return;
-    }
-    writeTemp(REQ_KEY, JSON.stringify(request));
-
-    const handOff = async (access_token: string, refresh_token: string) => {
-      if (done || cancelled) return;
-      done = true;
-      try {
-        const url = await sealNativeSession(request, { access_token, refresh_token });
-        if (cancelled) return;
-        setLink(url);
-        setCanRetry(false);
-        setDetail(null);
-        setMsg("Signed in! Returning you to Riffli…");
-        clearTemp(REQ_KEY);
-        clearTemp(STARTED_KEY);
-        window.location.href = url;
-      } catch (e) {
-        done = false;
-        setCanRetry(true);
-        setDetail(e instanceof Error ? e.message : "Could not seal session");
-        setMsg("Sign-in didn't finish. Tap below to try again.");
-      }
-    };
-
-    const oauthError = params.get("error") || hashParams.get("error");
-    const oauthDesc = params.get("error_description") || hashParams.get("error_description");
-    if (oauthError) {
-      clearTemp(STARTED_KEY);
-      setCanRetry(true);
-      setDetail(oauthDesc ? `${oauthError}: ${oauthDesc}` : oauthError);
-      setMsg("Google sign-in didn't complete. Tap below to try again.");
-      return;
-    }
-
-    const returning = readTemp(STARTED_KEY) === request.state;
-    const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      if (s && (returning || event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
-        void handOff(s.access_token, s.refresh_token);
-      }
-    });
-
-    const start = async () => {
-      // 1. Direct hash tokens returned from OAuth
-      const hashAccess = hashParams.get("access_token");
-      const hashRefresh = hashParams.get("refresh_token");
-      if (hashAccess && hashRefresh) {
-        setMsg("Finishing Google sign-in…");
-        await supabase.auth.setSession({ access_token: hashAccess, refresh_token: hashRefresh }).catch(() => {});
-        await handOff(hashAccess, hashRefresh);
-        return;
-      }
-
-      // 2. PKCE code returned from OAuth
-      const code = params.get("code");
-      if (code) {
-        setMsg("Finishing Google sign-in…");
-        const exchanged = await supabase.auth.exchangeCodeForSession(code).catch(() => null);
-        if (exchanged?.data?.session) {
-          await handOff(exchanged.data.session.access_token, exchanged.data.session.refresh_token);
+  const [link, setLink] = useState(""),
+    [error, setError] = useState(""),
+    [canRetry, retryable] = useState(false);
+  const busy = useRef(false);
+  async function run(retry = false) {
+    if (busy.current) return;
+    busy.current = true;
+    setError("");
+    const query = new URLSearchParams(location.search),
+      hash = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(history.state, "", "/auth/native");
+    try {
+      const pair = query.has("publicKey") ? await acceptPair(query) : getPair();
+      retryable(!!pair);
+      for (const params of [query, hash])
+        if (params.has("error") || params.has("error_code") || params.has("error_description")) {
+          setError(oauthDetail(params));
           return;
         }
-      }
-
-      // 3. Returning from Lovable / Google OAuth redirect — wait up to 6s for session hydration
-      if (returning) {
-        setMsg("Finishing Google sign-in…");
-        for (let i = 0; i < 24 && !done && !cancelled; i++) {
-          const { data: d } = await supabase.auth.getSession();
-          if (d.session) {
-            await handOff(d.session.access_token, d.session.refresh_token);
-            return;
-          }
-          await new Promise((res) => setTimeout(res, 250));
+      let dest = "";
+      if (!pair) {
+        // Android 3.0.2 still holds its own PKCE verifier. No token fragments.
+        if (hash.size) throw new Error();
+        dest = nativeReturn(query.toString());
+      } else {
+        const { url, key } = publicConfig();
+        const storageKey = "riffli-native-" + pair.state;
+        const supabase = createClient(url, key, {
+          auth: {
+            storageKey,
+            storage: localStorage,
+            flowType: "pkce",
+            detectSessionInUrl: false,
+            autoRefreshToken: false,
+            persistSession: true,
+          },
+        });
+        if (retry || query.has("publicKey")) {
+          if (hash.size) throw new Error();
+          const { data, error } = await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+              redirectTo: location.origin + "/auth/native",
+              skipBrowserRedirect: true,
+              queryParams: { prompt: "select_account" },
+            },
+          });
+          if (error || !data.url || new URL(data.url).origin !== url) throw new Error();
+          location.replace(data.url);
+          return;
         }
-        if (!done && !cancelled) {
-          clearTemp(STARTED_KEY);
-          setCanRetry(true);
-          setDetail("Session not found after Google redirect");
-          setMsg("Sign-in didn't finish. Tap below to try again.");
+        let tokens;
+        if (query.has("code") && !hash.size) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(authCode(query));
+          if (error || !data.session) throw new Error();
+          tokens = data.session;
+        } else if (
+          !query.size &&
+          hash.has("access_token") &&
+          hash.has("refresh_token") &&
+          hash.getAll("access_token").length === 1 &&
+          hash.getAll("refresh_token").length === 1 &&
+          hash.get("state") === pair.state
+        ) {
+          // Accept only a state-bound legacy fragment from a pending native flow.
+          tokens = {
+            access_token: hash.get("access_token")!,
+            refresh_token: hash.get("refresh_token")!,
+          };
+          const { data, error } = await supabase.auth.getUser(tokens.access_token);
+          if (error || data.user?.app_metadata.provider !== "google") throw new Error();
+        } else throw new Error();
+        try {
+          dest = await sealNativeSession(pair, tokens);
+        } finally {
+          localStorage.removeItem(storageKey);
+          localStorage.removeItem(storageKey + "-code-verifier");
         }
-        return;
+        clearPair();
       }
-
-      // 4. Fresh sign-in launch — use root origin as redirect_uri (always whitelisted by Lovable Cloud Auth)
-      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-      writeTemp(STARTED_KEY, request.state);
-      const r = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
-        extraParams: { prompt: "select_account" },
-      });
-      if (r.error) {
-        clearTemp(STARTED_KEY);
-        setCanRetry(true);
-        setDetail(r.error.message || String(r.error));
-        setMsg("Google sign-in could not start. Tap below to try again.");
-        return;
-      }
-      if (!r.redirected) {
-        const { data: d } = await supabase.auth.getSession();
-        if (d.session) {
-          await handOff(d.session.access_token, d.session.refresh_token);
-        }
-      }
-    };
-
-    void start();
-    return () => {
-      cancelled = true;
-      data.subscription.unsubscribe();
-    };
-  }, [attempt]);
-
+      setLink(dest);
+      location.replace(dest);
+    } catch {
+      setError("The sign-in link is incomplete or expired. Try again from Riffli.");
+    } finally {
+      busy.current = false;
+    }
+  }
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    void run();
+  }, []);
   return (
-    <main className="select-none grid min-h-dvh place-items-center bg-background px-6 text-center">
+    <main className="grid min-h-dvh place-items-center bg-background px-6 text-center">
       <div className="max-w-xs">
-        <Riff mood={link ? "success" : canRetry ? "curious" : "thinking"} size={104} className="mx-auto" />
-        <p className="mt-4 text-lg font-extrabold">{msg}</p>
-        {detail && (
-          <p className="mt-2 break-words rounded-xl bg-muted/80 px-3 py-2 text-xs font-semibold text-muted-foreground">
-            {detail}
-          </p>
+        <Riff mood={error ? "curious" : "happy"} size={104} className="mx-auto" />
+        <h1 className="mt-4 text-2xl font-bold">
+          {error ? "Sign-in paused" : link ? "Back to Riffli" : "Signing in…"}
+        </h1>
+        <p role="status" className="mt-2">
+          {error ||
+            (link ? "Tap below if Riffli doesn’t open automatically." : "Keep this tab open.")}
+        </p>
+        {error && (
+          <button
+            className="btn-3d mt-5 h-12 rounded-full px-7 font-bold"
+            onClick={() => (canRetry ? void run(true) : location.replace("riffli://auth#retry=1"))}
+          >
+            Try again
+          </button>
         )}
         {link && (
-          <a href={link} className="btn-3d mt-5 inline-flex h-13 w-full items-center justify-center rounded-2xl px-8 font-black">
+          <a
+            href={link}
+            rel="noreferrer"
+            className="btn-3d mt-5 inline-flex h-14 items-center rounded-full px-8 font-bold"
+          >
             Open Riffli
           </a>
-        )}
-        {canRetry && !link && (
-          <button
-            type="button"
-            onClick={retrySignIn}
-            className="btn-3d mt-5 inline-flex h-13 w-full items-center justify-center rounded-2xl px-8 font-black"
-          >
-            Try Google Sign-In again
-          </button>
         )}
       </div>
     </main>

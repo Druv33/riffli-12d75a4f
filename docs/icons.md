@@ -1,0 +1,1 @@
+The embedded platform marks use Simple Icons 13.21.0 (CC0, https://simpleicons.org) and the Iconify Logos collection (https://github.com/gilbarbara/logos). Trademark rights remain with each owner. Apps without a bundled mark use initials or their on-device icon.

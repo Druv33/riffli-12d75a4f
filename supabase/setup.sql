@@ -18,8 +18,9 @@ create table if not exists public.app_controls (
  app_name text not null check(length(app_name) between 1 and 160), package_name text check(length(package_name)<=260),
  enabled boolean not null default true, mode text not null default 'Auto' check(length(mode)<=55),
  preferences jsonb not null default '{}' check(octet_length(preferences::text)<65536),
- created_at timestamptz not null default now(), unique(user_id,app_name)
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(user_id,app_name)
 );
+alter table public.app_controls add column if not exists updated_at timestamptz not null default now();
 create table if not exists public.contacts (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  name text not null check(length(name) between 1 and 180), role text not null default 'Other' check(length(role)<=150),

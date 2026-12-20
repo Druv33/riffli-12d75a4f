@@ -35,29 +35,10 @@ function tokenTime(token: string, userId: string) {
   }
 }
 
-function readStoredSession(): Session | null {
-  if (typeof window === "undefined") return null;
-  try {
-    for (const k of Object.keys(localStorage)) {
-      if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
-        const raw = localStorage.getItem(k);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw) as Partial<Session> & { currentSession?: Session };
-        const candidate = parsed?.access_token ? parsed : parsed?.currentSession;
-        if (candidate?.access_token && candidate?.user?.id) {
-          return candidate as Session;
-        }
-      }
-    }
-  } catch {
-    /* ignore storage errors */
-  }
-  return null;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(() => readStoredSession());
-  const [loading, setLoading] = useState(() => !readStoredSession());
+  // Hydrate consistently. Only the configured Supabase client may restore a session.
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
   const signingOutRef = useRef(false);
   const syncingFromNativeRef = useRef(false);
@@ -151,8 +132,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setLoading(false);
           try {
             localStorage.setItem("riffli-has-signed-in", "1");
-          } catch {}
-          pushToNative(next);
+          } catch {
+            // Persistence is optional.
+          }
+          // Compare with the service before overwriting a refreshed native session.
+          if (event !== "INITIAL_SESSION") pushToNative(next);
         } else if (event === "INITIAL_SESSION" && !isAndroidApp()) {
           setLoading(false);
         }

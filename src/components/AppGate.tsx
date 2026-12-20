@@ -110,10 +110,16 @@ export function AppGate({ children }: { children: ReactNode }) {
     }
   }, [ready, account.isFetching, account.data?.balance]);
 
-  const hasSignedInBefore =
-    typeof window !== "undefined" && localStorage.getItem("riffli-has-signed-in") === "1";
   if ((loading && !session) || needsCheck) return <Loading />;
-  if (!local.onboarded && !session && !hasSignedInBefore) return <Onboarding onComplete={() => {}} />;
+  let hasSignedInBefore = false;
+  try {
+    hasSignedInBefore =
+      typeof window !== "undefined" && localStorage.getItem("riffli-has-signed-in") === "1";
+  } catch {
+    // Allow onboarding if browser storage is unavailable.
+  }
+  if (!local.onboarded && !session && !hasSignedInBefore)
+    return <Onboarding onComplete={() => {}} />;
   if (!session) return <AuthScreen />;
   if (account.isPending) return <Loading />;
   if (account.isError)

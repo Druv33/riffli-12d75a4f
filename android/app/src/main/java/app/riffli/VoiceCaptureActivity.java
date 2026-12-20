@@ -39,9 +39,8 @@ public final class VoiceCaptureActivity extends Activity {
         boolean capture = getIntent().getBooleanExtra("canShare",false);
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle("Allow Assistant Voice & Screen")
-                .setMessage(capture
-                        ? "Allow Microphone and Screen Share so Riff Assistant can hear your commands and read your screen in real time (translate posts, analyze feeds, and help faster)."
-                        : "Allow Microphone so Riff Assistant can hear your voice commands in real time.")
+                .setMessage("Voice listens in this app for up to 45 seconds. Short speech clips go through Riffli to Gemini for transcription. Nearby voices can trigger commands. Tap the mic or notification to stop."
+                        + (capture ? "\n\nVoice + Screen asks Android to share one still with Gemini for a spoken question. Avoid sharing private information." : ""))
                 .setPositiveButton(capture ? "Voice + Screen" : "Allow Mic", (d, b) -> requestMic(capture))
                 .setNegativeButton("Text only", (d, b) -> decline())
                 .setOnCancelListener(d -> decline());

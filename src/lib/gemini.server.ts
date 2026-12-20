@@ -184,6 +184,8 @@ export async function structuredAnswer(input: {
 
   let lastErr: unknown = error(50301);
   for (const provider of providers) {
+    // A text-only provider cannot answer questions grounded in an attached image.
+    if (provider === "nvidia" && input.images.length > 0) continue;
     try {
       if (provider === "gemini") {
         const parts = await generateGemini(
@@ -234,6 +236,8 @@ async function transcribeWithWhisper(
   const res = await fetch(endpoint, {
     method: "POST",
     signal: AbortSignal.timeout(12000),
+    redirect: "error",
+    cache: "no-store",
     headers: { Authorization: `Bearer ${key}` },
     body: form,
   });

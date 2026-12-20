@@ -24,7 +24,7 @@ final class SpeechFocus implements AutoCloseable {
             granted = false;
         }
     }
-    boolean usable() { return true; }
+    boolean usable() { return granted; }
     @Override public void close() {
         granted = false;
         try { if (audio != null) audio.abandonAudioFocusRequest(request); } catch (RuntimeException ignored) {}

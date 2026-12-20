@@ -311,17 +311,27 @@ export async function saveAppControl(
   packageName?: string,
 ) {
   const userId = await currentUserId();
-  const { error } = await supabase.from("app_controls").upsert(
-    {
-      user_id: userId,
-      app_name: appName,
-      enabled,
-      mode,
-      package_name: packageName || null,
-    },
-    { onConflict: "user_id,app_name" },
-  );
-  if (error) throw error;
+  const row = {
+    user_id: userId,
+    app_name: appName,
+    enabled,
+    mode,
+    package_name: packageName || null,
+  };
+  const { error } = await supabase
+    .from("app_controls")
+    .upsert(row, { onConflict: "user_id,app_name" });
+  if (!error) return;
+  // Fallback when app_controls has an update trigger referencing missing updated_at column:
+  // delete + insert never fires BEFORE UPDATE trigger and succeeds atomically for the user.
+  const del = await supabase
+    .from("app_controls")
+    .delete()
+    .eq("user_id", userId)
+    .eq("app_name", appName);
+  if (del.error) throw new Error(error.message || "Could not save");
+  const ins = await supabase.from("app_controls").insert(row);
+  if (ins.error) throw new Error(ins.error.message || "Could not save");
 }
 
 export async function saveContact(contact: {

@@ -24,7 +24,7 @@ const faq = [
   ],
   [
     "Can I share a single screen?",
-    "In Assistant, tap Share screen and choose the current app if Android offers a choice. Check the still, then type your question and send it. Tap the preview to discard it. Avoid sharing private details. You can keep using text if you decline.",
+    "Tap the active Assistant tab again, tap Share screen and choose the current app if Android offers a choice. Check the still, then type your question and send it. Tap the preview to discard it. Avoid sharing private details. You can keep using text if you decline.",
   ],
   [
     "Which tasks have multiple steps?",

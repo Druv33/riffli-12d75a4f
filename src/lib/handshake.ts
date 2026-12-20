@@ -57,19 +57,19 @@ export async function acceptPair(params: URLSearchParams) {
   if (!pairValid(pair) || Array.from(params.keys()).length !== 2)
     throw new Error("Invalid return address.");
   await pub(pair.publicKey);
-  localStorage.setItem(browserKey, JSON.stringify(pair));
+  sessionStorage.setItem(browserKey, JSON.stringify(pair));
   return pair;
 }
 export function getPair(): Pair | null {
-  const found = JSON.parse(localStorage.getItem(browserKey) || "null");
+  const found = JSON.parse(sessionStorage.getItem(browserKey) || "null");
   if (!pairValid(found)) {
-    localStorage.removeItem(browserKey);
+    sessionStorage.removeItem(browserKey);
     return null;
   }
   return found;
 }
 export function clearPair() {
-  localStorage.removeItem(browserKey);
+  sessionStorage.removeItem(browserKey);
 }
 
 export async function sealNativeSession(pair: Pair, tokens: Tokens) {
@@ -100,6 +100,7 @@ export async function sealNativeSession(pair: Pair, tokens: Tokens) {
 }
 export async function openNativeSession(params: URLSearchParams): Promise<Tokens> {
   const pair: Pending = JSON.parse(localStorage.getItem(localKey) || "null");
+  if (!pairValid(pair)) localStorage.removeItem(localKey);
   const box = params.get("sealed") || "";
   if (
     !pairValid(pair) ||

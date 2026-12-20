@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Riff } from "@/components/Riff";
 import { openNativeSession, oauthDetail } from "@/lib/handshake";
@@ -12,13 +12,12 @@ export const Route = createFileRoute("/auth/callback")({
   component: Callback,
 });
 
-let callbackConsumed = false;
-
 function Callback() {
+  const callbackConsumed = useRef(false);
   const [failed, fail] = useState("");
   useEffect(() => {
-    if (callbackConsumed) return;
-    callbackConsumed = true;
+    if (callbackConsumed.current) return;
+    callbackConsumed.current = true;
     const native = isAndroidApp();
     const rawHash = location.hash.slice(1);
     const rawSearch = location.search;
@@ -50,7 +49,7 @@ function Callback() {
       location.replace("/");
     };
     void finish().catch(() => {
-      callbackConsumed = false;
+      callbackConsumed.current = false;
       fail("Return to Riffli and choose your Google account again on this device.");
     });
   }, []);

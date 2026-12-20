@@ -42,7 +42,7 @@ function NativeAuth() {
         const supabase = createClient(url, key, {
           auth: {
             storageKey,
-            storage: localStorage,
+            storage: sessionStorage,
             flowType: "pkce",
             detectSessionInUrl: false,
             autoRefreshToken: false,
@@ -87,8 +87,8 @@ function NativeAuth() {
         try {
           dest = await sealNativeSession(pair, tokens);
         } finally {
-          localStorage.removeItem(storageKey);
-          localStorage.removeItem(storageKey + "-code-verifier");
+          sessionStorage.removeItem(storageKey);
+          sessionStorage.removeItem(storageKey + "-code-verifier");
         }
         clearPair();
       }

@@ -1844,6 +1844,14 @@ public class RiffBubbleService extends Service {
                     s.panel.setVisibility(View.VISIBLE);
                     if (!ok) {
                         s.setStatus("Ready · Speak or type your command");
+                        if (s.speakAfterFrame == seq) {
+                            s.speakAfterFrame = -1;
+                            try {
+                                s.startForegroundService(
+                                        new Intent(s, HandsFreeService.class).putExtra("conversation", true));
+                            } catch (RuntimeException ignored) {
+                            }
+                        }
                         return;
                     }
                     s.attachment = jpeg;
@@ -2356,9 +2364,10 @@ public class RiffBubbleService extends Service {
                                 throw new ApiProblem(
                                         409, "The chat changed. No draft requested.", 1);
                             String chat = home ? "" : a.readVisibleChat();
-                            if (expectedContact != null && !chat.startsWith("VISIBLE_CHAT_ONLY"))
-                                throw new ApiProblem(
-                                        409, "I couldn’t identify a new incoming message.", 1);
+                            if (expectedContact != null && !chat.startsWith("VISIBLE_CHAT_ONLY")) {
+                                String fallbackChat = a.visibleLabels();
+                                if (!fallbackChat.isEmpty()) chat = fallbackChat;
+                            }
                             String labels =
                                     home || chat.startsWith("VISIBLE_CHAT_ONLY")
                                             ? ""
@@ -2457,7 +2466,7 @@ public class RiffBubbleService extends Service {
                         if (a.checkRestrictedScreen(text, pkg) != null)
                             throw new ApiProblem(403, "Paused on a sensitive screen.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
-                        if (!a.matches(pkg)) returnOrPause();
+                        if ((aiActions == null || aiActions.length() == 0) && !a.matches(pkg)) returnOrPause();
                         String snapshot = text;
                         String context = replyKind;
                         JSONObject body =
@@ -2499,6 +2508,10 @@ public class RiffBubbleService extends Service {
                                                         : shorten(raw, 1180))
                                         .put("custom", raw)
                                         .put("autoMemory", autoMemory);
+                        if (!reply && draft == null) {
+                            String ie = a.getInteractiveElements();
+                            if (ie != null && !ie.isEmpty()) body.put("interactiveElements", shorten(ie, 5800));
+                        }
                         if ("note".equals(context)) body.put("language","Auto").put("autoMemory",false);
                         if (draft != null)
                             body.put("draftKind", draft.gmail ? "gmail" : "whatsapp")
@@ -2513,9 +2526,7 @@ public class RiffBubbleService extends Service {
                                 && !raw.startsWith("/image ")
                                 && images.isEmpty()
                                 && text.isEmpty()) body.put("previousSteps", history);
-                        if (expectedContact != null
-                                && (!a.verifiedChat(pkg, expectedContact)
-                                        || !text.equals(a.readVisibleChat())))
+                        if (expectedContact != null && !a.verifiedChat(pkg, expectedContact))
                             throw new ApiProblem(
                                     409, "The conversation changed. Tap Reply to refresh.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
@@ -2526,7 +2537,19 @@ public class RiffBubbleService extends Service {
                         JSONObject response = post(body, 110000);
                         if (seq != requestSeq || !who.equals(userId)) return;
                         JSONArray suggestions = response.getJSONArray("suggestions");
+                        JSONArray aiActions = response.optJSONArray("actions");
+                        boolean wantsContinue = !reply && response.optBoolean("continueLoop", false);
                         int left = response.getInt("creditsRemaining");
+                        if (!reply && aiActions != null && aiActions.length() > 0) {
+                            ui.post(() -> {
+                                if (seq == requestSeq) {
+                                    if (panel != null) panel.setVisibility(View.INVISIBLE);
+                                    showWorkingPill("Acting on screen…");
+                                }
+                            });
+                            executeAiActions(a, aiActions, seq);
+                            if (seq != requestSeq || !who.equals(userId)) return;
+                        }
                         if (!a.matches(pkg)) returnOrPause();
                         boolean changed = reply && "chat".equals(context)
                                 && !snapshot.equals(a.readVisibleChat());
@@ -2586,6 +2609,98 @@ public class RiffBubbleService extends Service {
                                 });
                     }
                 });
+    }
+
+    private void executeAiActions(RiffAccessibilityService a, JSONArray actions, int seq) {
+        if (a == null || actions == null) return;
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int sw = Math.max(1, dm.widthPixels);
+        int sh = Math.max(1, dm.heightPixels);
+        int limit = Math.min(actions.length(), 6);
+        for (int idx = 0; idx < limit; idx++) {
+            if (seq != requestSeq || !running) return;
+            JSONObject act = actions.optJSONObject(idx);
+            if (act == null) continue;
+            String type = act.optString("type", "").toLowerCase(Locale.ROOT).trim();
+            String txt = act.optString("text", "").trim();
+            String dir = act.optString("direction", "down").toLowerCase(Locale.ROOT).trim();
+            int nx = act.optInt("x", 0);
+            int ny = act.optInt("y", 0);
+            // Safety guard: never auto-send messages or auto-pay
+            if ("send_dm".equals(type) || "comment".equals(type)) continue;
+            if (txt.toLowerCase(Locale.ROOT).matches(".*(pay now|place order|confirm payment|buy now|send money).*")) continue;
+            try {
+                switch (type) {
+                    case "click_text":
+                        if (!txt.isEmpty()) {
+                            if (!a.clickVisibleButton(txt)) a.clickNodeByQuery(txt);
+                        }
+                        break;
+                    case "tap":
+                        if (nx > 0 || ny > 0) {
+                            int px = nx <= 1000 ? Math.round((nx / 1000f) * sw) : nx;
+                            int py = ny <= 1000 ? Math.round((ny / 1000f) * sh) : ny;
+                            a.tapAt(px, py);
+                        } else if (!txt.isEmpty()) {
+                            a.clickVisibleButton(txt);
+                        }
+                        break;
+                    case "double_tap":
+                        int dpx = nx <= 1000 ? Math.round((nx / 1000f) * sw) : nx;
+                        int dpy = ny <= 1000 ? Math.round((ny / 1000f) * sh) : ny;
+                        a.doubleTapAt(dpx, dpy);
+                        break;
+                    case "long_press":
+                        int lpx = nx <= 1000 ? Math.round((nx / 1000f) * sw) : nx;
+                        int lpy = ny <= 1000 ? Math.round((ny / 1000f) * sh) : ny;
+                        a.longPressAt(lpx, lpy);
+                        break;
+                    case "type":
+                    case "search_in_app":
+                    case "fill_field":
+                        if (!txt.isEmpty()) a.typeText(txt, false);
+                        break;
+                    case "scroll":
+                        a.performVerticalSwipe(!"up".equals(dir));
+                        break;
+                    case "swipe_left":
+                        a.performHorizontalSwipe(true);
+                        break;
+                    case "swipe_right":
+                        a.performHorizontalSwipe(false);
+                        break;
+                    case "open_app":
+                        if (!txt.isEmpty()) a.openAppByName(txt);
+                        break;
+                    case "open_url":
+                        if (!txt.isEmpty()) a.openUrlInBrowser(txt);
+                        break;
+                    case "web_search":
+                        if (!txt.isEmpty())
+                            a.openUrlInBrowser("https://www.google.com/search?q=" + android.net.Uri.encode(txt));
+                        break;
+                    case "open_dialer":
+                        if (!txt.isEmpty()) a.openDialer(txt);
+                        break;
+                    case "back":
+                        a.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+                        break;
+                    case "home":
+                        a.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
+                        break;
+                    case "wait":
+                        Thread.sleep(700);
+                        break;
+                    default:
+                        break;
+                }
+                Thread.sleep(420);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (RuntimeException ignored) {
+            }
+        }
     }
 
     private static void returnOrPause() throws ApiProblem {
@@ -3636,8 +3751,8 @@ public class RiffBubbleService extends Service {
                                     | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                             PixelFormat.TRANSLUCENT);
             workingPillLp.gravity = Gravity.TOP | Gravity.START;
-            android.text.SpannableString capsule = new android.text.SpannableString((listening ? "╽╿╽  " : "◉  ") + txt + (listening ? "   ■" : "   ×"));
-        capsule.setSpan(new android.text.style.ForegroundColorSpan(listening ? 0xFF8CF0CF : 0xFFFFB568),0,listening?3:1,0);
+            android.text.SpannableString capsule = new android.text.SpannableString((listening ? "●  " : "◉  ") + txt + (listening ? "   ■" : "   ×"));
+        capsule.setSpan(new android.text.style.ForegroundColorSpan(listening ? 0xFFFF7A59 : 0xFFFFB568),0,1,0);
         workingPill.setText(capsule);
             workingPill.setContentDescription(
                     txt + (listening ? ". Tap to stop voice" : ". Tap to cancel"));
@@ -3649,8 +3764,8 @@ public class RiffBubbleService extends Service {
                 return;
             }
         }
-        android.text.SpannableString capsule = new android.text.SpannableString((listening ? "╽╿╽  " : "◉  ") + txt + (listening ? "   ■" : "   ×"));
-        capsule.setSpan(new android.text.style.ForegroundColorSpan(listening ? 0xFF8CF0CF : 0xFFFFB568),0,listening?3:1,0);
+        android.text.SpannableString capsule = new android.text.SpannableString((listening ? "●  " : "◉  ") + txt + (listening ? "   ■" : "   ×"));
+        capsule.setSpan(new android.text.style.ForegroundColorSpan(listening ? 0xFFFF7A59 : 0xFFFFB568),0,1,0);
         workingPill.setText(capsule);
         workingPill.setContentDescription(
                 txt + (listening ? ". Tap to stop voice" : ". Tap to cancel"));

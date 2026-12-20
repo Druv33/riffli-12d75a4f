@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { setState, useStore, type AppProfile, type Saved, type State } from "@/lib/store";
 
 export const TERMS_VERSION = "2026-12-07";
-export const STARTER_CREDITS = 20;
+export const STARTER_CREDITS = 5;
 export { CREDIT_PACKS, type CreditPack } from "./packs";
 
 export type Contact = {

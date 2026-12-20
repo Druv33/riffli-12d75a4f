@@ -8,7 +8,7 @@ import android.os.*;
 
 import java.lang.ref.WeakReference;
 
-/** Foreground permission handoff only. No recognizer dialog, invisible recording or audio focus. */
+/** Direct one-click foreground permission handoff for Mic + Screen Cast. */
 public final class VoiceCaptureActivity extends Activity {
     private static WeakReference<VoiceCaptureActivity> current = new WeakReference<>(null);
     private boolean pending, waiting, screen, shareAfterGrant;
@@ -26,46 +26,34 @@ public final class VoiceCaptureActivity extends Activity {
             finish();
             return;
         }
-        if (state!=null) screen=state.getBoolean("screen");
-        if (getSharedPreferences("riff", 0).getBoolean("voiceConsent4", false)
-                && getSharedPreferences("riff",0).getBoolean("voiceConsent3",false) && granted()) {
-            pending = true;
-            return;
-        }
+        boolean capture = getIntent().getBooleanExtra("canShare", false);
+        screen = state != null ? state.getBoolean("screen", capture) : capture;
         if (state != null && state.getBoolean("waiting")) {
             waiting = true;
             return;
         }
-        boolean capture = getIntent().getBooleanExtra("canShare",false);
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
-                .setTitle("Allow Assistant Voice & Screen")
-                .setMessage("Voice listens in this app for up to 45 seconds. Short speech clips go through Riffli to Gemini for transcription. Nearby voices can trigger commands. Tap the mic or notification to stop."
-                        + (capture ? "\n\nVoice + Screen asks Android to share one still with Gemini for a spoken question. Avoid sharing private information." : ""))
-                .setPositiveButton(capture ? "Voice + Screen" : "Allow Mic", (d, b) -> requestMic(capture))
-                .setNegativeButton("Text only", (d, b) -> decline())
-                .setOnCancelListener(d -> decline());
-        if (capture) dialog.setNeutralButton("Voice only", (d, b) -> requestMic(false));
-        dialog.show();
-    }
-
-    private void requestMic(boolean withScreen) {
-        screen=withScreen;
         if (!granted()) {
-            waiting=true;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},31);
-        } else enable();
+            waiting = true;
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 31);
+        } else {
+            enable();
+        }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("waiting", waiting);
-        out.putBoolean("screen",screen);
+        out.putBoolean("screen", screen);
         super.onSaveInstanceState(out);
     }
 
     @Override
     protected void onDestroy() {
-        if (!isChangingConfigurations()) RiffBubbleService.voicePermissionClosed(shareAfterGrant,getIntent().getStringExtra("target"),getIntent().getIntExtra("seq",-1));
+        if (!isChangingConfigurations())
+            RiffBubbleService.voicePermissionClosed(
+                    shareAfterGrant,
+                    getIntent().getStringExtra("target"),
+                    getIntent().getIntExtra("seq", -1));
         super.onDestroy();
     }
 
@@ -75,8 +63,12 @@ public final class VoiceCaptureActivity extends Activity {
     }
 
     private void decline() {
-        getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).putBoolean("voiceSetup4",true).apply();
-        RiffBubbleService.voiceState("Voice off · Type “enable voice” to start");
+        getSharedPreferences("riff", 0)
+                .edit()
+                .putBoolean("voiceConsent3", false)
+                .putBoolean("voiceSetup4", true)
+                .apply();
+        RiffBubbleService.voiceState("Voice off");
         finish();
     }
 
@@ -85,8 +77,12 @@ public final class VoiceCaptureActivity extends Activity {
             decline();
             return;
         }
-        getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", true)
-                .putBoolean("voiceConsent4",true).putBoolean("voiceSetup4",true).apply();
+        getSharedPreferences("riff", 0)
+                .edit()
+                .putBoolean("voiceConsent3", true)
+                .putBoolean("voiceConsent4", true)
+                .putBoolean("voiceSetup4", true)
+                .apply();
         pending = true;
         if (hasWindowFocus()) handoff();
     }
@@ -118,16 +114,23 @@ public final class VoiceCaptureActivity extends Activity {
             finish();
             return;
         }
-        // There must be an active, visible Activity for this while-in-use permission.
         try {
-            if (!RiffBubbleService.voiceSetupValid(getIntent().getStringExtra("target"),getIntent().getIntExtra("seq",-1))) {
-                finish(); return;
+            if (!RiffBubbleService.voiceSetupValid(
+                    getIntent().getStringExtra("target"),
+                    getIntent().getIntExtra("seq", -1))) {
+                finish();
+                return;
             }
-            if (screen) { shareAfterGrant=true; finish(); return; }
-            startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation",true));
-            getWindow().getDecorView().postDelayed(this::finish, 1900);
+            if (screen) {
+                shareAfterGrant = true;
+                finish();
+                return;
+            }
+            startForegroundService(
+                    new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+            getWindow().getDecorView().postDelayed(this::finish, 900);
         } catch (RuntimeException e) {
-            RiffBubbleService.voiceState("Android blocked voice startup. Try “enable voice”.");
+            RiffBubbleService.voiceState("Mic blocked by Android");
             finish();
         }
     }

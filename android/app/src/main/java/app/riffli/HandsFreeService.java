@@ -102,8 +102,8 @@ public final class HandsFreeService extends Service {
                 conversation = i != null && i.getBooleanExtra("conversation", false);
                 if (conversation) {
                     sessionPackage=RiffAccessibilityService.lastPackage;
-                    until=SystemClock.elapsedRealtime()+45000;
-                    timer.postDelayed(expire,45000);
+                    until=SystemClock.elapsedRealtime()+600000L;
+                    timer.postDelayed(expire,600000L);
                 }
                 active = true;
                 RiffBubbleService.voiceState(state);
@@ -187,8 +187,8 @@ public final class HandsFreeService extends Service {
 
     private boolean currentTurn() {
         return !ending && unlocked() && SystemClock.elapsedRealtime()<until
-                && sessionPackage.equals(RiffAccessibilityService.lastPackage)
-                && sessionPackage.length()>0 && RiffBubbleService.voiceAllowed();
+                && RiffAccessibilityService.enabledWindow
+                && RiffBubbleService.voiceAllowed();
     }
 
     private void converse() {
@@ -233,7 +233,10 @@ public final class HandsFreeService extends Service {
                 if (done || turn.tooLong() || (!turn.speaking() && rms<380)) {
                     if(done && currentTurn() && focus.usable() && RiffBubbleService.readyForUtterance()) {
                         byte[] bytes=clip.toByteArray();
-                        try { RiffBubbleService.heard(sessionPackage,null,VoiceRules.wav(bytes,0)); }
+                        until = SystemClock.elapsedRealtime() + 600000L;
+                        String activePkg = RiffAccessibilityService.lastPackage;
+                        if (activePkg == null || activePkg.isEmpty()) activePkg = sessionPackage;
+                        try { RiffBubbleService.heard(activePkg,null,VoiceRules.wav(bytes,0)); }
                         finally { java.util.Arrays.fill(bytes,(byte)0); }
                     } else if(turn.tooLong()) status("Use a shorter voice command");
                     clip.reset(); turn=new VoiceRules.Turn(); leadSize=0;

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /** Legacy demo-only fields remain readable so older local backups do not crash. */
 export const PRO_PRICE = 99;
-export const FREE_LIMIT = 20;
+export const FREE_LIMIT = 5;
 export const PRO_LIMIT = 1000;
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 

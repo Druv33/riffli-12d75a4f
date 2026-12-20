@@ -259,7 +259,7 @@ function Credits() {
           <>
             <p className="mt-1 font-display text-3xl font-extrabold">Sign in to top up</p>
             <p className="text-sm font-bold text-warm-foreground">
-              New accounts start with 20 free credits
+              New accounts start with 5 free credits
             </p>
           </>
         )}

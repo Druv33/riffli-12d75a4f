@@ -24,7 +24,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           table === "profiles"
             ? profile
             : table === "credit_wallets"
-              ? { balance: 20 }
+              ? { balance: 5 }
               : table === "consents"
                 ? null
                 : [],

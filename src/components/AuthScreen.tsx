@@ -43,7 +43,7 @@ export function AuthScreen() {
         <div className="relative grid size-44 place-items-center rounded-full bg-gradient-to-b from-butter/70 to-blush/30 shadow-inner">
           <Riff size={156} mood="wink" />
           <span className="absolute -bottom-1 rounded-full bg-foreground px-3.5 py-1 text-[11px] font-extrabold text-background shadow-sm">
-            20 free credits included
+            5 free credits included
           </span>
         </div>
       </div>

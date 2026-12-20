@@ -38,7 +38,7 @@ create index if not exists replies_owner_recent on public.saved_replies(user_id,
 create index if not exists replies_contact on public.saved_replies(contact_id,user_id);
 create table if not exists public.credit_wallets (
  user_id uuid primary key references auth.users(id) on delete cascade,
- balance integer not null default 20 check(balance>=0),created_at timestamptz not null default now(),
+ balance integer not null default 5 check(balance>=0),created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
 create table if not exists public.credit_transactions (
@@ -87,10 +87,10 @@ begin
  end if;
  if op='open' then
    insert into public.profiles(id) values(u) on conflict(id) do nothing;
-   insert into public.credit_wallets(user_id,balance) values (u,20) on conflict(user_id) do nothing;
+   insert into public.credit_wallets(user_id,balance) values (u,5) on conflict(user_id) do nothing;
    if found then
     insert into public.credit_transactions(user_id,kind,amount,description,reference)
-    values(u,'welcome',20,'Welcome to Riffli','welcome:'||u);
+    values(u,'welcome',5,'Welcome to Riffli','welcome:'||u);
    end if;
  end if;
  select balance into strict b from public.credit_wallets where user_id=u for update;

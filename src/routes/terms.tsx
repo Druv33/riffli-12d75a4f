@@ -50,7 +50,7 @@ function Terms() {
 
         <h2>Credits &amp; Payments</h2>
         <p>
-          New accounts receive 20 welcome credits. Mini adds 60 credits, Starter adds 150, Pro adds
+          New accounts receive 5 welcome credits. Mini adds 60 credits, Starter adds 150, Pro adds
           500 and Power adds 1,000. Each pack is a one-time purchase. Google Play displays the price
           in your currency. Purchased credits never expire.
         </p>

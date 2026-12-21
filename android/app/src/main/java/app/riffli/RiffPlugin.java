@@ -334,6 +334,28 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod public void requestMic(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) { call.reject("Open Riffli first"); return; }
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            JSObject r = new JSObject();
+            r.put("granted", true);
+            call.resolve(r);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 31);
+                JSObject r = new JSObject();
+                r.put("granted", false);
+                call.resolve(r);
+            } catch (RuntimeException e) {
+                open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                call.resolve();
+            }
+        });
+    }
+
     @PluginMethod public void requestNotifications(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
         call.resolve();

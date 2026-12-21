@@ -30,6 +30,21 @@ final class ScreenContext {
                         && (t.contains("comment") || t.contains("share") || t.contains("like")));
     }
 
+    static final String GMAIL = "com.google.android.gm";
+
+    static boolean mailSubject(String label) {
+        return label.matches("(?isu).*(?:\\bsubject\\b|:id/subject_|विषय|વિષય|asunto|objet|betreff|موضوع).*");
+    }
+
+    static boolean mailBody(String label) {
+        return !mailSubject(label) && !label.matches("(?isu).*(?:recipient|address|:id/(?:to|cc|bcc)(?:\\b|_)|\\bto\\b|\\bcc\\b|\\bbcc\\b|search).*")
+                && label.matches("(?isu).*(?:composearea|compose_area|:id/body|mail_body|message_body|body_wrapper|body_editor|compose email|compose mail|email body|reply body|write (?:an )?email|write a reply|ईमेल लिखें|ઇમેઇલ લખો|redactar correo|rédiger un e-mail).*");
+    }
+
+    static boolean mailThread(String labels) {
+        return labels.length() > 35 && labels.matches("(?isu).*(?:\\breply\\b|\\bforward\\b|जवाब दें|ફૉરવર્ડ|જવાબ આપો|responder|répondre|antworten).*");
+    }
+
     static String forReply(
             boolean home, String pkg, String labels, String chat, String instruction) {
         if (!home

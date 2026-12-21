@@ -75,6 +75,7 @@ begin
   end if;
  end loop;
 end $$;
+alter table public.credit_wallets alter column balance set default 5;
 -- Only a Google identity, verified by Supabase Auth, can open a wallet.
 -- A transaction row contains only the digest of a per-call, server-generated random
 -- receipt. A refund requires the original, never returned or logged in the app.

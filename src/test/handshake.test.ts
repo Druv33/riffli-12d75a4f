@@ -10,11 +10,13 @@ import {
 beforeEach(() => {
   const m = new Map<string, string>();
   vi.stubGlobal("crypto", webcrypto);
-  vi.stubGlobal("sessionStorage", {
+  const store = {
     getItem: (k: string) => m.get(k) ?? null,
     setItem: (k: string, v: string) => m.set(k, v),
     removeItem: (k: string) => m.delete(k),
-  });
+  };
+  vi.stubGlobal("sessionStorage", store);
+  vi.stubGlobal("localStorage", store);
 });
 afterEach(() => vi.unstubAllGlobals());
 it("delivers a sealed Google session once to the initiating WebView", async () => {

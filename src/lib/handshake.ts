@@ -57,19 +57,41 @@ export async function acceptPair(params: URLSearchParams) {
   if (!pairValid(pair) || Array.from(params.keys()).length !== 2)
     throw new Error("Invalid return address.");
   await pub(pair.publicKey);
-  sessionStorage.setItem(browserKey, JSON.stringify(pair));
+  try {
+    localStorage.setItem(browserKey, JSON.stringify(pair));
+  } catch {
+    sessionStorage.setItem(browserKey, JSON.stringify(pair));
+  }
   return pair;
 }
 export function getPair(): Pair | null {
-  const found = JSON.parse(sessionStorage.getItem(browserKey) || "null");
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(browserKey);
+  } catch {
+    raw = null;
+  }
+  if (!raw) {
+    try {
+      raw = sessionStorage.getItem(browserKey);
+    } catch {
+      raw = null;
+    }
+  }
+  const found = raw ? JSON.parse(raw) : null;
   if (!pairValid(found)) {
-    sessionStorage.removeItem(browserKey);
+    clearPair();
     return null;
   }
   return found;
 }
 export function clearPair() {
-  sessionStorage.removeItem(browserKey);
+  try {
+    localStorage.removeItem(browserKey);
+  } catch {}
+  try {
+    sessionStorage.removeItem(browserKey);
+  } catch {}
 }
 
 export async function sealNativeSession(pair: Pair, tokens: Tokens) {

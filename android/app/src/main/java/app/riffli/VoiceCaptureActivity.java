@@ -66,9 +66,21 @@ public final class VoiceCaptureActivity extends Activity {
         getSharedPreferences("riff", 0)
                 .edit()
                 .putBoolean("voiceConsent3", false)
-                .putBoolean("voiceSetup4", true)
                 .apply();
-        RiffBubbleService.voiceState("Voice off");
+        if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            android.widget.Toast.makeText(
+                    this,
+                    "Enable Microphone permission in App Settings",
+                    android.widget.Toast.LENGTH_LONG).show();
+            try {
+                Intent settings = new Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + getPackageName()));
+                settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(settings);
+            } catch (RuntimeException ignored) {}
+        }
+        RiffBubbleService.voiceState("Allow Mic in App Settings");
         finish();
     }
 
@@ -121,11 +133,10 @@ public final class VoiceCaptureActivity extends Activity {
                 finish();
                 return;
             }
-            if (screen) {
-                shareAfterGrant = true;
-                finish();
-                return;
-            }
+            // Start while this activity is foreground. The recorder waits for the
+            // optional cast dialog and capture to finish before listening.
+            // Set before startForegroundService because onStartCommand may call started() synchronously.
+            shareAfterGrant = screen;
             startForegroundService(
                     new Intent(this, HandsFreeService.class).putExtra("conversation", true));
             getWindow().getDecorView().postDelayed(this::finish, 900);

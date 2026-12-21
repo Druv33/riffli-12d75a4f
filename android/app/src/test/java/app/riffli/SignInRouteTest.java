@@ -16,7 +16,7 @@ public final class SignInRouteTest {
             if (SignInRoute.allowed(url, HOST)) throw new AssertionError("Invalid sign-in accepted");
         String pair=HOST+"/auth/native?state="+"a".repeat(43)+"&publicKey=B"+"b".repeat(86);
         if(!SignInRoute.allowed(pair,HOST)||SignInRoute.allowed(pair+"&next=evil",HOST)
-            ||SignInRoute.allowed(VALID.replace("roqnqxbmltvzbtnjcrgf","wrong"),HOST)) throw new AssertionError("Bad origin");
+            ||SignInRoute.allowed(VALID.replace("roqnqxbmltvzbtnjcrgf.supabase.co","wrong.invalid"),HOST)) throw new AssertionError("Bad origin");
         String box="state="+"a".repeat(43)+"&sealed=B"+"b".repeat(86)+"."+"a".repeat(16)+"."+"z".repeat(512);
         if(!SignInRoute.acceptsReturn(box)||SignInRoute.acceptsReturn(box+"&access_token=bad")
             ||SignInRoute.acceptsReturn("access_token=x"))throw new AssertionError("Invalid envelope");

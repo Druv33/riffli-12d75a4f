@@ -40,7 +40,10 @@ final class MotionCue extends View {
         clear();
         if (!ValueAnimator.areAnimatorsEnabled()) return;
         boolean tap = x0 == x1 && y0 == y1;
-        int travel = tap ? 130 : ms;
+        Point origin = RiffBubbleService.cueOrigin();
+        float startX = origin != null ? origin.x : x0 + 22 * unit;
+        float startY = origin != null ? origin.y : y0 + 22 * unit;
+        int travel = tap ? 190 : ms;
         int duration = travel + Math.max(340, tap ? ms : 0);
         motion = ValueAnimator.ofFloat(0, duration);
         motion.setDuration(duration);
@@ -50,8 +53,8 @@ final class MotionCue extends View {
                     float t = (float) a.getAnimatedValue();
                     float progress = Math.min(1, t / travel);
                     float inverse = (float) Math.pow(1 - progress, 2);
-                    float x = tap ? x1 + inverse * 22 * unit : x0 + (x1 - x0) * progress;
-                    float y = tap ? y1 + inverse * 22 * unit : y0 + (y1 - y0) * progress;
+                    float x = tap ? x1 + inverse * (startX - x1) : x0 + (x1 - x0) * progress;
+                    float y = tap ? y1 + inverse * (startY - y1) : y0 + (y1 - y0) * progress;
                     phase = Math.max(0, (t - travel) / (duration - travel));
                     params.x = Math.round(x) - params.width / 2;
                     params.y = Math.round(y) - params.height / 2;

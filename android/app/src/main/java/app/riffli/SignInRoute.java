@@ -22,7 +22,7 @@ final class SignInRoute {
                     .matches("state=[A-Za-z0-9_-]{43}&publicKey=B[A-Za-z0-9_-]{86}");
             }
             URI endpoint = new URI(url);
-            if (!"https".equals(endpoint.getScheme()) || !"roqnqxbmltvzbtnjcrgf.supabase.co".equals(endpoint.getHost())
+            if (!"https".equals(endpoint.getScheme()) || (endpoint.getHost() == null || !endpoint.getHost().matches("[a-z0-9-]+\\.supabase\\.co"))
                     || endpoint.getRawUserInfo() != null || endpoint.getPort() != -1
                     || endpoint.getRawFragment() != null
                     || !"/auth/v1/authorize".equals(endpoint.getRawPath())

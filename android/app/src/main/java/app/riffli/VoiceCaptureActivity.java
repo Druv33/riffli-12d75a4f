@@ -139,6 +139,7 @@ public final class VoiceCaptureActivity extends Activity {
             shareAfterGrant = screen;
             startForegroundService(
                     new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+            shareAfterGrant = screen;
             getWindow().getDecorView().postDelayed(this::finish, 900);
         } catch (RuntimeException e) {
             RiffBubbleService.voiceState("Mic blocked by Android");

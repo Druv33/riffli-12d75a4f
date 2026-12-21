@@ -1195,7 +1195,7 @@ public class RiffBubbleService extends Service {
                 && s.bubbleAssistantTheme
                 && !s.preparingVoice && !s.picking
                 && bubbleShown()
-                && cachedCredits != 0
+                && cachedCredits > 0
                 && RiffAccessibilityService.enabledWindow
                 && !MainActivity.foreground
                 && RiffAccessibilityService.dismissedPackage.isEmpty();

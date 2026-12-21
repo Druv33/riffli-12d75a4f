@@ -42,6 +42,8 @@ final class Commands {
         RESUME,
         UNMUTE,
         MUTE,
+        VOL_UP,
+        VOL_DOWN,
         TAP,
         LONG_PRESS,
         DRAG,
@@ -75,7 +77,7 @@ final class Commands {
     static Commands parse(String raw) {
         String input =
                 raw.trim()
-                        .replaceFirst("(?i)^(?:please|hey riff)[, ]+", "")
+                        .replaceFirst("(?i)^(?:please|hey riff|like|just|now|ok|okay)[, ]+", "")
                         .replaceAll("\\s+", " ");
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
         Commands browser = browserCommand(input.replaceFirst("[.!।]+$", "").trim());
@@ -270,6 +272,10 @@ final class Commands {
                 "(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+"
                     + " (?:close|band) (?:kar|karo|kar do)"))
             return cmd(Kind.HOME);
+        if (q.matches(".*\\b(volume (up|high|max|full|increase|badha|badhao|tez)|increase volume|louder|awaz badhao|awaz tez)\\b.*"))
+            return cmd(Kind.VOL_UP);
+        if (q.matches(".*\\b(volume (down|low|min|decrease|kam)|decrease volume|quieter|awaz kam)\\b.*"))
+            return cmd(Kind.VOL_DOWN);
         if (q.matches(".*\\b(unmute|sound on|volume on|awaz on|voice unmute)\\b.*"))
             return cmd(Kind.UNMUTE);
         if (q.matches(".*\\b(mute|sound off|awaz band)\\b.*") && !q.contains("voice"))
@@ -280,13 +286,35 @@ final class Commands {
         if (q.matches(
                 "reply|reply to this|generate (a reply|replies)|suggest replies|reply"
                         + " (do|karo|banao)")) return cmd(Kind.REPLY);
+        if (q.matches("(?:open )?spotify (?:and |& |me |mein |pe )?(?:play|chalao) .+"))
+            return new Commands(
+                    Kind.MUSIC,
+                    q.replaceFirst("^(?:open )?spotify (?:and |& |me |mein |pe )?(?:play|chalao) ", "")
+                            .replaceFirst(" (?:song|music|gaana|gana)$", "")
+                            .trim());
+        if (q.matches("play .+ on spotify"))
+            return new Commands(
+                    Kind.MUSIC,
+                    q.substring(5, q.length() - 11).replaceFirst(" (?:song|music|gaana|gana)$", "").trim());
+        if (q.matches("(?:open )?(?:youtube|yt) (?:and |& |me |mein |pe )?(?:search|play|watch) .+"))
+            return new Commands(
+                    Kind.VIDEO,
+                    q.replaceFirst("^(?:open )?(?:youtube|yt) (?:and |& |me |mein |pe )?(?:search|play|watch) (?:for )?", "").trim());
+        if (q.matches("(?:search|find|play|watch) .+ (?:open )?(?:in|on) (?:youtube|yt)"))
+            return new Commands(
+                    Kind.VIDEO,
+                    q.replaceFirst("^(?:search|find|play|watch) (?:for )?", "")
+                            .replaceFirst(" (?:open )?(?:in|on) (?:youtube|yt)$", "")
+                            .trim());
+        if (q.matches("(?:open )?(?:browser|chrome|google) (?:and |& )?(?:search|find|look up)(?: for)? .+"))
+            return new Commands(
+                    Kind.WEB,
+                    q.replaceFirst("^(?:open )?(?:browser|chrome|google) (?:and |& )?(?:search|find|look up)(?: for)? ", "").trim());
         if (q.matches("(play|watch) .+ on youtube|play (video|song) .+"))
             return new Commands(
                     Kind.VIDEO,
                     q.replaceFirst("^(play|watch) ((song|video) )?", "")
                             .replaceFirst(" on youtube$", ""));
-        if (q.matches("play .+ on spotify"))
-            return new Commands(Kind.MUSIC, q.substring(5, q.length() - 11));
         if (q.matches("(?s)^(play|watch) (chess|first move).*")) return new Commands(Kind.ASK, raw);
         if (q.matches("^(click|tap|press|hit|select) .+")
                 || q.matches(".+ (dabao|click karo|tap karo)$")) {

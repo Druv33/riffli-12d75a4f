@@ -96,7 +96,7 @@ public final class HandsFreeService extends Service {
         if (i == null
                 || "STOP".equals(i.getAction())
                 || !RiffBubbleService.running
-                || RiffBubbleService.cachedCredits <= 0
+                || RiffBubbleService.cachedCredits == 0
                 || !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
             getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();
             shutdown("Voice off · Type “enable voice” to start");

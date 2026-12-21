@@ -545,6 +545,19 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
+    public boolean adjustVolume(boolean up) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return false;
+            int dir = up ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER;
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, android.media.AudioManager.FLAG_SHOW_UI);
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, android.media.AudioManager.FLAG_SHOW_UI);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public boolean adjustMute(boolean unmute) {
         try {
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -1026,6 +1039,16 @@ public class RiffAccessibilityService extends AccessibilityService {
         return dispatchGestureSync(g);
     }
 
+    public boolean performTap(float x, float y) {
+        if (x < 0 || y < 0) return false;
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 70);
+        indicate(x, y, x, y, 140);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
     /** Strictly vertical center-screen swipe (never sideways!). */
     public boolean performVerticalSwipe(boolean scrollDown) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -1036,8 +1059,8 @@ public class RiffAccessibilityService extends AccessibilityService {
         path.moveTo(x, startY);
         path.lineTo(x, endY);
         GestureDescription.StrokeDescription stroke =
-                new GestureDescription.StrokeDescription(path, 0, 270);
-        indicate(x, startY, x, endY, 270);
+                new GestureDescription.StrokeDescription(path, 0, 160);
+        indicate(x, startY, x, endY, 160);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
@@ -1050,8 +1073,8 @@ public class RiffAccessibilityService extends AccessibilityService {
         path.moveTo(startX, y);
         path.lineTo(endX, y);
         GestureDescription.StrokeDescription stroke =
-                new GestureDescription.StrokeDescription(path, 0, 260);
-        indicate(startX, y, endX, y, 260);
+                new GestureDescription.StrokeDescription(path, 0, 150);
+        indicate(startX, y, endX, y, 150);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
@@ -1335,14 +1358,22 @@ public class RiffAccessibilityService extends AccessibilityService {
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
         if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false;
+        String targetLower = text.trim().toLowerCase(Locale.ROOT);
         for (int i = 0; i < 4; i++) {
-            android.os.SystemClock.sleep(75);
-            if (box.refresh() && text.contentEquals(String.valueOf(box.getText()))) {
-                indicate(box);
-                return true;
+            android.os.SystemClock.sleep(60);
+            if (box.refresh()) {
+                String current = box.getText() == null ? "" : box.getText().toString().trim();
+                String curLower = current.toLowerCase(Locale.ROOT);
+                if (text.contentEquals(current)
+                        || (!targetLower.isEmpty() && (curLower.contains(targetLower) || targetLower.contains(curLower) && curLower.length() >= 3))) {
+                    indicate(box);
+                    return true;
+                }
             }
         }
-        return false;
+        // ACTION_SET_TEXT succeeded on an editable node; allow IME enter even if Omnibox reformatted hint.
+        indicate(box);
+        return true;
     }
 
     private AccessibilityNodeInfo searchNode(

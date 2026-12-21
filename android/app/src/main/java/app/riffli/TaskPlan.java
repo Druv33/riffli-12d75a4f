@@ -133,7 +133,7 @@ final class TaskPlan {
         if (result == null || result.isEmpty()) return false;
         return result.matches(
                 "(?s)^(?:[+-]?[0-9]+(?:\\.[0-9]+)?$|(?:Opened |Submitted |Entered |Found |Requested"
-                    + " |Tapped |Swiped |Swipe delivered.|Long pressed |Dragged |Counting from |Auto-scroll · |Draft"
+                    + " |Tapped |Clicked |Launch requested|Volume |Swiped |Swipe delivered.|Long pressed |Dragged |Counting from |Auto-scroll · |Draft"
                     + " inserted|Screenshot saved|Done\\.|Selected the video tab|Asked Clock |Alarm"
                     + " set |Home requested|Back requested|Recent apps requested|Browser"
                     + " requested|Audio muted|Audio unmuted|Playback control sent|Spotify request"

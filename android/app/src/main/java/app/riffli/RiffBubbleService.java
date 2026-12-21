@@ -1195,7 +1195,7 @@ public class RiffBubbleService extends Service {
                 && s.bubbleAssistantTheme
                 && !s.preparingVoice && !s.picking
                 && bubbleShown()
-                && cachedCredits > 0
+                && cachedCredits != 0
                 && RiffAccessibilityService.enabledWindow
                 && !MainActivity.foreground
                 && RiffAccessibilityService.dismissedPackage.isEmpty();
@@ -1469,18 +1469,13 @@ public class RiffBubbleService extends Service {
     private void voiceBadge(String state) {
         syncListenPill(state);
         if (liveDot == null) return;
-        liveDot.setTextColor(0xFF784526);
-        liveDot.setText(cachedCredits<0 ? "" : "◈ "+cachedCredits);
-        liveDot.setContentDescription(cachedCredits<0 ? "Checking credits" : cachedCredits+" credits left");
-        liveDot.setVisibility(bubbleAssistantTheme ? View.VISIBLE : View.GONE);
         boolean listening = HandsFreeService.active && bubbleAssistantTheme;
-        if (listening) liveDot.setTextColor(0xFF177557);
-        if (listening) liveDot.setText("● " + liveDot.getText());
-        if (micButton!=null) {
-            micButton.setImageResource(listening ? android.R.drawable.ic_media_pause : android.R.drawable.ic_btn_speak_now);
-            micButton.setColorFilter(listening ? 0xFF16735E : 0xFF8A4E36);
-            micButton.setContentDescription(listening ? "Stop listening" : "Start voice");
-            micButton.setVisibility(bubbleAssistantTheme && cachedCredits != 0 ? View.VISIBLE : View.GONE);
+        liveDot.setTextColor(listening ? 0xFF177557 : 0xFF784526);
+        liveDot.setText(cachedCredits < 0 ? "" : String.valueOf(cachedCredits));
+        liveDot.setContentDescription(cachedCredits < 0 ? "Checking credits" : cachedCredits + " credits left");
+        liveDot.setVisibility(bubbleAssistantTheme ? View.VISIBLE : View.GONE);
+        if (micButton != null) {
+            micButton.setVisibility(View.GONE);
         }
         if(moreButton!=null) moreButton.setVisibility(View.GONE);
     }
@@ -1767,6 +1762,13 @@ public class RiffBubbleService extends Service {
     private void offerVoice(boolean explicit) {
         if (HandsFreeService.active || cachedCredits == 0 || !running) return;
         SharedPreferences p = getSharedPreferences("riff", MODE_PRIVATE);
+        boolean micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (micGranted && p.getBoolean("voiceConsent3", false)) {
+            try {
+                startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                return;
+            } catch (RuntimeException ignored) {}
+        }
         if (!explicit && p.getBoolean("voiceSetup4",false)) return;
         if (checkingVoice || preparingVoice || picking || panel == null || taskInProgress) return;
         checkingVoice = true;
@@ -2613,7 +2615,13 @@ public class RiffBubbleService extends Service {
                             if ("empty".equals(replyKind) && !gmail && !home && expectedContact == null
                                     && a.checkRestrictedScreen(labels,pkg) == null) {
                                 String note = a.readVisibleNote(pkg);
-                                if (!note.isEmpty()) { replyKind = "note"; text = note; }
+                                if (!note.isEmpty()) {
+                                    replyKind = "note";
+                                    text = note;
+                                } else if (labels != null && labels.trim().length() >= 15) {
+                                    replyKind = "chat";
+                                    text = labels;
+                                }
                             }
                             if ("empty".equals(replyKind)) {
                                 ui.post(
@@ -2634,7 +2642,7 @@ public class RiffBubbleService extends Service {
                                 if (a.checkRestrictedScreen(labels, pkg) != null)
                                     throw new ApiProblem(403, "Screen help is paused here.", 1);
                                 text = labels;
-                                if (Build.VERSION.SDK_INT >= 34 && a.matches(pkg)) {
+                                if (Build.VERSION.SDK_INT >= 30 && a.matches(pkg)) {
                                     String shot = a.captureScreenshotDataUrl();
                                     if (shot != null) images.add(shot);
                                 }
@@ -2687,10 +2695,14 @@ public class RiffBubbleService extends Service {
                                 && !raw.toLowerCase(Locale.ROOT).startsWith("remember ")
                                 && !a.home(pkg)
                                 && Commands.screenNeeded(raw)) {
-                            text = a.visibleLabels();
-                            if (a.checkRestrictedScreen(text, pkg) != null)
+                            String lbls = a.visibleLabels();
+                            String elems = a.dumpInteractiveElements();
+                            text = elems != null && !elems.isEmpty()
+                                    ? lbls + "\nSCREEN_ELEMENTS:\n" + elems
+                                    : lbls;
+                            if (a.checkRestrictedScreen(lbls, pkg) != null)
                                 throw new ApiProblem(403, "Screen help is paused here.", 1);
-                            if (shared != null || Build.VERSION.SDK_INT >= 34) {
+                            if (shared != null || Build.VERSION.SDK_INT >= 30) {
                                 String img = shared != null ? shared : a.captureScreenshotDataUrl();
                                 if (img != null) images.add(img);
                             }
@@ -2712,7 +2724,7 @@ public class RiffBubbleService extends Service {
                                 new JSONObject()
                                         .put("mode", reply ? "reply" : "assistant")
                                         .put("replyContext", context)
-                                        .put("text", shorten(text, 8800))
+                                        .put("text", shorten(!reply && text.isEmpty() ? a.dumpInteractiveElements() : text, 8800))
                                         .put("platform", a.home(pkg) ? "Android Home" : pkg)
                                         .put("language", reply ? language : "Auto")
                                         .put("tone", tone)
@@ -2777,6 +2789,7 @@ public class RiffBubbleService extends Service {
                                 || (sourceTarget != null && !sourceTarget.sameAs(a.replyTarget(pkg))));
                         String image = response.optString("generatedImageUrl", "");
                         String answer = suggestions.getJSONObject(0).getString("text");
+                        final JSONArray aiActions = (!reply && draft == null) ? response.optJSONArray("actions") : null;
                         ui.post(
                                 () -> {
                                     if (seq != requestSeq || panel == null || !who.equals(userId))
@@ -2815,6 +2828,9 @@ public class RiffBubbleService extends Service {
                                                         : "";
                                         previousAt = SystemClock.elapsedRealtime();
                                         showAssistantAnswer(suggestions, left, seq, image);
+                                        if (aiActions != null && aiActions.length() > 0) {
+                                            executeAiActions(a, pkg, aiActions, seq);
+                                        }
                                         if (draft != null) {
                                             previous = "";
                                             if (a.matches(pkg) && !a.home(pkg)
@@ -3147,6 +3163,88 @@ public class RiffBubbleService extends Service {
         }
     }
 
+    private void executeAiActions(RiffAccessibilityService a, String pkg, JSONArray actions, int seq) {
+        if (a == null || actions == null || actions.length() == 0) return;
+        workers.execute(() -> {
+            for (int i = 0; i < actions.length() && i < 6; i++) {
+                if (seq != requestSeq || !running) break;
+                JSONObject act = actions.optJSONObject(i);
+                if (act == null) continue;
+                String type = act.optString("type", "").toLowerCase(Locale.ROOT);
+                String txt = act.optString("text", "").trim();
+                String dir = act.optString("direction", "down").toLowerCase(Locale.ROOT);
+                try {
+                    switch (type) {
+                        case "open_app":
+                            if (!txt.isEmpty()) {
+                                if (!a.openAppByName(txt)) a.clickNodeByQuery(txt);
+                                SystemClock.sleep(450);
+                            }
+                            break;
+                        case "click_text":
+                            if (!txt.isEmpty()) {
+                                a.clickNodeByQuery(txt);
+                                SystemClock.sleep(260);
+                            }
+                            break;
+                        case "tap": {
+                            float x = (float) act.optDouble("x", -1);
+                            float y = (float) act.optDouble("y", -1);
+                            if (x >= 0 && y >= 0) {
+                                a.performTap(x, y);
+                                SystemClock.sleep(240);
+                            }
+                            break;
+                        }
+                        case "scroll":
+                            a.performVerticalSwipe(!"up".equals(dir));
+                            SystemClock.sleep(160);
+                            break;
+                        case "swipe_left":
+                            a.performHorizontalSwipe(true);
+                            SystemClock.sleep(160);
+                            break;
+                        case "swipe_right":
+                            a.performHorizontalSwipe(false);
+                            SystemClock.sleep(160);
+                            break;
+                        case "search_in_app":
+                            if (!txt.isEmpty()) a.search(txt, RiffAccessibilityService.lastPackage, () -> seq == requestSeq && running);
+                            break;
+                        case "web_search":
+                            if (!txt.isEmpty()) a.webSearch(txt);
+                            break;
+                        case "youtube_search":
+                            if (!txt.isEmpty()) a.searchYouTube(txt, false);
+                            break;
+                        case "play_spotify":
+                            if (!txt.isEmpty()) a.playOnSpotify(txt);
+                            break;
+                        case "type":
+                            if (!txt.isEmpty()) a.typeText(txt, false);
+                            break;
+                        case "back":
+                            a.performBack();
+                            SystemClock.sleep(200);
+                            break;
+                        case "home":
+                            a.performHome();
+                            SystemClock.sleep(200);
+                            break;
+                        case "volume_up":
+                            a.adjustVolume(true);
+                            break;
+                        case "volume_down":
+                            a.adjustVolume(false);
+                            break;
+                        default:
+                            break;
+                    }
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
     private String perform(
             RiffAccessibilityService a, String pkg, String screen, Commands c, int seq) {
         if (seq != requestSeq || !a.matches(pkg)) return "Task paused.";
@@ -3254,7 +3352,7 @@ public class RiffBubbleService extends Service {
                                     ? a.performHorizontalSwipe(c.kind == Commands.Kind.LEFT)
                                     : a.performVerticalSwipe(c.kind == Commands.Kind.NEXT);
                     if (!sent) return "Swipe interrupted.";
-                    SystemClock.sleep(210);
+                    SystemClock.sleep(120);
                     if (seq != requestSeq || !a.matches(pkg)) return "Screen changed after swipe.";
                     if (!a.home(pkg) && !screen.equals(a.visibleLabels())) return "Done.";
                     return "Swipe delivered. I couldn’t verify a screen change.";
@@ -3303,8 +3401,16 @@ public class RiffBubbleService extends Service {
                         return a.openUrlInBrowser(link)
                                 ? "Browser requested."
                                 : "No browser available.";
-                    return a.openVerified(q);
+                    String res = a.openVerified(q);
+                    if (res.startsWith("No exact app match") && !a.home(pkg) && a.clickNodeByQuery(q)) {
+                        return "Tapped " + q + ".";
+                    }
+                    return res;
                 }
+            case VOL_UP:
+                return a.adjustVolume(true) ? "Volume increased." : "Couldn’t change volume.";
+            case VOL_DOWN:
+                return a.adjustVolume(false) ? "Volume decreased." : "Couldn’t change volume.";
             case TYPE:
                 return a.typeText(q, false)
                         ? "Draft inserted. Review it before sending."
@@ -3385,8 +3491,8 @@ public class RiffBubbleService extends Service {
                                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
                         : WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
         if (focusable) {
-            // Keep floating bubble panel cleanly above the Android soft keyboard while typing
-            panelLp.y = Math.min(panelLp.y, dp(52));
+            snapBubbleTopCenter();
+            computePanelPosition(panelLp.width);
         } else {
             computePanelPosition(panelLp.width);
         }
@@ -3770,6 +3876,7 @@ public class RiffBubbleService extends Service {
                         PixelFormat.TRANSLUCENT);
         panelLp.gravity = Gravity.TOP | Gravity.START;
 
+        snapBubbleTopCenter();
         computePanelPosition(panelW);
         panel.setAlpha(1f);
         panel.setScaleY(1f);
@@ -3798,19 +3905,24 @@ public class RiffBubbleService extends Service {
         b.setBackground(g);
     }
 
+    private void snapBubbleTopCenter() {
+        if (bubble == null || bp == null || wm == null) return;
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int size = (bubble.getWidth() > 0) ? bubble.getWidth() : dp(48);
+        bp.x = Math.max(dp(8), (screenW - size) / 2);
+        bp.y = dp(38);
+        try {
+            wm.updateViewLayout(bubble, bp);
+        } catch (Exception ignored) {}
+    }
+
     private void computePanelPosition(int panelW) {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int by = bp != null ? bp.y : Math.round(screenH * 0.24f);
-        int x = (screenW - panelW) / 2;
-        x = Math.max(dp(10), Math.min(screenW - panelW - dp(10), x));
-        int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(46);
-        int y;
-        if (by > Math.round(screenH * 0.72f)) {
-            y = Math.max(dp(56), by - dp(260));
-        } else {
-            y = Math.max(dp(56), Math.min(screenH - dp(240), by + bh + dp(6)));
-        }
+        int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(48);
+        int by = bp != null ? bp.y : dp(38);
+        int x = Math.max(dp(10), Math.min(screenW - panelW - dp(10), (screenW - panelW) / 2));
+        int y = Math.max(dp(44), Math.min(screenH - dp(240), by + bh + dp(6)));
         panelLp.x = x;
         panelLp.y = y;
     }

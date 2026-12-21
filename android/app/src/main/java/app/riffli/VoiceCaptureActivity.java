@@ -136,10 +136,9 @@ public final class VoiceCaptureActivity extends Activity {
             // Start while this activity is foreground. The recorder waits for the
             // optional cast dialog and capture to finish before listening.
             // Set before startForegroundService because onStartCommand may call started() synchronously.
-            shareAfterGrant = screen;
+            shareAfterGrant = Build.VERSION.SDK_INT < 30 && screen;
             startForegroundService(
                     new Intent(this, HandsFreeService.class).putExtra("conversation", true));
-            shareAfterGrant = screen;
             getWindow().getDecorView().postDelayed(this::finish, 900);
         } catch (RuntimeException e) {
             RiffBubbleService.voiceState("Mic blocked by Android");

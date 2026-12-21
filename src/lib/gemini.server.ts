@@ -15,7 +15,7 @@ const providerCooldownUntil: Record<ProviderId, number> = {
 
 const geminiModels = () => {
   const preferred = process.env["GEMINI_MODEL"]?.trim();
-  const list = [preferred, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
+  const list = [preferred, "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"].filter(
     (m): m is string => Boolean(m && /^[a-z0-9.-]+$/i.test(m)),
   );
   return [...new Set(list)];
@@ -203,7 +203,8 @@ export async function structuredAnswer(input: {
               {
                 responseMimeType: "application/json",
                 responseJsonSchema: input.schema,
-                maxOutputTokens: input.assistant ? 4096 : 2200,
+                maxOutputTokens: input.assistant ? 2400 : 1800,
+                ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
               },
               20000,
               input.instructions,

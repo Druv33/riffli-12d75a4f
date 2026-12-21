@@ -47,7 +47,7 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.9",
+    version: "3.0.11",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email"],
   });
 }
@@ -365,7 +365,7 @@ export async function handleBubble(request: Request) {
     if (request.signal.aborted) return fail(499, "Request cancelled.");
     const response = ok({
       ...result,
-      actions: [],
+      actions: Array.isArray(result.actions) ? result.actions.slice(0, 6) : [],
       continueLoop: false,
       creditsUsed: cost,
       creditsRemaining: balance,

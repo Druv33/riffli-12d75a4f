@@ -9,7 +9,7 @@ const img = z
   .max(1_500_000)
   .regex(/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/]+=*$/);
 const task = z.object({
-  replyContext: z.enum(["chat", "post", "draft", "note"]).default("chat"),
+  replyContext: z.enum(["chat", "post", "draft", "note", "email"]).default("chat"),
   mode: z.enum(["assistant", "reply"]),
   draftKind: z.enum(["gmail", "whatsapp"]).optional(),
   text: z.string().max(9000).default(""),
@@ -29,7 +29,6 @@ const task = z.object({
   directness: z.number().min(1).max(5).optional(),
   playfulness: z.number().min(1).max(5).optional(),
   previousSteps: z.string().max(1200).optional(),
-  interactiveElements: z.string().max(6000).optional(),
 });
 const fail = (status: number, error: string, errorCode = "GENERATION_FAILED", extra = {}) =>
   Response.json(
@@ -48,8 +47,8 @@ export function bubbleProtocol() {
   return ok({
     product: "riffli",
     protocol: 27,
-    version: "3.0.8",
-    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer"],
+    version: "3.0.9",
+    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email"],
   });
 }
 export async function handleBubble(request: Request) {
@@ -84,11 +83,23 @@ export async function handleBubble(request: Request) {
           raw.custom.trim(),
         )
       : null;
-  if (raw.action === "charge") {
+  // Device reservations use a separate receipt namespace. A device cancellation can
+  // only reverse its own reservation, never an AI request, purchase or another wallet.
+  if (raw.action === "device.release") {
+    if (typeof raw.ticket !== "string" || !z.string().uuid().safeParse(raw.ticket).success)
+      return fail(400, "Invalid device receipt.");
+    const { data, error } = await supabase.rpc("refund_riffli_credit", {
+      p_reference: userId + ":device:" + raw.ticket,
+    });
+    if (error || !Number.isSafeInteger(data) || data < 0) return unavailable();
+    return ok({ ok: true, creditsRemaining: data });
+  }
+  if (raw.action === "device.reserve" || raw.action === "charge") {
     try {
-      const ref = userId + ":" + crypto.randomUUID();
+      const ticket = raw.action === "device.reserve" ? crypto.randomUUID() : undefined;
+      const ref = userId + ":" + (ticket ? "device:" + ticket : crypto.randomUUID());
       const { balance } = await reserveCredits(supabase, userId, ref, 1);
-      return ok({ ok: true, creditsUsed: 1, creditsRemaining: balance });
+      return ok({ ok: true, ticket, creditsUsed: 1, creditsRemaining: balance });
     } catch (e) {
       return /NO_CREDITS|insufficient|not enough|zero credits|out of credits/i.test(
         String((e as { message?: string })?.message ?? e),
@@ -234,6 +245,12 @@ export async function handleBubble(request: Request) {
   if (assistant && /^\/(image|edit)\s/i.test(command) && d.images?.length)
     return fail(400, "Use the photo picker to attach a reference.");
   if (!assistant) {
+    if (d.replyContext === "email") {
+      if (d.platform !== "com.google.android.gm" || !d.text.trim() || d.text.length > 3600 ||
+          d.images?.length || d.attachment) return fail(422, "Show an email or enter a topic.");
+      d.autoMemory = false;
+      d.goal = "Write three different email body drafts for the visible email or subject. Use the user's instructions and language. No To, Subject, invented commitments, signature or placeholders. If the subject is all you have, ask for relevant details in the draft.";
+    }
     if (d.replyContext === "note") {
       if (!d.text.trim() || d.text.length > 2400 || d.images?.length || d.attachment)
         return fail(422, "Select one visible text message.");
@@ -262,7 +279,7 @@ export async function handleBubble(request: Request) {
       d.attachment ||
       d.text.trim() ||
       d.previousSteps ||
-      d.interactiveElements ||
+      raw.interactiveElements ||
       command.startsWith("/")
     )
       return fail(400, "Provide one text-only draft instruction.");
@@ -303,6 +320,7 @@ export async function handleBubble(request: Request) {
   try {
     if (spec?.isImageRequest) {
       const image = await generateAssistantImage(spec, d.attachment);
+      if (request.signal.aborted) return fail(499, "Request cancelled.");
       const response = ok({
         generatedImageUrl: image.imageUrl,
         imagePrompt: image.finalPrompt,
@@ -347,8 +365,8 @@ export async function handleBubble(request: Request) {
     if (request.signal.aborted) return fail(499, "Request cancelled.");
     const response = ok({
       ...result,
-      actions: assistant ? (result.actions ?? []) : [],
-      continueLoop: assistant ? Boolean(result.continueLoop) : false,
+      actions: [],
+      continueLoop: false,
       creditsUsed: cost,
       creditsRemaining: balance,
     });

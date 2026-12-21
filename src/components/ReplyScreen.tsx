@@ -1,3 +1,4 @@
+import { usePhoneStatus } from "@/lib/use-phone-status";
 import { copyText, readClipboard } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
@@ -81,6 +82,11 @@ export function ReplyScreen() {
   const [topUpMessage, setTopUpMessage] = useState(
     "You're out of credits. Top up a pack to keep using Reply & Assistant.",
   );
+  const phone = usePhoneStatus();
+  const setupHint = !phone.native ? "" : phone.error ? "Check permissions" : !phone.status ? ""
+    : !phone.status.overlay ? "Allow display over apps" : !phone.status.reader ? "Enable Accessibility"
+    : phone.status.bubbleEnabled === false ? "Start Floating Riff"
+    : !phone.status.running ? "Resume Floating Riff" : "";
   const fileRef = useRef<HTMLInputElement>(null);
   const profile = s.profiles[s.platform];
 
@@ -275,7 +281,11 @@ export function ReplyScreen() {
             {m.isPending ? "Writing your replies…" : "What did they say?"}
           </h1>
           <p className="text-sm font-semibold text-muted-foreground">
-            Three replies that match the conversation.
+            {setupHint ? (
+              <Link to="/setup" className="inline-flex items-center gap-1 font-bold text-[#a93d1d] underline decoration-[#eeb68a] underline-offset-4">
+                {setupHint} →
+              </Link>
+            ) : "Three replies that match the conversation."}
           </p>
         </div>
       </div>

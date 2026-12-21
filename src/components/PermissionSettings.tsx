@@ -59,7 +59,7 @@ export function PermissionSettings({ phone }: { phone: ReturnType<typeof usePhon
           Hands-free voice
           <small>
             {!s
-              ? "How to use Hey Riff"
+              ? "How to use voice"
               : s.voiceActive
                 ? "Voice service running"
                 : !s.mic

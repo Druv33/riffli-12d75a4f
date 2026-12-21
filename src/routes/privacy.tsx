@@ -78,14 +78,14 @@ function Privacy() {
             Microphone and voice commands
           </h2>
           <p className="mt-1">
-            In Assistant, you can start a 45-second microphone session in the current enabled app. A
+            With your permission, Assistant can keep listening while its bubble is visible in enabled apps, even after you close the panel. A
             foreground notification stays visible. Riffli sends short speech clips to Google Gemini
             through our server for transcription without requiring a wake word. Nearby voices can
             trigger commands. Playback may pause. Stop with the mic, notification, or “stop
-            listening”. Switching to Reply, locking, or changing apps ends the session. Hold the mic
+            listening”. Switching to Reply, locking, opening a disabled screen or running out of credits ends the session. Hold the mic
             to speak once through Android’s speech service, which may process audio online. Voice +
             screen requests a single still with Android’s consent and uses it with your spoken
-            question. Form entries require review and are never submitted by Riffli. An explicit
+            screen question within 30 seconds. Form entries require review and are never submitted by Riffli. An explicit
             shopping request can open an app, search and show matching items. An Add action requires
             a selection. Checkout and payment stay with you. Navigation shortcuts you explicitly
             teach are kept locally until forgotten, signed out or app data is cleared.
@@ -114,8 +114,7 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on
-            the task. Voice input and local navigation have no separate charge on version 3.0.5.
-            Hands-free listening and some ongoing tools need a positive balance. Failed generations
+            the task. Supported device commands use 1 credit on completion. Voice input adds no charge. New tasks and listening require credits. Failed generations
             trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>
         </section>

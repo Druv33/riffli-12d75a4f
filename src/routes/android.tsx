@@ -16,11 +16,11 @@ const faq = [
   ],
   [
     "Can I use voice without tapping each time?",
-    "Open Assistant once on an enabled screen. Review the voice explanation and allow microphone access if you wish. Wait for the voice notification, then say “Hey Riff, open Gemini” or “Hey Riff, scroll down”. For a long question, say “Hey Riff”, pause, then speak within 12 seconds. Voice uses the microphone in Assistant only. Simple navigation may also respond without a wake phrase when media is paused. Longer requests may send audio to the transcription service. Say “stop listening” or use the notification to stop.",
+    "Tap Assistant and allow the microphone. You can decline screen sharing and still speak. While Listening is visible, say “open Instagram in browser” or “scroll down”. Short speech clips may go to Gemini. No wake word is needed. Use the mic or notification to stop.",
   ],
   [
     "How do I stop a task?",
-    "Tap × in the progress label. It stops the remaining steps. The square under the arrow stops voice. Reply pauses the microphone. Voice resumes in Assistant if the session is still on.",
+    "Tap × in the progress label. It stops the remaining steps. The square under the arrow stops voice. Switching to Reply stops the microphone. Tap the mic in Assistant to start again.",
   ],
   [
     "Can I share a single screen?",
@@ -36,11 +36,11 @@ const faq = [
   ],
   [
     "What do credits cover?",
-    "Reply uses one credit per set. A supported local action costs one credit when completed. The counter charges once on the first video change. Auto-scroll charges once on the first swipe. Both stop at zero. A WhatsApp draft uses one Reply credit. AI answers and images cost one to three credits. To make a picture, type /image followed by a description. For edits, attach a photo and type /edit followed by the changes.",
+    "Reply uses one credit per set. A supported local action costs one credit when completed. The counter charges once on the first video change. Auto-scroll charges once on the first swipe. Both stop at zero. A set of replies in an open chat costs one credit. A new Gmail or WhatsApp composer draft costs two. AI answers and images cost one to three credits. To make a picture, type /image followed by a description. For edits, attach a photo and type /edit followed by the changes.",
   ],
   [
     "Why is voice paused?",
-    "Check that Floating Riff is running, the phone is unlocked, the current app is enabled and credits remain. Check Android microphone access and close other recording apps. During playback use the wake phrase. Type “start listening” in Assistant to request voice again.",
+    "Check that Floating Riff is running, the phone is unlocked, the current app is enabled and credits remain. Check Android microphone access and close other recording apps. If playback interferes, lower the volume or connect headphones. Type “start listening” in Assistant to request voice again.",
   ],
   [
     "Gemini is on. Where’s the bubble?",

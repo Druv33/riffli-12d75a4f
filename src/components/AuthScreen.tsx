@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { Check, MessageCircleHeart, ShieldCheck, SlidersHorizontal } from "lucide-react";
@@ -16,16 +16,28 @@ export function AuthScreen() {
   const { signIn } = useAuth();
   const [loading, setLoading] = useState(false);
 
+  const opening = useRef(false);
+  function tilt(event: PointerEvent<HTMLDivElement>) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = event.currentTarget;
+    const box = el.getBoundingClientRect();
+    el.style.setProperty("--pitch", (0.5 - (event.clientY - box.top) / box.height) * 18 + "deg");
+    el.style.setProperty("--yaw", ((event.clientX - box.left) / box.width - 0.5) * 24 + "deg");
+  }
   const handleSignIn = () => {
-    if (loading) return;
+    if (opening.current) return;
+    opening.current = true;
     setLoading(true);
     signIn()
       .catch(() => toast.error("Could not open Google. Please try again."))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        opening.current = false;
+        setLoading(false);
+      });
   };
 
   return (
-    <main className="select-none relative mx-auto flex min-h-dvh max-w-md flex-col overflow-hidden bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1.25rem)]">
+    <main className="riff-auth select-none relative mx-auto flex min-h-dvh max-w-md flex-col overflow-hidden bg-background px-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1.25rem)]">
       <div className="pointer-events-none absolute -right-24 top-12 size-72 rounded-full bg-butter/60 blur-3xl" />
       <div className="pointer-events-none absolute -left-24 bottom-24 size-60 rounded-full bg-blush/50 blur-3xl" />
 
@@ -39,13 +51,20 @@ export function AuthScreen() {
         </span>
       </div>
 
-      <div className="relative mt-8 flex flex-col items-center">
-        <div className="relative grid size-44 place-items-center rounded-full bg-gradient-to-b from-butter/70 to-blush/30 shadow-inner">
-          <Riff size={156} mood="wink" />
-          <span className="absolute -bottom-1 rounded-full bg-foreground px-3.5 py-1 text-[11px] font-extrabold text-background shadow-sm">
-            5 free credits included
-          </span>
+      <div className="auth-stage" data-opening={loading}
+        onPointerMove={tilt} onPointerDown={tilt}
+        onPointerLeave={(event) => {
+          event.currentTarget.style.removeProperty("--pitch");
+          event.currentTarget.style.removeProperty("--yaw");
+        }}>
+        <div className="auth-turn">
+          <div className="auth-orb" aria-hidden="true" />
+          <div className="auth-orbit" aria-hidden="true"><i /><i /></div>
+          <Riff size={156} mood="wink" className="auth-bloom" />
+          <span className="auth-spark" aria-hidden="true" />
+          <span className="auth-spark auth-small" aria-hidden="true" />
         </div>
+        <span className="auth-credits">5 free credits included</span>
       </div>
 
       <div className="relative mt-6 text-center">
@@ -81,7 +100,7 @@ export function AuthScreen() {
         <GoogleButton loading={loading} onClick={handleSignIn} />
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs font-bold text-muted-foreground">
           <Check className="size-3.5 text-primary" strokeWidth={3} />
-          No password needed · Opens your phone&apos;s Google picker
+          Choose your Google account to continue
         </p>
       </div>
 

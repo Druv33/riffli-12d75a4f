@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
+  const supportsSealedLogin = useRef<boolean | undefined>(undefined);
   const signingOutRef = useRef(false);
   const syncingFromNativeRef = useRef(false);
 
@@ -48,6 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Android credentials while a different Google account is being installed.
     if (["/auth/native", "/auth/callback"].includes(location.pathname.replace(/\/$/, ""))) return;
     let mounted = true;
+    // Cache the native capability only. Create each one-time key pair on the tap.
+    if (isAndroidApp()) void Riff.status().then((status) => {
+      if (mounted) supportsSealedLogin.current = !!status.sealedAuth;
+    }).catch(() => {});
+
     const safetyTimer = window.setTimeout(() => {
       if (mounted) setLoading(false);
     }, 10000);
@@ -195,7 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const native = isAndroidApp();
         const { url } = publicConfig();
         beginLogin(native);
-        if (native && (await Riff.status()).sealedAuth) {
+        if (native && (supportsSealedLogin.current ?? (await Riff.status()).sealedAuth)) {
           await Riff.openBrowser({ url: await beginNativeSession(location.origin) });
           return;
         }

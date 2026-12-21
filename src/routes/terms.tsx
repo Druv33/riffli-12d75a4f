@@ -58,8 +58,7 @@ function Terms() {
           A set of <strong>three replies costs 1 credit</strong>. Regenerating starts another set.
           Assistant answers cost 1 to 3 credits depending on the task. A short answer typically
           costs 1 credit. A Gmail or WhatsApp draft costs 2 credits. Research or a complex analysis
-          can cost 3. Image tools use 1 to 3 credits. Local navigation and voice input have no
-          separate charge on version 3.0.5. A failed generation triggers a refund request.
+          can cost 3. Image tools use 1 to 3 credits. A supported device command costs 1 credit on completion. Voice input adds no charge. A positive balance is required to start a task. Stop, clear and review stay available. A failed generation triggers a refund request.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>
@@ -78,8 +77,8 @@ function Terms() {
           User requests can read visible text, capture the current app window, insert drafts or
           trigger specific gestures. The optional Reel counter observes local feed changes. In a
           voice session, short clips can go to Gemini for transcription without a wake word. The
-          microphone can stay active with the panel closed for up to 45 seconds in the current app.
-          Switching to Reply or locking stops it. Stop from the notification or the mic. Voice +
+          microphone can stay active with the panel closed while the Assistant bubble is visible in enabled apps.
+          Switching to Reply or locking stops it. Say “stop listening” or tap Stop in the notification. Voice +
           screen requests Android permission for one still and one spoken question. Review form
           entries, cart selections and drafts before continuing.
         </p>

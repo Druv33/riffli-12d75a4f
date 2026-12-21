@@ -1225,11 +1225,86 @@ public class RiffAccessibilityService extends AccessibilityService {
                 || (!field.isShowingHintText() && field.getText()!=null && field.getText().length()!=0)) return false;
         Bundle value=new Bundle();
         value.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,request.value);
-        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,value);
+        boolean filled = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,value);
+        if (filled) indicate(field);
+        return filled;
+    }
+
+    /** An in-memory target, never persisted or transmitted. Bind a card to the same
+     * window, underlying editor and surrounding conversation before setting any text. */
+    static final class ReplyTarget {
+        final AccessibilityNodeInfo editor;
+        final String pkg, subject, identity;
+        ReplyTarget(String pkg, AccessibilityNodeInfo editor, String subject, String identity) {
+            this.pkg = pkg;
+            this.editor = editor;
+            this.subject = subject;
+            this.identity = identity;
+        }
+        boolean sameAs(ReplyTarget other) {
+            return other != null && pkg.equals(other.pkg) && editor.equals(other.editor)
+                    && editor.getWindowId() == other.editor.getWindowId()
+                    && subject.equals(other.subject) && identity.equals(other.identity);
+        }
+    }
+
+    private void collectFields(AccessibilityNodeInfo node, String pkg, List<AccessibilityNodeInfo> fields,
+                               int[] budget, int depth) {
+        if (node == null || depth > 34 || budget[0]-- <= 0 || isSecret(node)) return;
+        if (node.isVisibleToUser() && node.isEnabled() && node.isEditable()
+                && pkg.contentEquals(node.getPackageName()) && !searchLabel(node)) fields.add(node);
+        for (int i = 0; i < node.getChildCount() && budget[0] > 0; i++)
+            collectFields(node.getChild(i), pkg, fields, budget, depth+1);
+    }
+
+    ReplyTarget replyTarget(String pkg) {
+        if (!matches(pkg) || home(pkg)) return null;
+        boolean gmail = ScreenContext.GMAIL.equals(pkg);
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        if (root == null || !pkg.contentEquals(root.getPackageName()) ||
+                hasProtectedInput(root, new int[]{650}, 0)) return null;
+        List<AccessibilityNodeInfo> fields = new ArrayList<>();
+        collectFields(root, pkg, fields, new int[]{650}, 0);
+        String subject = "";
+        AccessibilityNodeInfo editor = null;
+        StringBuilder scope = new StringBuilder();
+        for (AccessibilityNodeInfo n : fields) {
+            String description = label(n);
+            if (gmail && ScreenContext.mailSubject(description)) {
+                if (!n.isShowingHintText() && n.getText() != null) subject = n.getText().toString().trim();
+                continue;
+            }
+            if (gmail && !ScreenContext.mailBody(description)) {
+                scope.append(n.getText()).append('\n');
+                continue;
+            }
+            if (!gmail && !CHAT_APPS.contains(pkg) && !description.matches(
+                    "(?su).*(?:message|chat_input|comment|reply|मैसेज|संदेश|જવાબ|મેસેજ|mensaje|responder|mensagem|رسالة|消息|メッセージ|답장|nachricht|сообщение).*")) continue;
+            if (editor != null) return null;
+            editor = n;
+        }
+        if (editor == null || !matches(pkg)) return null;
+        String labels = visibleLabels();
+        if (checkRestrictedScreen(labels, pkg) != null) return null;
+        // The first visible lines usually hold the chat name. Keep them local only.
+        scope.append(gmail ? labels : labels.split("\\n", 2)[0]);
+        return new ReplyTarget(pkg, editor, subject, scope.toString());
+    }
+
+    boolean insertReply(ReplyTarget target, String text) {
+        if (target == null || text == null || text.trim().isEmpty()) return false;
+        ReplyTarget fresh = replyTarget(target.pkg);
+        if (!target.sameAs(fresh)) return false;
+        AccessibilityNodeInfo field = fresh.editor;
+        if (!field.refresh() || !field.isEditable() || isSecret(field) || searchLabel(field)
+                || (!field.isShowingHintText() && field.getText()!=null && field.getText().length()>0)
+                || !matches(target.pkg)) return false;
+        return putText(field, text);
     }
 
     /** Insert a draft without the clipboard. The user decides whether to send. */
     public boolean typeText(String text, boolean unused) {
+        if (ScreenContext.GMAIL.equals(lastPackage)) return insertReply(replyTarget(lastPackage), text);
         AccessibilityNodeInfo box = findEditable(getActiveAppRoot());
         if (box == null || isSecret(box) || searchLabel(box) || !box.isEnabled() || text == null)
             return false;
@@ -1250,11 +1325,13 @@ public class RiffAccessibilityService extends AccessibilityService {
                                 .contains(
                                         AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)))
             return false;
+        String original = box.isShowingHintText() || box.getText() == null ? "" : box.getText().toString();
         box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         if (!box.refresh()
                 || isSecret(box)
                 || !matches(target)
-                || !target.contentEquals(box.getPackageName())) return false;
+                || !target.contentEquals(box.getPackageName())
+                || !original.equals(box.isShowingHintText() || box.getText() == null ? "" : box.getText().toString())) return false;
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
         if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false;
@@ -2097,6 +2174,8 @@ public class RiffAccessibilityService extends AccessibilityService {
             url = "https://www.google.com/search?q=" + Uri.encode(s);
         }
         try {
+            if (!url.equals(Commands.uniqueUrl(url))) return false;
+            if (disabledPackages.contains("com.android.chrome")) throw new IllegalStateException();
             Intent chrome = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             chrome.setPackage("com.android.chrome");
             chrome.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -2104,7 +2183,14 @@ public class RiffAccessibilityService extends AccessibilityService {
             return true;
         } catch (Exception e) {
             try {
-                Intent any = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                // Resolve the default browser on a neutral host so an app link cannot
+                // silently launch the social app when the user explicitly asked for web.
+                Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.org/"))
+                        .addCategory(Intent.CATEGORY_BROWSABLE);
+                android.content.ComponentName browser = probe.resolveActivity(getPackageManager());
+                if (browser == null || "android".equals(browser.getPackageName())
+                        || disabledPackages.contains(browser.getPackageName())) return false;
+                Intent any = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(browser.getPackageName());
                 any.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(any);
                 return true;

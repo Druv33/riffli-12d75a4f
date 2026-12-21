@@ -78,6 +78,8 @@ final class Commands {
                         .replaceFirst("(?i)^(?:please|hey riff)[, ]+", "")
                         .replaceAll("\\s+", " ");
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
+        Commands browser = browserCommand(input.replaceFirst("[.!।]+$", "").trim());
+        if (browser != null) return browser;
         // Keep free-form questions/drafts unchanged. Normalise only named navigation requests.
         if (q.matches(
                 "(?:जीमेल|જીમેલ|gmail|जेमिनी|जैमिनी|व्हाट्सएप|व्हाट्सऐप|इंस्टाग्राम|यूट्यूब|જેમિની|ઇન્સ્ટાગ્રામ|યુટ્યુબ|વોટ્સએપ|gemini|instagram|whatsapp|youtube)"
@@ -158,10 +160,10 @@ final class Commands {
                         + " it")) return new Commands(Kind.OPEN, "blinkit");
         if (q.matches("voice on|enable voice|start listening|resume voice"))
             return cmd(Kind.VOICE_ON);
-        if (q.matches("stop listening|mute voice|disable voice|voice off|सुनना बंद करो"))
+        if (q.matches("stop listening|mute voice|disable voice|voice off|mic (?:off|band(?: karo)?)|stop mic|सुनना बंद करो|माइक बंद करो|માઇક બંધ કરો"))
             return cmd(Kind.VOICE_OFF);
         if (q.matches(
-                "stop( everything| scrolling| scroll| auto scroll)?|ruk(o| jao)?|बस|रुको|बंद"
+                "stop( everything| scrolling| scroll| auto scroll| now| task)?|cancel( task)?|bas karo|band karo|ruk(o| jao)?|बस|रुको|बंद"
                         + " करो|બંધ કરો")) return cmd(Kind.STOP);
         if (q.matches("clear (chat|context|history)|new chat|forget this chat"))
             return cmd(Kind.CLEAR);
@@ -346,6 +348,54 @@ final class Commands {
         return new Commands(Kind.ASK, raw);
     }
 
+    // An explicit browser destination takes precedence over the installed-app launcher
+    // and any search widget on the current screen. Never infer a hostname from a brand.
+    private static final String BROWSER = "(?:the )?(?:web|browser|chrome|google chrome|ब्राउज़र|ब्राउजर|વેબ|બ્રાઉઝર)";
+    private static final Pattern IN_BROWSER = Pattern.compile(
+            "(?iu)^(.{1,420}?) (?:(?:in|on|using|via) " + BROWSER + "|" + BROWSER + " (?:me|mein|mai|main|pe|par|में|पर|માં))$");
+    private static final Pattern BROWSER_FIRST = Pattern.compile(
+            "(?iu)^"+BROWSER+" (?:me|mein|mai|main|pe|par|में|पर|માં) (.{1,420})$");
+
+    private static Commands browserCommand(String input) {
+        if (input.length() > 500) return null;
+        String line = input.replaceFirst("(?iu)^(?:in|on) "+BROWSER+"[, ]+", "");
+        boolean browser = !line.equals(input);
+        Matcher prefix = BROWSER_FIRST.matcher(line);
+        if (prefix.matches()) { browser = true; line = prefix.group(1); }
+        String value = line.replaceFirst("(?iu)^(?:open|launch|visit|search(?: for)?|find|look up|खोजो|શોધો) ", "");
+        boolean search = line.matches("(?iu)^(?:search|find|look up|खोजो|શોધો) .*");
+        if (value.equals(line)) {
+            value = line.replaceFirst("(?iu) (?:open(?: karo| kar do)?|kholo|khol do|खोलो|खोल दो|ખોલો|search(?: karo| kar do)?|dhundo|खोजो|सर्च करो|શોધો)$", "");
+            if (value.equals(line)) return null;
+            search = line.substring(value.length()).matches("(?iu) (?:search.*|dhundo|खोजो|सर्च करो|શોધો)");
+        }
+        Matcher suffix = IN_BROWSER.matcher(value);
+        if (suffix.matches()) { browser = true; value = suffix.group(1).trim(); }
+        if (!browser || value.isEmpty()) return null;
+        if (value.matches("(?iu).*(?:\\b(?:otp|password|passcode|cvv|pin|token|api key|secret|mat|nahi|don't|never)\\b|मत |नहीं |નહીં ).*"))
+            return new Commands(Kind.ASK, input);
+        if (search) return new Commands(Kind.WEB, value);
+        String dest = switch (value.toLowerCase(Locale.ROOT)) {
+            case "instagram", "insta", "ig", "इंस्टाग्राम", "ઇન્સ્ટાગ્રામ" -> "https://www.instagram.com/";
+            case "instagram reels", "insta reels" -> "https://www.instagram.com/reels/";
+            case "youtube", "yt", "यूट्यूब", "યુટ્યુબ" -> "https://www.youtube.com/";
+            case "gmail", "जीमेल", "જીમેલ" -> "https://mail.google.com/";
+            case "whatsapp", "whatsapp web" -> "https://web.whatsapp.com/";
+            case "linkedin" -> "https://www.linkedin.com/";
+            case "twitter", "x" -> "https://x.com/";
+            case "facebook" -> "https://www.facebook.com/";
+            case "reddit" -> "https://www.reddit.com/";
+            case "github" -> "https://github.com/";
+            case "google" -> "https://www.google.com/";
+            default -> {
+                String url = value.matches("(?i)[a-z0-9.-]+\\.[a-z]{2,24}(?:/\\S*)?") ? "https://"+value : value;
+                yield url.startsWith("https://") && url.equals(uniqueUrl(url)) ? url : null;
+            }
+        };
+        if (dest == null && value.matches(".*[:/@].*")) return new Commands(Kind.ASK,input);
+        return dest == null ? new Commands(Kind.WEB, value) : new Commands(Kind.OPEN, dest);
+    }
+
     static String uniqueUrl(String text) {
         Matcher m = Pattern.compile("(?i)\\bhttps?://[^\\s<>\"\\[\\]]+").matcher(text);
         LinkedHashSet<String> urls = new LinkedHashSet<>();
@@ -370,9 +420,9 @@ final class Commands {
         if (q.trim().startsWith("/image")) return false;
         return java.util.regex.Pattern.compile(
                         "(?iu)\\b(this|these|here|visible|screen|screenshot|above|current|that|on"
-                            + " display|selected|reel|shorts?|post|thread|page|chat|conversation|last"
+                            + " display|selected|reel|shorts?|post|thread|page|chat|conversation|profile|bio|comments?|captions?|last"
                             + " message|summari[sz]e|translate|"
-                            + "yeh?|yai|isko|iska|eska|usko|dikh|samjhao|ye|aa|aama)\\b|स्क्रीन|इसका|इसे|આનો|આને")
+                            + "yeh?|yai|isko|iska|eska|usko|dikh|samjhao|ye|aa|aama|iska|isme|ispe|yaha|eno|aane)\\b|स्क्रीन|इसका|इसे|આનો|આને")
                 .matcher(q)
                 .find();
     }

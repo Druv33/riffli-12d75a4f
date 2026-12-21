@@ -228,3 +228,71 @@
 @media(min-height:740px){.reply-tones{margin-block:clamp(8px,calc(3.2dvh - 12px),16px)}.reply-home .reply-generate{margin-top:0}}
 .reply-home:has(.reply-goal + .min-w-0:not(.reply-tones)) .reply-generate{margin-top:0}
 .reply-home:has(.reply-goal + .min-w-0:not(.reply-tones)) .reply-composer textarea{height:clamp(48px,calc(30dvh - 165px),104px)}
+
+/* Login only. Independent layers keep the original bloom artwork and button crisp. */
+.riff-auth { background:radial-gradient(ellipse at 54% 29%,#fff1ce73,transparent 48%),var(--background); }
+.auth-stage {
+  --orb-size:clamp(132px,22.4dvh,188px);
+  width:min(100%,304px);height:calc(var(--orb-size) + 16px);flex:none;
+  margin:clamp(10px,3.2dvh,30px) auto 0;position:relative;perspective:640px;
+}
+.auth-turn {
+  position:absolute;inset:0 0 16px;display:grid;place-items:center;transform-style:preserve-3d;
+  transform:rotateX(var(--pitch,0deg)) rotateY(var(--yaw,0deg));transition:transform .34s cubic-bezier(.22,.76,.24,1);
+}
+.auth-orb,.auth-orbit,.auth-spark {position:absolute;pointer-events:none}
+.auth-orb {
+  height:100%;aspect-ratio:1;border-radius:50%;transform:translateZ(-16px);
+  background:radial-gradient(ellipse at 28% 10%,#fffffff5,transparent 27%),radial-gradient(circle at 60% 70%,#ffbb754f 29%,#ffedaa99 69%,#fff7dac4);
+  box-shadow:inset 2px 3px 6px #ffffffe8,inset -4px -8px 10px #ffc38177,0 12px 30px #eb773116;
+  border:1px solid #fffefd;
+}
+.auth-orbit {
+  width:calc(var(--orb-size)*1.44);aspect-ratio:1;border-radius:50%;
+  border:2px solid #fff9ef;box-shadow:inset 0 1px 2px #d5754544,0 2px 4px #e17e362e;
+  transform:rotateZ(-16deg) rotateX(70deg);transform-style:preserve-3d;
+}
+.auth-orbit i {
+  position:absolute;display:block;top:46%;left:-3%;width:7%;aspect-ratio:1;border-radius:50%;
+  transform:rotateX(-70deg);background:radial-gradient(circle at 34% 23%,white,#ffb978 25%,#ef5426 72%,#ffdac2);
+  box-shadow:0 4px 6px #cb541c36;
+}
+.auth-orbit i+i {left:98%;width:4.5%;background:radial-gradient(circle at 35% 22%,white,#ffe277 30%,#f49d36)}
+.auth-stage .auth-bloom {
+  width:calc(var(--orb-size)*.83)!important;height:calc(var(--orb-size)*.83)!important;
+  transform:translateZ(44px);animation:auth-float 5.4s ease-in-out infinite;
+}
+.auth-bloom img { filter:drop-shadow(0 10px 6px #b8521a33) }
+.auth-spark {left:15%;top:18%;width:16px;height:21px;background:#fa823f;
+  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 62%,50% 100%,38% 62%,0 50%,38% 37%);
+  animation:auth-shine 3.7s ease-in-out infinite;
+}
+.auth-small {left:auto;right:12%;top:70%;width:11px;height:15px;animation-delay:-2s;background:#e99e2b}
+.auth-credits {
+  position:absolute;left:50%;bottom:0;transform:translateX(-50%);white-space:nowrap;
+  padding:5px 15px;border-radius:40px;color:#fffbf6;background:linear-gradient(#312a36,#171622);
+  font-size:11px;font-weight:800;box-shadow:inset 0 1px 1px #ffffff45,0 4px 8px #4a211329;
+}
+.auth-stage[data-opening=true] .auth-bloom {animation:auth-confirm .7s ease-out both}
+@keyframes auth-float {
+  0%,100% {transform:translate3d(0,0,36px) rotateY(-9deg) rotateZ(-3deg)}
+  50% {transform:translate3d(0,-7px,50px) rotateY(11deg) rotateZ(4deg)}
+}
+@keyframes auth-confirm {50%{transform:translateZ(72px) rotate(9deg)}}
+@keyframes auth-shine {0%,100%{transform:translateZ(15px) scale(.65);opacity:.54}50%{transform:translateZ(36px) scale(1);opacity:1}}
+@media(max-height:750px){
+ .riff-auth {padding-top:max(env(safe-area-inset-top),10px);padding-bottom:max(env(safe-area-inset-bottom),12px)}
+ .riff-auth .auth-stage {--orb-size:clamp(106px,19dvh,138px);margin-top:9px}
+ .riff-auth .mt-6,.riff-auth .mt-7{margin-top:14px}
+ .riff-auth h1{font-size:30px}
+ .riff-auth h1+p{margin-top:7px;line-height:1.36;font-size:14px}
+ .riff-auth .card-soft{padding-block:8px}
+ .riff-auth .mt-7{padding:11px}
+ .riff-auth .mt-7 p{margin-top:7px}
+ .riff-auth>p{margin-top:10px}
+}
+@media(prefers-reduced-motion:reduce) {
+ .auth-turn,.auth-stage .auth-bloom,.auth-bloom img,.auth-spark,.riff-auth .anim-pop {
+    transition:none!important;animation:none!important;
+ }
+}

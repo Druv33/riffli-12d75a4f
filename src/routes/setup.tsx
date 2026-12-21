@@ -348,8 +348,9 @@ export function Setup() {
               </p>
             </div>
             <p className="rt-device-note">
-              Choose Voice or Voice + Screen in Assistant. Tap the active Assistant tab again for a
-              photo or a single screen capture. You can always type instead.
+              Allow the mic in Assistant to speak without a wake word. Short speech clips go to Gemini.
+              Listening continues with the panel closed until you stop it or leave enabled apps.
+              Say “stop listening” or tap Stop. Screen sharing is optional and captures one still.
             </p>
           </div>
         )}

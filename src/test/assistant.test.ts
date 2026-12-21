@@ -62,6 +62,8 @@ describe("credit checks and trusted execution", () => {
   for (const payload of [
     { action: "balance" },
     { action: "charge" },
+    { action: "device.reserve" },
+    { mode: "reply", replyContext: "email", platform: "com.google.android.gm", text: "Subject: Bug fix" },
     { action: "transcribe", wav: "invalid" },
     { mode: "reply", text: "Hey" },
     { mode: "assistant", custom: "hello", stepNumber: 5, isContinuation: true },
@@ -129,7 +131,7 @@ describe("credit checks and trusted execution", () => {
     const v = await probe.json();
     expect(v.product).toBe("riffli");
     expect(v.protocol).toBe(27);
-    expect(v.version).toBe("3.0.5");
+    expect(v.version).toBe("3.0.9");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });
@@ -230,6 +232,33 @@ describe("credit checks and trusted execution", () => {
     expect(response.status).toBe(200);
     expect(balance).toBe(2);
     expect([...charges][0]).toMatch(/^test:/);
+  });
+  it("reserves the last device credit once and scopes idempotent cancellation to it", async () => {
+    balance = 1;
+    const hold = await (await request({action: "device.reserve", cost: 0, userId: "spoof"})).json();
+    expect(hold).toMatchObject({creditsUsed: 1, creditsRemaining: 0});
+    expect(charges.has("test:device:" + hold.ticket)).toBe(true);
+    expect((await request({action: "device.reserve"})).status).toBe(402);
+    expect((await request({action: "device.release", ticket: "test:other"})).status).toBe(400);
+    for (let n = 0; n < 2; n++) {
+      const result = await (await request({action: "device.release", ticket: hold.ticket})).json();
+      expect(result.creditsRemaining).toBe(1);
+    }
+    expect(refunded.size).toBe(1);
+    expect((await request({action: "charge"})).status).toBe(200);
+    await request({action:"device.release", ticket:[...charges][1]!.slice(5)});
+    expect(balance).toBe(0);
+  });
+  it("accepts subject-only Gmail requests without accepting an arbitrary app as Gmail", async () => {
+    balance = 1;
+    const email = { mode: "reply", replyContext: "email", text: "Subject: Review app fixes" };
+    expect((await request(email)).status).toBe(422);
+    const res = await request({...email, platform: "com.google.android.gm"});
+    expect(res.status).toBe(200);
+    const response = await res.json();
+    expect(response.creditsRemaining).toBe(0);
+    expect(response.suggestions).toHaveLength(3);
+    expect(response.actions).toEqual([]);
   });
   it("refunds partial reservations on insufficient credits", async () => {
     balance = 2;

@@ -17,7 +17,7 @@ import java.io.*;
 import java.util.concurrent.*;
 import java.util.regex.Matcher;
 
-/** One foreground microphone owner. Explicit conversation sessions have a fixed deadline. */
+/** One foreground microphone owner. A visible Assistant session ends on Stop, lock, loss of access, or empty balance. */
 public final class HandsFreeService extends Service {
     private static final String CHANNEL = "riff_voice_2";
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -25,10 +25,20 @@ public final class HandsFreeService extends Service {
     static volatile String state = "Type a question or choose a shortcut";
     private volatile boolean ending;
     private volatile boolean conversation;
-    private String sessionPackage="";
-    private long until;
+    private String sessionOwner = "";
     private final Handler timer = new Handler(Looper.getMainLooper());
-    private final Runnable expire = () -> shutdown("Voice stopped");
+    private final Runnable checkWallet = new Runnable() {
+        @Override public void run() {
+            if (ending || !active) return;
+            if (!sessionOwner.equals(RiffBubbleService.userId) || !RiffBubbleService.running
+                    || RiffBubbleService.cachedCredits <= 0 || !unlocked()) {
+                shutdown("Voice stopped");
+                return;
+            }
+            RiffBubbleService.checkVoiceBalance();
+            timer.postDelayed(this, 30000);
+        }
+    };
     private final BroadcastReceiver locked =
             new BroadcastReceiver() {
                 public void onReceive(Context c, Intent i) {
@@ -86,7 +96,7 @@ public final class HandsFreeService extends Service {
         if (i == null
                 || "STOP".equals(i.getAction())
                 || !RiffBubbleService.running
-                || RiffBubbleService.cachedCredits == 0
+                || RiffBubbleService.cachedCredits <= 0
                 || !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
             getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();
             shutdown("Voice off · Type “enable voice” to start");
@@ -100,11 +110,8 @@ public final class HandsFreeService extends Service {
                             33, note(state), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                 else startForeground(33, note(state));
                 conversation = i != null && i.getBooleanExtra("conversation", false);
-                if (conversation) {
-                    sessionPackage=RiffAccessibilityService.lastPackage;
-                    until=SystemClock.elapsedRealtime()+600000L;
-                    timer.postDelayed(expire,600000L);
-                }
+                sessionOwner = RiffBubbleService.userId;
+                timer.postDelayed(checkWallet, 30000);
                 active = true;
                 RiffBubbleService.voiceState(state);
                 worker.execute(this::listen);
@@ -139,7 +146,7 @@ public final class HandsFreeService extends Service {
     @Override
     public void onDestroy() {
         ending = true;
-        timer.removeCallbacks(expire);
+        timer.removeCallbacks(checkWallet);
         active = false;
         RiffBubbleService.voiceState("Voice stopped");
         stopRecorder();
@@ -186,9 +193,56 @@ public final class HandsFreeService extends Service {
     }
 
     private boolean currentTurn() {
-        return !ending && unlocked() && SystemClock.elapsedRealtime()<until
+        return !ending && unlocked() && sessionOwner.equals(RiffBubbleService.userId)
                 && RiffAccessibilityService.enabledWindow
                 && RiffBubbleService.voiceAllowed();
+    }
+
+    /** Local grammar speeds up short commands. Ambiguous speech goes through the
+     * normal multilingual path. While busy, only Stop can interrupt a task. */
+    private Model localModel;
+    private volatile Recognizer shortWords;
+    private final Object modelLock = new Object();
+    private void loadShortWords() { synchronized (modelLock) {
+        if (ending) return;
+        try {
+            File path = new File(getNoBackupFilesDir(), "riff-us-015"), marker = new File(path, ".ready");
+            if (!marker.isFile()) {
+                install("voice-model", path);
+                marker.createNewFile();
+            }
+            if (ending) return;
+            localModel = new Model(path.getAbsolutePath());
+            shortWords = new Recognizer(localModel, 16000f, VoiceRules.GRAMMAR);
+            shortWords.setWords(true);
+        } catch (Exception unavailable) { releaseShortWords(); }
+    }}
+
+    private void releaseShortWords() { synchronized (modelLock) {
+        if (shortWords != null) shortWords.close();
+        if (localModel != null) localModel.close();
+        shortWords = null;
+        localModel = null;
+    }}
+
+    private String fastCommand(byte[] bytes) {
+        Recognizer r = shortWords;
+        if (r == null || bytes.length > 105600) return null;
+        try {
+            r.reset();
+            r.acceptWaveForm(bytes, bytes.length);
+            JSONObject result = new JSONObject(r.getFinalResult());
+            String words = VoiceRules.strip(VoiceRules.fromGrammar(result.optString("text", "").trim()));
+            JSONArray tokens = result.optJSONArray("result");
+            if (tokens == null || tokens.length() == 0) return null;
+            double confidence = 1;
+            for (int k=0; k<tokens.length(); k++) confidence = Math.min(confidence,
+                    tokens.getJSONObject(k).optDouble("conf", 0));
+            if (words.matches("stop( listening| scrolling| counting)?") && confidence >= .78) return words;
+            AudioManager audio = getSystemService(AudioManager.class);
+            return confidence >= .95 && VoiceRules.direct(words, audio != null && audio.isMusicActive(), confidence)
+                    ? words : null;
+        } catch (Exception unavailable) { return null; }
     }
 
     private void converse() {
@@ -196,8 +250,19 @@ public final class HandsFreeService extends Service {
         AcousticEchoCanceler echo=null;
         NoiseSuppressor noise=null;
         byte[] frame=new byte[3200], lead=new byte[3200];
+        try {
+            new Thread(this::loadShortWords, "Riff-short-commands").start();
+            long deadline = SystemClock.elapsedRealtime() + 95000;
+            while (!ending && unlocked() && RiffBubbleService.waitingForVoiceSetup()
+                    && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100);
+            if (!currentTurn()) { shutdown("Voice stopped"); releaseShortWords(); return; }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            shutdown("Voice stopped");
+            releaseShortWords();
+            return;
+        }
         try (SpeechFocus focus=new SpeechFocus(this)) {
-            Thread.sleep(350);
             if (!currentTurn()) return;
             if (!focus.usable()) { shutdown("Pause playback, then tap the mic."); return; }
             int size=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
@@ -216,13 +281,19 @@ public final class HandsFreeService extends Service {
             VoiceRules.Turn turn=new VoiceRules.Turn();
             ByteArrayOutputStream clip=new ByteArrayOutputStream();
             int leadSize=0;
+            String clipPackage = "";
+            boolean interruptOnly = false;
             while(currentTurn() && focus.usable()) {
                 int n=mic.read(frame,0,frame.length);
                 if(n<=0)throw new IOException();
                 if (!currentTurn() || !focus.usable()) break;
-                if (!RiffBubbleService.readyForUtterance()) {
-                    clip.reset(); leadSize=0; turn=new VoiceRules.Turn(); continue;
+                String activePkg = RiffAccessibilityService.lastPackage;
+                if (activePkg == null || activePkg.isEmpty() || !activePkg.equals(clipPackage)) {
+                    clip.reset(); leadSize=0; turn=new VoiceRules.Turn(); clipPackage=activePkg;
+                    continue;
                 }
+                if (clip.size() == 0) interruptOnly = !RiffBubbleService.readyForUtterance();
+                if (!RiffBubbleService.readyForUtterance()) interruptOnly = true;
                 int rms=VoiceRules.volume(frame,n);
                 if (clip.size()==0 && rms<380) {
                     System.arraycopy(frame,0,lead,0,n); leadSize=n; continue;
@@ -231,13 +302,15 @@ public final class HandsFreeService extends Service {
                 clip.write(frame,0,n);
                 boolean done=turn.completed(rms);
                 if (done || turn.tooLong() || (!turn.speaking() && rms<380)) {
-                    if(done && currentTurn() && focus.usable() && RiffBubbleService.readyForUtterance()) {
+                    if(done && currentTurn() && focus.usable()) {
                         byte[] bytes=clip.toByteArray();
-                        until = SystemClock.elapsedRealtime() + 600000L;
-                        String activePkg = RiffAccessibilityService.lastPackage;
-                        if (activePkg == null || activePkg.isEmpty()) activePkg = sessionPackage;
-                        try { RiffBubbleService.heard(activePkg,null,VoiceRules.wav(bytes,0)); }
-                        finally { java.util.Arrays.fill(bytes,(byte)0); }
+                        try {
+                            String direct = fastCommand(bytes);
+                            if (direct != null && direct.startsWith("stop"))
+                                RiffBubbleService.heard(activePkg, direct, null);
+                            else if (!interruptOnly && RiffBubbleService.readyForUtterance())
+                                RiffBubbleService.heard(activePkg, direct, direct == null ? VoiceRules.wav(bytes,0) : null);
+                        } finally { java.util.Arrays.fill(bytes,(byte)0); }
                     } else if(turn.tooLong()) status("Use a shorter voice command");
                     clip.reset(); turn=new VoiceRules.Turn(); leadSize=0;
                 }
@@ -252,6 +325,7 @@ public final class HandsFreeService extends Service {
             if(noise!=null) noise.release();
             if(mic!=null) mic.release();
             shutdown("Voice stopped");
+            releaseShortWords();
         }
     }
 

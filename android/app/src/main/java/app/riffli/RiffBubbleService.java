@@ -2509,7 +2509,7 @@ public class RiffBubbleService extends Service {
                                         .put("custom", raw)
                                         .put("autoMemory", autoMemory);
                         if (!reply && draft == null) {
-                            String ie = a.getInteractiveElements();
+                            String ie = a.dumpInteractiveElements();
                             if (ie != null && !ie.isEmpty()) body.put("interactiveElements", shorten(ie, 5800));
                         }
                         if ("note".equals(context)) body.put("language","Auto").put("autoMemory",false);

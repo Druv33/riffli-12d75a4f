@@ -2466,7 +2466,7 @@ public class RiffBubbleService extends Service {
                         if (a.checkRestrictedScreen(text, pkg) != null)
                             throw new ApiProblem(403, "Paused on a sensitive screen.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
-                        if ((aiActions == null || aiActions.length() == 0) && !a.matches(pkg)) returnOrPause();
+                        if (!a.matches(pkg)) returnOrPause();
                         String snapshot = text;
                         String context = replyKind;
                         JSONObject body =
@@ -2550,7 +2550,7 @@ public class RiffBubbleService extends Service {
                             executeAiActions(a, aiActions, seq);
                             if (seq != requestSeq || !who.equals(userId)) return;
                         }
-                        if (!a.matches(pkg)) returnOrPause();
+                        if ((aiActions == null || aiActions.length() == 0) && !a.matches(pkg)) returnOrPause();
                         boolean changed = reply && "chat".equals(context)
                                 && !snapshot.equals(a.readVisibleChat());
                         String image = response.optString("generatedImageUrl", "");

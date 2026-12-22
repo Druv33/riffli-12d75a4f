@@ -363,7 +363,7 @@ function Credits() {
         <div className="mt-2 space-y-1 text-sm font-semibold text-muted-foreground">
           <p className="flex gap-2">
             <Check className="size-4 shrink-0" />
-            Three replies cost 1 credit. Assistant answers cost 1–3 credits. Completed device commands cost 1 credit. Voice input adds no charge. New tasks require credits.
+            Three replies cost 1 credit. Assistant answers cost 1–3 credits. Completed device commands cost 1 credit. Standard voice input adds no charge. Live costs 2 credits for up to 30 seconds. New tasks require credits.
           </p>
           <p className="flex gap-2">
             <Check className="size-4 shrink-0" />

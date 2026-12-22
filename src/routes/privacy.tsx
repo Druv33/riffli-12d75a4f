@@ -75,7 +75,22 @@ function Privacy() {
 
         <section>
           <h2 className="text-base font-extrabold text-foreground">
-            Microphone and voice commands
+            Optional Live sessions
+          </h2>
+          <p className="mt-1">
+            If you start Live, Riffli sends your microphone audio and any starting request directly
+            to Google Gemini for up to 30 seconds. During a task, Accessibility can share the
+            enabled app’s name, visible navigation controls and up to one screen image per second.
+            These images may contain messages, photos and other personal information. Avoid
+            confidential screens. No images are sent while Live is idle. You approve each device
+            action individually. Tap Stop, tap the bubble or lock the phone to end the session.
+            Riffli does not save Live recordings. A recent answer may remain in memory for review.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-base font-extrabold text-foreground">
+            Standard microphone and voice commands
           </h2>
           <p className="mt-1">
             With your permission, Assistant can keep listening while its bubble is visible in enabled apps, even after you close the panel. A
@@ -114,7 +129,9 @@ function Privacy() {
           </h2>
           <p className="mt-1">
             Reply generation costs 1 credit. Assistant and image generation cost 1 to 3 depending on
-            the task. Supported device commands use 1 credit on completion. Voice input adds no charge. New tasks and listening require credits. Failed generations
+            the task. Supported device commands use 1 credit on completion. Standard voice input adds no charge.
+            Live costs 2 credits when the connection token is issued, even if the connection
+            drops or you stop early. There is no automatic renewal. New tasks and listening require credits. Failed generations
             trigger a refund request. Credit packs are one-time Google Play purchases.
           </p>
         </section>

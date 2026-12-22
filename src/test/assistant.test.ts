@@ -131,7 +131,7 @@ describe("credit checks and trusted execution", () => {
     const v = await probe.json();
     expect(v.product).toBe("riffli");
     expect(v.protocol).toBe(27);
-    expect(v.version).toBe("3.0.9");
+    expect(v.version).toBe("3.0.12");
     expect(v.features).toContain("transcribe");
     expect(database.requireRequestUser).not.toHaveBeenCalled();
   });

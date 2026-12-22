@@ -712,7 +712,11 @@ public class RiffAccessibilityService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
+        if (LiveAgentService.active() && (e.isPassword() || pkg.contains("permissioncontroller")))
+            LiveAgentService.stopLive();
         if (BubbleVisibility.isTransientPackage(pkg)) return;
+        if (!pkg.equals(getPackageName()) && LiveAgentService.active())
+            LiveAgentService.observe(pkg, e.getEventType(), e.isPassword());
         if (pkg.equals(getPackageName())) {
             if (MainActivity.foreground && enabledWindow) {
                 enabledWindow = false;
@@ -910,7 +914,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static boolean isSecret(AccessibilityNodeInfo n) {
+    static boolean isSecret(AccessibilityNodeInfo n) {
         if (n == null) return false;
         int type =
                 n.getInputType()
@@ -968,6 +972,47 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     // ==================== DEVICE ACTION ENGINE ====================
 
+    // Only launch an enabled, known app. Do not resolve arbitrary URIs supplied by a model.
+    String livePackage(String name) {
+        String target=APP_ALIASES.get(name);
+        if ("camera".equals(name)) {
+            ResolveInfo camera = getPackageManager().resolveActivity(
+                    new Intent("android.media.action.STILL_IMAGE_CAMERA"), PackageManager.MATCH_DEFAULT_ONLY);
+            if(camera!=null && camera.activityInfo!=null)target=camera.activityInfo.packageName;
+        }
+        if (target==null || !allowed(target) || LiveRules.restricted(target,"")
+                ||checkRestrictedScreen("",target)!=null || disabledPackages.contains(target))return null;
+        return target;
+    }
+
+    boolean liveLaunch(String name) {
+        String target=livePackage(name);
+        if(target==null)return false;
+        Intent intent=getPackageManager().getLaunchIntentForPackage(target);
+        if(intent==null)return false;
+        startActivity(intent.setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        return true;
+    }
+
+    boolean livePath(float[] points,int duration){
+        if(points.length<4 || points.length>96 || duration<160 || duration>800)return false;
+        String pkg=lastPackage;
+        Path path=new Path();
+        path.moveTo(points[0],points[1]);
+        for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);
+        GestureDescription g=new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path,0,duration)).build();
+        if(!matches(pkg)||!LiveAgentService.active())return false;
+        ui.post(()->{
+            if(instance!=this||!LiveAgentService.active()||!pkg.equals(lastPackage))return;
+            try {
+                if(cue==null)cue=new MotionCue(this);
+                cue.stroke(path,duration);
+            }catch(RuntimeException ignored){}
+        });
+        return dispatchGestureSync(g);
+    }
+
     private MotionCue cue;
 
     private void indicate(float x, float y, float tx, float ty, int ms) {
@@ -986,7 +1031,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 });
     }
 
-    private void indicate(AccessibilityNodeInfo node) {
+    void indicate(AccessibilityNodeInfo node) {
         Rect r = new Rect();
         node.getBoundsInScreen(r);
         if (!r.isEmpty()) indicate(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 85);
@@ -1336,7 +1381,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return putText(box, text);
     }
 
-    private boolean putText(AccessibilityNodeInfo box, String text) {
+    boolean putText(AccessibilityNodeInfo box, String text) {
         if (!matches(lastPackage)
                 || !lastPackage.contentEquals(box.getPackageName())
                 || isSecret(box)) return false;
@@ -1430,7 +1475,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static String plain(AccessibilityNodeInfo n) {
+    static String plain(AccessibilityNodeInfo n) {
         CharSequence t = n.getText();
         if (t == null || t.length() == 0) t = n.getContentDescription();
         return t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();

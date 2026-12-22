@@ -58,7 +58,14 @@ function Terms() {
           A set of <strong>three replies costs 1 credit</strong>. Regenerating starts another set.
           Assistant answers cost 1 to 3 credits depending on the task. A short answer typically
           costs 1 credit. A Gmail or WhatsApp draft costs 2 credits. Research or a complex analysis
-          can cost 3. Image tools use 1 to 3 credits. A supported device command costs 1 credit on completion. Voice input adds no charge. A positive balance is required to start a task. Stop, clear and review stay available. A failed generation triggers a refund request.
+          can cost 3. Image tools use 1 to 3 credits. A supported device command costs 1 credit on completion. Standard voice input adds no charge. A positive balance is required to start a task. Stop, clear and review stay available. A failed generation triggers a refund request.
+        </p>
+
+        <p>
+          Optional Live costs 2 credits for one session of up to 30 seconds. Riffli reserves
+          the credits before requesting a single-use connection token and requests a refund
+          if it cannot issue the token. Once issued, the charge applies even if you stop early
+          or the connection fails. Sessions never renew automatically.
         </p>
 
         <h2>Refund &amp; Cancellation Policy</h2>
@@ -81,6 +88,14 @@ function Terms() {
           Switching to Reply or locking stops it. Say “stop listening” or tap Stop in the notification. Voice +
           screen requests Android permission for one still and one spoken question. Review form
           entries, cart selections and drafts before continuing.
+        </p>
+
+        <p>
+          With separate consent, Live streams your microphone and starting request to Google
+          Gemini. During tasks, Android Accessibility can share visible controls and up to
+          one screen image per second from enabled apps. Review each step before allowing
+          a tap, gesture, drawing or draft. You handle final sending, posting and payments.
+          Tap Stop or the bubble to end Live.
         </p>
 
         <h2>Third-party apps</h2>

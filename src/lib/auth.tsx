@@ -193,6 +193,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  const requestedPermsForUser = useRef<string>("");
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid || !isAndroidApp() || requestedPermsForUser.current === uid) return;
+    requestedPermsForUser.current = uid;
+    const t = window.setTimeout(() => {
+      void Riff.requestCorePermissions().catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [session?.user?.id]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,

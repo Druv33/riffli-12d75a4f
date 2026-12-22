@@ -152,7 +152,7 @@ async function generateOpenAICompatible(
   const body: Record<string, unknown> = {
     model: modelName,
     temperature: 0.5,
-    max_tokens: input.assistant ? 3200 : 1800,
+    max_tokens: input.assistant ? 1400 : 1100,
     messages: [
       { role: "system", content: input.instructions + schemaReminder },
       { role: "user", content: userContent },
@@ -207,46 +207,69 @@ export async function structuredAnswer(input: {
     fastCache.set(cacheKey, { at: Date.now(), text: txt });
   };
 
+  // For text-only requests, prefer ultra-fast Groq/Gemini first; keep total latency well under Vercel's 10s cap.
+  const hasImages = input.images.length > 0;
+  const perProviderMs = hasImages ? 6000 : 4800;
+
   let lastErr: unknown = error(50301);
   for (const provider of providers) {
-    // A text-only provider cannot answer questions grounded in an attached image.
-    if (provider === "nvidia" && input.images.length > 0) continue;
+    if (provider === "nvidia" && hasImages) continue;
     try {
       if (provider === "gemini") {
         let modelErr: unknown = error(50301);
-        for (const mName of geminiModels()) {
-          for (const useSchema of [true, false]) {
-            try {
-              const parts = await generateGemini(
-                mName,
-                [{ text: input.brief }, ...input.images.map(picture)],
-                {
-                  responseMimeType: "application/json",
-                  ...(useSchema ? { responseJsonSchema: input.schema } : {}),
-                  maxOutputTokens: input.assistant ? 2200 : 1600,
-                  ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-                },
-                8500,
-                input.instructions,
-              );
-              providerCooldownUntil.gemini = 0;
-              const out = parts
-                .map((p) => p.text ?? "")
-                .join("")
-                .trim();
-              saveCache(out);
-              return out;
-            } catch (me) {
-              modelErr = me;
-              const st = (me as { status?: number })?.status;
-              if (st === 422 || st === 401 || st === 403) throw me;
-              if (st !== 400) break;
+        const models = geminiModels();
+        for (let mi = 0; mi < models.length; mi++) {
+          const mName = models[mi]!;
+          try {
+            const parts = await generateGemini(
+              mName,
+              [{ text: input.brief }, ...input.images.map(picture)],
+              {
+                responseMimeType: "application/json",
+                responseJsonSchema: input.schema,
+                maxOutputTokens: input.assistant ? 1400 : 1100,
+                ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              },
+              perProviderMs,
+              input.instructions,
+            );
+            providerCooldownUntil.gemini = 0;
+            const out = parts.map((p) => p.text ?? "").join("").trim();
+            saveCache(out);
+            return out;
+          } catch (me) {
+            modelErr = me;
+            const st = (me as { status?: number })?.status;
+            if (st === 422 || st === 401 || st === 403) throw me;
+            if (st === 400) {
+              // Retry same model once without strict schema
+              try {
+                const parts = await generateGemini(
+                  mName,
+                  [{ text: input.brief }, ...input.images.map(picture)],
+                  {
+                    responseMimeType: "application/json",
+                    maxOutputTokens: input.assistant ? 1400 : 1100,
+                    ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                  },
+                  perProviderMs,
+                  input.instructions,
+                );
+                providerCooldownUntil.gemini = 0;
+                const out = parts.map((p) => p.text ?? "").join("").trim();
+                saveCache(out);
+                return out;
+              } catch (me2) {
+                modelErr = me2;
+              }
             }
+            // Only try second Gemini model on 404/400; on timeout/429/5xx move immediately to next provider
+            if (st !== 404 && st !== 400) break;
           }
         }
         throw modelErr;
       }
-      const text = await generateOpenAICompatible(provider, input, 8500);
+      const text = await generateOpenAICompatible(provider, input, perProviderMs);
       providerCooldownUntil[provider] = 0;
       saveCache(text);
       return text;
@@ -255,6 +278,27 @@ export async function structuredAnswer(input: {
       const status = (e as { status?: number })?.status;
       if (status === 422) throw e;
       markCooldown(provider, status);
+    }
+  }
+
+  // Final safety net: if all vision providers failed on an image request, fall back to text-only
+  // using extracted_screen_text so Groq/NVIDIA still fulfill the user's command cleanly.
+  if (hasImages) {
+    const textFallbacks: ("groq" | "nvidia" | "openai")[] = ["groq", "nvidia", "openai"].filter(
+      (p): p is "groq" | "nvidia" | "openai" => Boolean(getKey(p)),
+    );
+    for (const fb of textFallbacks) {
+      try {
+        const text = await generateOpenAICompatible(
+          fb,
+          { ...input, images: [] },
+          4500,
+        );
+        saveCache(text);
+        return text;
+      } catch (e) {
+        lastErr = e;
+      }
     }
   }
   throw lastErr;

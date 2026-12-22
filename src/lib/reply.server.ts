@@ -556,6 +556,10 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
         failure = "AI service is waking up. Please tap Try again.";
         break;
       }
+      if (status && status >= 400) {
+        failure = "AI server took too long. Tap Try again.";
+        break;
+      }
     }
   }
   return {

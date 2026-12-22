@@ -358,6 +358,14 @@ public class RiffBubbleService extends Service {
                 bubble.setScaleY(1f);
             }
 
+            if (!HandsFreeService.active && cachedCredits != 0 && running
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", false)) {
+                try {
+                    startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                } catch (RuntimeException ignored) {}
+            }
             syncListenPill(HandsFreeService.state);
         } else {
             stopCounter();
@@ -1956,7 +1964,7 @@ public class RiffBubbleService extends Service {
         localAction = false;
         compactVoice = false;
         gestureMode(false);
-        if ("reply".equals(nextMode) && HandsFreeService.active) stopVoice();
+        // Keep hands-free mic alive while floating bubble stays on screen
         activeMode = nextMode;
         lastPrompt = "";
         lastCapturedChat = "";
@@ -2843,11 +2851,12 @@ public class RiffBubbleService extends Service {
                         if ("note".equals(context)) body.put("language","Auto").put("autoMemory",false);
                         if (draft != null)
                             body.put("draftKind", draft.gmail ? "gmail" : "whatsapp")
+                                .put("text", "")
                                 .put("goal", "Compose an unsent draft")
                                 .put("custom", draft.prompt).put("autoMemory", false)
                                 .put("language", "Auto").put("platform", draft.gmail ? "Gmail" : "WhatsApp");
-                        if (photo != null) body.put("attachment", photo);
-                        if (!images.isEmpty()) body.put("images", new JSONArray(images));
+                        if (draft == null && photo != null) body.put("attachment", photo);
+                        if (draft == null && !images.isEmpty()) body.put("images", new JSONArray(images));
                         if (!reply && draft == null
                                 && !history.isEmpty()
                                 && photo == null

@@ -36,6 +36,7 @@ type RiffNative = {
   requestBackground(): Promise<void>;
 
   requestNotifications(): Promise<void>;
+  requestCorePermissions(): Promise<void>;
   notify(o: { title: string; body: string }): Promise<void>;
   start(o: {
     apiBase: string;

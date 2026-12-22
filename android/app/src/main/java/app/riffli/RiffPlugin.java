@@ -189,7 +189,8 @@ public class RiffPlugin extends Plugin {
                 .build();
             CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
                 .setDefaultColorSchemeParams(colors)
-                .setShowTitle(true)
+                .setShowTitle(false)
+                .setUrlBarHidingEnabled(true)
                 .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
                 .build();
             Activity activity = getActivity();
@@ -358,6 +359,14 @@ public class RiffPlugin extends Plugin {
 
     @PluginMethod public void requestNotifications(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) getActivity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9);
+        call.resolve();
+    }
+
+    @PluginMethod public void requestCorePermissions(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity instanceof MainActivity ma) {
+            activity.runOnUiThread(ma::requestPostLoginPermissions);
+        }
         call.resolve();
     }
 

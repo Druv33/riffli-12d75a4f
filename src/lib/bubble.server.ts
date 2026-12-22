@@ -273,17 +273,14 @@ export async function handleBubble(request: Request) {
         "Write three public comments about only the supplied post. No imaginary private chat.";
   }
   if (d.draftKind) {
-    if (
-      !assistant ||
-      !d.custom.trim() ||
-      d.images?.length ||
-      d.attachment ||
-      d.text.trim() ||
-      d.previousSteps ||
-      raw.interactiveElements ||
-      command.startsWith("/")
-    )
+    if (!assistant || !d.custom.trim() || command.startsWith("/")) {
       return fail(400, "Provide one text-only draft instruction.");
+    }
+    // Strip extra screen captures cleanly instead of failing with HTTP 400
+    d.images = undefined;
+    d.attachment = undefined;
+    d.text = "";
+    d.previousSteps = undefined;
     d.autoMemory = false;
     d.platform = d.draftKind === "gmail" ? "Gmail" : "WhatsApp";
     d.goal = "Compose an unsent draft";

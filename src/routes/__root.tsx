@@ -145,6 +145,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   useEffect(() => {
+    const suppressInstall = (e: Event) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeinstallprompt", suppressInstall);
+    return () => window.removeEventListener("beforeinstallprompt", suppressInstall);
+  }, []);
+
+  useEffect(() => {
     if (!isAndroidApp()) return;
     let last: boolean | undefined;
     function sync() {

@@ -30,8 +30,12 @@ public final class HandsFreeService extends Service {
     private final Runnable checkWallet = new Runnable() {
         @Override public void run() {
             if (ending || !active) return;
+            if (!unlocked()) {
+                timer.postDelayed(this, 10000);
+                return;
+            }
             if (!sessionOwner.equals(RiffBubbleService.userId) || !RiffBubbleService.running
-                    || RiffBubbleService.cachedCredits == 0 || !unlocked()) {
+                    || RiffBubbleService.cachedCredits == 0) {
                 shutdown("Voice stopped");
                 return;
             }
@@ -47,8 +51,7 @@ public final class HandsFreeService extends Service {
                         if (reader != null) reader.refreshActiveApp();
                         return;
                     }
-                    if (conversation) shutdown("Voice stopped");
-                    else status("Paused · Unlock to resume");
+                    status("Paused · Unlock to resume");
                     stopRecorder();
                     RiffBubbleService.locked();
                 }
@@ -93,13 +96,17 @@ public final class HandsFreeService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
-        if (i == null
-                || "STOP".equals(i.getAction())
-                || !RiffBubbleService.running
-                || RiffBubbleService.cachedCredits == 0
-                || !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
+        if (i != null && "STOP".equals(i.getAction())) {
             getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();
             shutdown("Voice off · Type “enable voice” to start");
+            return START_NOT_STICKY;
+        }
+        boolean micPerm = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (micPerm && !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
+            getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", true).apply();
+        }
+        if (!RiffBubbleService.running || RiffBubbleService.cachedCredits == 0 || !micPerm) {
+            shutdown("Voice paused");
             return START_NOT_STICKY;
         }
         if (!active) {
@@ -120,7 +127,7 @@ public final class HandsFreeService extends Service {
             }
         }
         VoiceCaptureActivity.started();
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private synchronized void status(String s) {
@@ -265,10 +272,10 @@ public final class HandsFreeService extends Service {
                 mic = null;
                 echo = null;
                 noise = null;
-                try (SpeechFocus focus = new SpeechFocus(this)) {
-                    if (!currentTurn() || !focus.usable()) {
+                try {
+                    if (!currentTurn()) {
                         status("Mic paused · Resuming automatically");
-                        Thread.sleep(500);
+                        Thread.sleep(350);
                         continue;
                     }
                     int size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -290,10 +297,10 @@ public final class HandsFreeService extends Service {
                     int leadSize = 0;
                     String clipPackage = "";
                     boolean interruptOnly = false;
-                    while (currentTurn() && focus.usable()) {
+                    while (currentTurn()) {
                         int n = mic.read(frame, 0, frame.length);
                         if (n <= 0) throw new IOException();
-                        if (!currentTurn() || !focus.usable()) break;
+                        if (!currentTurn()) break;
                         String activePkg = RiffAccessibilityService.lastPackage;
                         if (activePkg == null) activePkg = "";
                         if (!activePkg.equals(clipPackage)) {
@@ -310,7 +317,7 @@ public final class HandsFreeService extends Service {
                         clip.write(frame, 0, n);
                         boolean done = turn.completed(rms);
                         if (done || turn.tooLong() || (!turn.speaking() && rms < 380)) {
-                            if (done && currentTurn() && focus.usable()) {
+                            if (done && currentTurn()) {
                                 byte[] bytes = clip.toByteArray();
                                 try {
                                     String direct = fastCommand(bytes);

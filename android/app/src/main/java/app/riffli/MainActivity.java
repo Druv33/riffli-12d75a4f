@@ -88,7 +88,6 @@ public class MainActivity extends BridgeActivity {
         readShare(getIntent());
         readAuth(getIntent());
         handleOpenPathIntent(getIntent());
-        getWindow().getDecorView().postDelayed(this::requestStartupPermissions, 650);
 
         // Navigate back inside the app's tabs/pages instead of immediately exiting to phone home screen
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -111,7 +110,7 @@ public class MainActivity extends BridgeActivity {
 
     private static final int REQ_STARTUP_PERMS = 9041;
 
-    private void requestStartupPermissions() {
+    void requestPostLoginPermissions() {
         try {
             java.util.List<String> needed = new java.util.ArrayList<>();
             if (android.os.Build.VERSION.SDK_INT >= 33

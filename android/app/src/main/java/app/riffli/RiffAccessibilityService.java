@@ -1115,7 +1115,7 @@ public class RiffAccessibilityService extends AccessibilityService {
     /** Freehand stroke from normalized 0..1000 points ("x1,y1;x2,y2;...") for doodling/drawing. */
     public boolean drawPathNormalized(String pointsSpec) {
         if (pointsSpec == null || pointsSpec.trim().isEmpty()) return false;
-        String[] pairs = pointsSpec.trim().split("[;|\s]+");
+        String[] pairs = pointsSpec.trim().split("[;|\\s]+");
         List<float[]> pts = new ArrayList<>();
         for (String pair : pairs) {
             if (pts.size() >= 40) break;

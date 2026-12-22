@@ -2,7 +2,9 @@ import { copyText } from "@/lib/clipboard";
 import { pageMeta } from "@/lib/page-meta";
 import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
-import { Copy, Trash2, Plus, X, Sparkles } from "lucide-react";
+import { Copy, Trash2, Plus, X, Sparkles, Bell } from "lucide-react";
+import { Riff as RiffNative, isAndroidApp } from "@/lib/native";
+import { encodeMemoryNotes, formatReminderSummary, parseMemoryNotes, type ReminderType } from "@/lib/reminders";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Shell } from "@/components/Shell";
@@ -51,6 +53,27 @@ function Saved() {
   const refresh = useRefreshAccount();
   const [tab, setTab] = useState<"replies" | "people">("replies");
   const [add, setAdd] = useState(false);
+
+  useEffect(() => {
+    const contacts = account.data?.contacts;
+    if (!contacts || !isAndroidApp()) return;
+    const reminders = contacts
+      .map((c) => {
+        const { cleanNotes, reminder } = parseMemoryNotes(c.notes);
+        if (!reminder) return null;
+        return {
+          id: c.id,
+          name: c.name,
+          type: reminder.type,
+          date: reminder.date,
+          time: reminder.time,
+          repeat: reminder.repeat,
+          note: reminder.note || cleanNotes || c.goal || "",
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    void RiffNative.syncReminders({ reminders }).catch(() => {});
+  }, [account.data?.contacts]);
 
   return (
     <>
@@ -192,9 +215,27 @@ function Saved() {
                         Goal: {c.goal}
                       </p>
                     )}
-                    {c.notes && (
-                      <p className="mt-2 text-sm font-semibold text-muted-foreground">{c.notes}</p>
-                    )}
+                    {(() => {
+                      const { cleanNotes, reminder } = parseMemoryNotes(c.notes);
+                      const info = reminder ? formatReminderSummary(reminder) : null;
+                      return (
+                        <>
+                          {info && (
+                            <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#E5C8B5] bg-[#FFF7EF] px-3 py-2 text-xs font-extrabold text-[#7B4633]">
+                              <Bell className="size-3.5 shrink-0 text-[#EE5336]" />
+                              <span>
+                                {info.emoji} {info.headline}
+                              </span>
+                            </div>
+                          )}
+                          {cleanNotes && (
+                            <p className="mt-2 text-sm font-semibold text-muted-foreground">
+                              {cleanNotes}
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
                   </article>
                 );
               })}
@@ -237,6 +278,11 @@ function ContactModal({
   const [role, setRole] = useState("Client");
   const [goal, setGoal] = useState("");
   const [notes, setNotes] = useState("");
+  const [hasReminder, setHasReminder] = useState(false);
+  const [remType, setRemType] = useState<ReminderType>("Birthday");
+  const [remDate, setRemDate] = useState("");
+  const [remTime, setRemTime] = useState("09:00");
+  const [remRepeat, setRemRepeat] = useState<"yearly" | "once">("yearly");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -331,12 +377,103 @@ function ContactModal({
             Memory &amp; context
             <textarea
               value={notes}
-              onChange={(e) => setNotes(e.target.value.slice(0, 600))}
+              onChange={(e) => setNotes(e.target.value.slice(0, 450))}
               rows={3}
-              placeholder="e.g. Sent proposal last week; prefers short replies; follow up Friday"
+              placeholder="e.g. Sent proposal last week; prefers short replies; loves coffee"
               className="mt-2 w-full rounded-2xl border border-border bg-card p-3.5 font-semibold outline-hidden focus:border-primary"
             />
           </label>
+
+          <div className="rounded-2xl border border-border bg-card p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="size-4 text-[#EE5336]" />
+                <span className="text-sm font-extrabold">Add reminder notification</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHasReminder((v) => !v)}
+                className={`press rounded-full px-3 py-1 text-xs font-extrabold ${
+                  hasReminder
+                    ? "bg-[#EE5336] text-white"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {hasReminder ? "ON" : "OFF"}
+              </button>
+            </div>
+            {hasReminder && (
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(["Birthday", "Anniversary", "Festival", "Event", "Reminder"] as const).map(
+                    (t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => {
+                          setRemType(t);
+                          setRemRepeat(
+                            t === "Birthday" || t === "Anniversary" || t === "Festival"
+                              ? "yearly"
+                              : "once",
+                          );
+                        }}
+                        className={`press rounded-full border px-3 py-1.5 text-xs font-extrabold ${
+                          remType === t
+                            ? "border-[#E5C8B5] bg-[#FFF7EF] text-[#1C1917] ring-1 ring-[#EE5336]/25"
+                            : "border-border bg-background text-foreground/75"
+                        }`}
+                      >
+                        {t === "Birthday"
+                          ? "🎂 Birthday"
+                          : t === "Anniversary"
+                            ? "💐 Anniversary"
+                            : t === "Festival"
+                              ? "🎉 Festival"
+                              : t === "Event"
+                                ? "📅 Event"
+                                : "🔔 Reminder"}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-bold text-muted-foreground">
+                    Date
+                    <input
+                      type="date"
+                      value={remDate}
+                      onChange={(e) => setRemDate(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-bold text-foreground outline-hidden focus:border-primary"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-muted-foreground">
+                    Time
+                    <input
+                      type="time"
+                      value={remTime}
+                      onChange={(e) => setRemTime(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-bold text-foreground outline-hidden focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-muted-foreground">
+                    {remRepeat === "yearly"
+                      ? "Repeats every year (auto-calculates age/years)"
+                      : "One-time reminder on this date"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRemRepeat((r) => (r === "yearly" ? "once" : "yearly"))}
+                    className="rounded-full bg-muted px-2.5 py-1 font-extrabold text-foreground"
+                  >
+                    {remRepeat === "yearly" ? "Yearly" : "Once"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="shrink-0 border-t border-border/60 px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3">
@@ -347,17 +484,36 @@ function ContactModal({
             onClick={async () => {
               setBusy(true);
               try {
+                const packedNotes = encodeMemoryNotes(
+                  notes.trim(),
+                  hasReminder && remDate
+                    ? {
+                        type: remType,
+                        date: remDate,
+                        time: remTime || "09:00",
+                        repeat: remRepeat,
+                        note: goal.trim() || notes.trim(),
+                      }
+                    : null,
+                );
                 await saveContact({
                   name: name.trim(),
                   role,
                   goal: goal.trim(),
-                  notes: notes.trim(),
+                  notes: packedNotes,
                 });
                 setName("");
                 setRole("Client");
                 setGoal("");
                 setNotes("");
-                toast.success("Memory saved privately");
+                setHasReminder(false);
+                setRemDate("");
+                setRemTime("09:00");
+                toast.success(
+                  hasReminder && remDate
+                    ? "Memory & reminder saved!"
+                    : "Memory saved privately",
+                );
                 onSaved();
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "Could not save");

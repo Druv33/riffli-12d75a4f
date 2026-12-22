@@ -2884,6 +2884,18 @@ public class RiffBubbleService extends Service {
                                 || (sourceTarget != null && !sourceTarget.sameAs(a.replyTarget(pkg))));
                         String image = response.optString("generatedImageUrl", "");
                         String answer = suggestions.getJSONObject(0).getString("text");
+                        if (!reply && answer != null) {
+                            String firstLine = answer.split("\r?\n", 2)[0].trim();
+                            if (firstLine.matches("(?i)^(?:answer\\s*:|=)\\s*.{1,36}$")) {
+                                final String mathPill = "🧮 " + firstLine;
+                                ui.post(() -> {
+                                    showWorkingPill(mathPill);
+                                    ui.postDelayed(() -> {
+                                        if (!taskInProgress && !HandsFreeService.active) hideWorkingPill();
+                                    }, 9500);
+                                });
+                            }
+                        }
                         final JSONArray aiActions = (!reply && draft == null) ? response.optJSONArray("actions") : null;
                         final boolean continueLoop = (!reply && draft == null) && response.optBoolean("continueLoop", false);
                         final boolean confirmReq = (!reply && draft == null) && response.optBoolean("confirmRequired", false);
@@ -3878,8 +3890,16 @@ public class RiffBubbleService extends Service {
                         pkg, pair[0], pair[1], () -> seq == requestSeq && running);
             case NOTE:
                 return a.createNote(q) ? "Opened Notes with your note." : "No Notes app found.";
-            case MATH:
-                return evalSimpleMath(q);
+            case MATH: {
+                String ans = evalSimpleMath(q);
+                ui.post(() -> {
+                    showWorkingPill("🧮 = " + ans);
+                    ui.postDelayed(() -> {
+                        if (!taskInProgress && !HandsFreeService.active) hideWorkingPill();
+                    }, 9000);
+                });
+                return "= " + ans;
+            }
             case PAUSE:
             case RESUME:
                 return a.dispatchMediaKey(
@@ -3954,32 +3974,74 @@ public class RiffBubbleService extends Service {
             if (pm.matches()) {
                 double pct = Double.parseDouble(pm.group(1));
                 double base = Double.parseDouble(pm.group(2));
-                double ans = (pct / 100.0) * base;
-                return (ans == Math.floor(ans))
-                        ? String.valueOf((long) ans)
-                        : String.format(Locale.US, "%.2f", ans);
+                return formatMathNum((pct / 100.0) * base);
             }
-            java.util.regex.Matcher bm =
-                    java.util.regex.Pattern.compile(
-                                    "(\\d+(?:\\.\\d+)?)\\s*([+\\-*/])\\s*(\\d+(?:\\.\\d+)?)")
-                            .matcher(s);
-            if (bm.matches()) {
-                double a = Double.parseDouble(bm.group(1));
-                String op = bm.group(2);
-                double b = Double.parseDouble(bm.group(3));
-                double ans =
-                        "+".equals(op)
-                                ? a + b
-                                : "-".equals(op)
-                                        ? a - b
-                                        : "*".equals(op) ? a * b : (b == 0 ? 0 : a / b);
-                return (ans == Math.floor(ans))
-                        ? String.valueOf((long) ans)
-                        : String.format(Locale.US, "%.2f", ans);
-            }
+            double ans = new MathParser(s).parse();
+            if (Double.isNaN(ans) || Double.isInfinite(ans)) return "Undefined";
+            return formatMathNum(ans);
         } catch (Exception ignored) {
         }
-        return "Try a simpler expression like 245 * 18 or 15% of 4200.";
+        return "Couldn’t calculate that.";
+    }
+
+    private static String formatMathNum(double ans) {
+        if (Math.abs(ans - Math.rint(ans)) < 1e-9 && Math.abs(ans) < 1e15) {
+            return String.valueOf((long) Math.rint(ans));
+        }
+        return String.format(Locale.US, "%.4f", ans).replaceAll("0+$", "").replaceAll("\\.$", "");
+    }
+
+    private static final class MathParser {
+        private final String s;
+        private int pos = -1, ch;
+        MathParser(String s) { this.s = s; nextChar(); }
+        private void nextChar() { ch = (++pos < s.length()) ? s.charAt(pos) : -1; }
+        private boolean eat(int c) {
+            while (ch == ' ') nextChar();
+            if (ch == c) { nextChar(); return true; }
+            return false;
+        }
+        double parse() {
+            double x = parseExpression();
+            while (ch == ' ') nextChar();
+            if (pos < s.length()) throw new IllegalArgumentException();
+            return x;
+        }
+        private double parseExpression() {
+            double x = parseTerm();
+            for (;;) {
+                if (eat('+')) x += parseTerm();
+                else if (eat('-')) x -= parseTerm();
+                else return x;
+            }
+        }
+        private double parseTerm() {
+            double x = parseFactor();
+            for (;;) {
+                if (eat('*')) x *= parseFactor();
+                else if (eat('/')) {
+                    double d = parseFactor();
+                    x = (d == 0) ? Double.NaN : x / d;
+                } else return x;
+            }
+        }
+        private double parseFactor() {
+            if (eat('+')) return parseFactor();
+            if (eat('-')) return -parseFactor();
+            double x;
+            int start = pos;
+            if (eat('(')) {
+                x = parseExpression();
+                if (!eat(')')) throw new IllegalArgumentException();
+            } else if ((ch >= '0' && ch <= '9') || ch == '.') {
+                while ((ch >= '0' && ch <= '9') || ch == '.') nextChar();
+                x = Double.parseDouble(s.substring(start, pos));
+            } else {
+                throw new IllegalArgumentException();
+            }
+            if (eat('^')) x = Math.pow(x, parseFactor());
+            return x;
+        }
     }
 
     private TextView toolChip(String label, View.OnClickListener action) {

@@ -37,6 +37,17 @@ type RiffNative = {
 
   requestNotifications(): Promise<void>;
   requestCorePermissions(): Promise<void>;
+  syncReminders(o: {
+    reminders: Array<{
+      id: string;
+      name: string;
+      type: string;
+      date: string;
+      time: string;
+      repeat: string;
+      note?: string;
+    }>;
+  }): Promise<void>;
   notify(o: { title: string; body: string }): Promise<void>;
   start(o: {
     apiBase: string;

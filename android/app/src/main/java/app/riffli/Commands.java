@@ -351,11 +351,12 @@ final class Commands {
             if (!noteBody.isEmpty()) return new Commands(Kind.NOTE, noteBody);
         }
         if (q.matches(
-                "^(what is |calculate |solve )?\\d+(?:\\.\\d+)?\\s*(%|percent"
-                    + " of|[+\\-*/x×÷])\\s*(of\\s+)?\\d+(?:\\.\\d+)?(\\s*[+\\-*/x×÷]\\s*\\d+(?:\\.\\d+)?)*\\??$")) {
+                "^(?:what is |calculate |solve |calc |compute )?(?:\\(?\\s*\\d+(?:\\.\\d+)?\\s*\\)?\\s*(?:%|percent of|[+\\-*/x×÷^])\\s*(?:of\\s+)?\\(?\\s*\\d+(?:\\.\\d+)?\\s*\\)?(?:\\s*[+\\-*/x×÷^]\\s*\\(?\\s*\\d+(?:\\.\\d+)?\\s*\\)?)*)(?:\\s*(?:=|kitna(?: hota hai)?|kya hoga|equals))?\\??$")) {
             return new Commands(
                     Kind.MATH,
-                    q.replaceFirst("^(what is |calculate |solve )", "").replace("?", "").trim());
+                    q.replaceFirst("^(?:what is |calculate |solve |calc |compute )", "")
+                            .replaceFirst("(?:\\s*(?:=|kitna(?: hota hai)?|kya hoga|equals))?\\??$", "")
+                            .trim());
         }
         if (q.startsWith("type ")) return new Commands(Kind.TYPE, input.substring(5));
         if (q.matches("(search|find|look for|dhundo|खोजो) .*(job|vacanc|opening|hiring|नौकरी).*"))

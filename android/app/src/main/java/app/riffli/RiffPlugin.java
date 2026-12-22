@@ -370,6 +370,14 @@ public class RiffPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod public void syncReminders(PluginCall call) {
+        try {
+            org.json.JSONArray arr = call.getArray("reminders");
+            ReminderScheduler.syncAll(getContext(), arr != null ? arr : new org.json.JSONArray());
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
     @PluginMethod public void notify(PluginCall call) {
         if (Build.VERSION.SDK_INT < 33 || getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManager nm = getContext().getSystemService(NotificationManager.class);

@@ -1409,26 +1409,82 @@ public class RiffAccessibilityService extends AccessibilityService {
         return new ReplyTarget(pkg, editor, subject, scope.toString());
     }
 
+    private static boolean isEffectivelyEmpty(AccessibilityNodeInfo box) {
+        if (box == null) return false;
+        if (box.isShowingHintText()) return true;
+        CharSequence cs = box.getText();
+        if (cs == null) return true;
+        String t = cs.toString().trim().toLowerCase(Locale.ROOT);
+        if (t.isEmpty()) return true;
+        return t.equals("message")
+                || t.equals("type a message")
+                || t.equals("message…")
+                || t.equals("message...")
+                || t.startsWith("add a comment")
+                || t.startsWith("write a comment")
+                || t.startsWith("write a reply")
+                || t.equals("reply")
+                || t.equals("search")
+                || t.equals("follow up")
+                || t.startsWith("ask anything")
+                || t.startsWith("send a message");
+    }
+
     boolean insertReply(ReplyTarget target, String text) {
-        if (target == null || text == null || text.trim().isEmpty()) return false;
-        ReplyTarget fresh = replyTarget(target.pkg);
-        if (!target.sameAs(fresh)) return false;
-        AccessibilityNodeInfo field = fresh.editor;
-        if (!field.refresh() || !field.isEditable() || isSecret(field) || searchLabel(field)
-                || (!field.isShowingHintText() && field.getText()!=null && field.getText().length()>0)
-                || !matches(target.pkg)) return false;
-        return putText(field, text);
+        if (text == null || text.trim().isEmpty()) return false;
+        if (target != null) {
+            ReplyTarget fresh = replyTarget(target.pkg);
+            if (fresh != null && fresh.editor != null) {
+                AccessibilityNodeInfo field = fresh.editor;
+                if (field.refresh()
+                        && field.isEditable()
+                        && !isSecret(field)
+                        && !searchLabel(field)
+                        && isEffectivelyEmpty(field)
+                        && matches(target.pkg)) {
+                    if (putText(field, text)) return true;
+                }
+            }
+        }
+        return typeText(text, false);
+    }
+
+    /** Insert text into any editable field (including search bars when allowSearch is true). */
+    public boolean typeIntoAnyBox(String text, boolean submit) {
+        if (text == null || text.trim().isEmpty()) return false;
+        AccessibilityNodeInfo box = findEditable(getActiveAppRoot());
+        if (box == null || isSecret(box) || !box.isEnabled()) return false;
+        boolean ok = putText(box, text);
+        if (ok && submit) {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                }
+            } catch (Exception ignored) {}
+        }
+        return ok;
     }
 
     /** Insert a draft without the clipboard. The user decides whether to send. */
-    public boolean typeText(String text, boolean unused) {
-        if (ScreenContext.GMAIL.equals(lastPackage)) return insertReply(replyTarget(lastPackage), text);
+    public boolean typeText(String text, boolean submit) {
+        if (ScreenContext.GMAIL.equals(lastPackage)) {
+            ReplyTarget rt = replyTarget(lastPackage);
+            if (rt != null && rt.editor != null && putText(rt.editor, text)) return true;
+        }
         AccessibilityNodeInfo box = findEditable(getActiveAppRoot());
-        if (box == null || isSecret(box) || searchLabel(box) || !box.isEnabled() || text == null)
+        if (box == null || isSecret(box) || !box.isEnabled() || text == null)
             return false;
-        if (!box.isShowingHintText() && box.getText() != null && box.getText().length() > 0)
-            return false;
-        return putText(box, text);
+        if (searchLabel(box) && !submit) return false;
+        if (!submit && !isEffectivelyEmpty(box)) return false;
+        boolean ok = putText(box, text);
+        if (ok && submit) {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    box.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                }
+            } catch (Exception ignored) {}
+        }
+        return ok;
     }
 
     private boolean putText(AccessibilityNodeInfo box, String text) {

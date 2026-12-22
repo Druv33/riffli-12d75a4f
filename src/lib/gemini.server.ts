@@ -13,9 +13,12 @@ const providerCooldownUntil: Record<ProviderId, number> = {
   nvidia: 0,
 };
 
+const fastCache = new Map<string, { at: number; text: string }>();
+const FAST_CACHE_TTL_MS = 60_000;
+
 const geminiModels = () => {
   const preferred = process.env["GEMINI_MODEL"]?.trim();
-  const list = [preferred, "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"].filter(
+  const list = [preferred, "gemini-2.5-flash-lite", "gemini-2.5-flash"].filter(
     (m): m is string => Boolean(m && /^[a-z0-9.-]+$/i.test(m)),
   );
   return [...new Set(list)];
@@ -155,7 +158,7 @@ async function generateOpenAICompatible(
       { role: "user", content: userContent },
     ],
   };
-  if (provider !== "nvidia") {
+  if (provider === "openai" || (provider === "groq" && !hasImages)) {
     body["response_format"] = { type: "json_object" };
   }
 
@@ -186,8 +189,23 @@ export async function structuredAnswer(input: {
   schema: object;
   assistant: boolean;
 }) {
+  const cacheKey =
+    input.images.length === 0
+      ? (input.assistant ? "A:" : "R:") + input.brief.slice(0, 600)
+      : "";
+  if (cacheKey) {
+    const hit = fastCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < FAST_CACHE_TTL_MS) return hit.text;
+  }
+
   const providers = orderedProviders();
   if (!providers.length) throw error(50301);
+
+  const saveCache = (txt: string) => {
+    if (!cacheKey || !txt) return;
+    if (fastCache.size > 80) fastCache.clear();
+    fastCache.set(cacheKey, { at: Date.now(), text: txt });
+  };
 
   let lastErr: unknown = error(50301);
   for (const provider of providers) {
@@ -197,34 +215,40 @@ export async function structuredAnswer(input: {
       if (provider === "gemini") {
         let modelErr: unknown = error(50301);
         for (const mName of geminiModels()) {
-          try {
-            const parts = await generateGemini(
-              mName,
-              [{ text: input.brief }, ...input.images.map(picture)],
-              {
-                responseMimeType: "application/json",
-                responseJsonSchema: input.schema,
-                maxOutputTokens: input.assistant ? 2400 : 1800,
-                ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-              },
-              20000,
-              input.instructions,
-            );
-            providerCooldownUntil.gemini = 0;
-            return parts
-              .map((p) => p.text ?? "")
-              .join("")
-              .trim();
-          } catch (me) {
-            modelErr = me;
-            const st = (me as { status?: number })?.status;
-            if (st === 422 || st === 401 || st === 403) throw me;
+          for (const useSchema of [true, false]) {
+            try {
+              const parts = await generateGemini(
+                mName,
+                [{ text: input.brief }, ...input.images.map(picture)],
+                {
+                  responseMimeType: "application/json",
+                  ...(useSchema ? { responseJsonSchema: input.schema } : {}),
+                  maxOutputTokens: input.assistant ? 2200 : 1600,
+                  ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                },
+                8500,
+                input.instructions,
+              );
+              providerCooldownUntil.gemini = 0;
+              const out = parts
+                .map((p) => p.text ?? "")
+                .join("")
+                .trim();
+              saveCache(out);
+              return out;
+            } catch (me) {
+              modelErr = me;
+              const st = (me as { status?: number })?.status;
+              if (st === 422 || st === 401 || st === 403) throw me;
+              if (st !== 400) break;
+            }
           }
         }
         throw modelErr;
       }
-      const text = await generateOpenAICompatible(provider, input, 20000);
+      const text = await generateOpenAICompatible(provider, input, 8500);
       providerCooldownUntil[provider] = 0;
+      saveCache(text);
       return text;
     } catch (e) {
       lastErr = e;

@@ -1221,6 +1221,7 @@ public class RiffBubbleService extends Service {
                 s.bp.y = Math.round(startY + (destY - startY) * f);
                 try {
                     s.wm.updateViewLayout(s.bubble, s.bp);
+                    s.repositionWorkingPill();
                 } catch (RuntimeException ignored) {}
             });
             s.bubbleGlide.start();
@@ -1256,6 +1257,7 @@ public class RiffBubbleService extends Service {
                 s.bp.y = Math.round(startY + (destY - startY) * f);
                 try {
                     s.wm.updateViewLayout(s.bubble, s.bp);
+                    s.repositionWorkingPill();
                 } catch (RuntimeException ignored) {}
             });
             s.bubbleGlide.start();
@@ -2863,6 +2865,8 @@ public class RiffBubbleService extends Service {
                         if (seq != requestSeq || !who.equals(userId)) return;
                         JSONArray suggestions = response.getJSONArray("suggestions");
                         int left = response.getInt("creditsRemaining");
+                        syncWallet(left);
+                        getSharedPreferences("riff", 0).edit().putInt("cachedCredits", left).apply();
                         if (!a.matches(pkg)) returnOrPause();
                         boolean changed = reply && (("chat".equals(context) && !snapshot.equals(a.readVisibleChat()))
                                 || (sourceTarget != null && !sourceTarget.sameAs(a.replyTarget(pkg))));
@@ -3399,6 +3403,8 @@ public class RiffBubbleService extends Service {
                     }
                     if (nextResp.has("creditsRemaining")) {
                         lastCredits = nextResp.optInt("creditsRemaining", lastCredits);
+                        syncWallet(lastCredits);
+                        getSharedPreferences("riff", 0).edit().putInt("cachedCredits", lastCredits).apply();
                     }
                     curActions = nextResp.optJSONArray("actions");
                     shouldContinue = nextResp.optBoolean("continueLoop", false);
@@ -3736,6 +3742,24 @@ public class RiffBubbleService extends Service {
                 return a.doubleTapNormalized(820f, 340f) ? "Skipped 10s forward." : "Couldn’t skip.";
             case SKIP_BACK:
                 return a.doubleTapNormalized(180f, 340f) ? "Rewound 10s." : "Couldn’t rewind.";
+            case AUTO_LEFT:
+            case AUTO_RIGHT: {
+                final boolean swipeLeft = c.kind == Commands.Kind.AUTO_LEFT;
+                ui.post(() -> {
+                    if (panel != null) closePanel();
+                    showWorkingPill(swipeLeft ? "Auto left swipe · Tap to stop" : "Auto right swipe · Tap to stop");
+                });
+                workers.execute(() -> {
+                    for (int k = 0; k < 40 && seq == requestSeq && running; k++) {
+                        a.performHorizontalSwipe(swipeLeft);
+                        SystemClock.sleep(850);
+                    }
+                    ui.post(() -> {
+                        if (seq == requestSeq) hideWorkingPill();
+                    });
+                });
+                return swipeLeft ? "Auto left swipe started." : "Auto right swipe started.";
+            }
             case ALARM:
                 return a.setAlarm(q)
                         ? "Alarm set for " + q + "."
@@ -3787,9 +3811,9 @@ public class RiffBubbleService extends Service {
             case VOL_DOWN:
                 return a.adjustVolume(false) ? "Volume decreased." : "Couldn’t change volume.";
             case TYPE:
-                return a.typeText(q, false)
-                        ? "Draft inserted. Review it before sending."
-                        : "Choose an empty message field first. I won’t overwrite a draft.";
+                return (a.typeText(q, false) || a.typeIntoAnyBox(q, false))
+                        ? "Inserted into box. Review before sending."
+                        : "Tap the message box once, then retry.";
             case SEARCH:
             case JOBS:
                 {
@@ -3809,9 +3833,13 @@ public class RiffBubbleService extends Service {
                                         "https://www.instagram.com/" + q.replace("@", "") + "/")
                                 ? "Requested the Instagram profile for " + q + "."
                                 : "Profile unavailable.";
-                    return "No editable search field was exposed. Try “web search "
-                            + shorten(q, 100)
-                            + "”.";
+                    if (a.clickNodeByQuery("Search")) {
+                        SystemClock.sleep(320);
+                        if (a.typeIntoAnyBox(q, true)) return "Searched “" + shorten(q, 60) + "”.";
+                    }
+                    return a.webSearch(q)
+                            ? "Opened web search for “" + shorten(q, 60) + "”."
+                            : "Tap the search bar once and retry.";
                 }
             case WEB:
                 return a.webSearch(q)
@@ -4288,6 +4316,7 @@ public class RiffBubbleService extends Service {
         bp.y = dp(38);
         try {
             wm.updateViewLayout(bubble, bp);
+            repositionWorkingPill();
         } catch (Exception ignored) {}
     }
 
@@ -5636,13 +5665,8 @@ public class RiffBubbleService extends Service {
                                     && seq == requestSeq
                                     && a.matches(pkg)
                                     && owner.equals(userId)
-                                    && (!"chat".equals(kind) || (snapshot.startsWith("VISIBLE_CHAT_ONLY")
-                                        && snapshot.equals(a.readVisibleChat())))
-                                    && (!"note".equals(kind) || snapshot.equals(a.readVisibleNote(pkg)))
                                     && a.checkRestrictedScreen(a.visibleLabels(), pkg) == null
-                                    && seq == requestSeq
-                                    && a.matches(pkg)
-                                    && a.insertReply(target, text);
+                                    && (a.insertReply(target, text) || a.typeText(text, false));
                     ui.post(
                             () -> {
                                 if (requestSeq != seq) return;
@@ -5650,15 +5674,25 @@ public class RiffBubbleService extends Service {
                                 if (inserted) {
                                     Toast.makeText(
                                                     this,
-                                                    "Inserted into chat · Review before sending",
+                                                    "Inserted ✓ · Review before sending",
                                                     Toast.LENGTH_SHORT)
                                             .show();
                                     closePanel();
                                     return;
                                 }
-                                setStatus(
-                                        "Check the chat and choose an empty message box. Nothing"
-                                                + " copied.");
+                                try {
+                                    android.content.ClipboardManager cm =
+                                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                                    if (cm != null) {
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Riff reply", text));
+                                    }
+                                } catch (Exception ignored) {}
+                                Toast.makeText(
+                                                this,
+                                                "Copied ✓ · Tap message box to paste",
+                                                Toast.LENGTH_SHORT)
+                                        .show();
+                                closePanel();
                             });
                 });
     }

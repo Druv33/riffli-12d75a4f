@@ -88,6 +88,7 @@ public class MainActivity extends BridgeActivity {
         readShare(getIntent());
         readAuth(getIntent());
         handleOpenPathIntent(getIntent());
+        getWindow().getDecorView().postDelayed(this::requestStartupPermissions, 650);
 
         // Navigate back inside the app's tabs/pages instead of immediately exiting to phone home screen
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -106,6 +107,47 @@ public class MainActivity extends BridgeActivity {
                 setEnabled(true);
             }
         });
+    }
+
+    private static final int REQ_STARTUP_PERMS = 9041;
+
+    private void requestStartupPermissions() {
+        try {
+            java.util.List<String> needed = new java.util.ArrayList<>();
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS);
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.RECORD_AUDIO);
+            } else {
+                getSharedPreferences("riff", MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("voiceConsent3", true)
+                        .apply();
+            }
+            if (!needed.isEmpty()) {
+                requestPermissions(needed.toArray(new String[0]), REQ_STARTUP_PERMS);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STARTUP_PERMS && permissions != null && grantResults != null) {
+            for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
+                if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])
+                        && grantResults[i] == PackageManager.PERMISSION_GRANTED) {
+                    getSharedPreferences("riff", MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("voiceConsent3", true)
+                            .apply();
+                }
+            }
+        }
     }
 
     private boolean photoHeader;

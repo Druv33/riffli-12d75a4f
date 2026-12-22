@@ -44,6 +44,8 @@ final class Commands {
         MUTE,
         SKIP_FWD,
         SKIP_BACK,
+        AUTO_LEFT,
+        AUTO_RIGHT,
         VOL_UP,
         VOL_DOWN,
         TAP,
@@ -264,9 +266,13 @@ final class Commands {
         if (q.matches(
                 "(?:thoda )?scroll(?: up| top)|(?:thoda )?(?:uper|upar)(?: scroll)?(?: kar| karo| jao)?|swipe down|previous(?:"
                     + " (?:reel|short|video|page))?|ऊपर जाओ|ઉપર જાઓ")) return cmd(Kind.PREV);
-        if (q.matches("(swipe left|left swipe)( karo| kar do)?|pass|nope|dislike"))
+        if (q.matches(".*(jab tak|keep|auto|continuous|lagatar).*(left swipe|swipe left).*|.*(left swipe|swipe left).*(karte raho|karna|chalu).*"))
+            return cmd(Kind.AUTO_LEFT);
+        if (q.matches(".*(jab tak|keep|auto|continuous|lagatar).*(right swipe|swipe right).*|.*(right swipe|swipe right).*(karte raho|karna|chalu).*"))
+            return cmd(Kind.AUTO_RIGHT);
+        if (q.matches("(?:swipe left|left swipe)(?: (?:kar|karo|kar do|karna|करो|कर|करना))?|pass|nope|dislike|लेफ्ट स्वाइप(?: करो)?"))
             return cmd(Kind.LEFT);
-        if (q.matches("(swipe right|right swipe)( karo| kar do)?|like this( profile)?"))
+        if (q.matches("(?:swipe right|right swipe)(?: (?:kar|karo|kar do|karna|करो|कर|करना))?|like this(?: profile)?|राइट स्वाइप(?: करो)?"))
             return cmd(Kind.RIGHT);
         if (q.matches("(go )?back|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
         if (q.matches(

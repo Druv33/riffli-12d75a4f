@@ -47,8 +47,8 @@ const ok = (v: unknown) => Response.json(v, { headers: { "Cache-Control": "no-st
 export function bubbleProtocol() {
   return ok({
     product: "riffli",
-    protocol: 29,
-    version: "3.0.13",
+    protocol: 30,
+    version: "3.0.14",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email", "skydive"],
   });
 }

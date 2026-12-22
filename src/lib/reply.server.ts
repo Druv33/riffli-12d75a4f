@@ -552,14 +552,8 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
         failure = "The Gemini quota is busy. Try again later.";
         break;
       }
-      if (
-        status === 50301 ||
-        status === 401 ||
-        status === 403 ||
-        status === 400 ||
-        status === 404
-      ) {
-        failure = "The AI connection needs attention. Please try again after setup.";
+      if (status === 50301) {
+        failure = "AI service is waking up. Please tap Try again.";
         break;
       }
     }

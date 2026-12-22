@@ -140,7 +140,7 @@ final class Commands {
                 "show commands|what can you do[?]?|help|command list|how to use riff|commands"
                         + " dikhao")) return cmd(Kind.HELP);
         if (TaskPlan.parse(q) != null
-                && !q.matches(".*\b(play|reel|reels|short|shorts|post|comment|like|share|analyze|analyse|make|write|create|banao|likho|send|bhejo|filter|apply|swipe|edit)\b.*"))
+                && !q.matches(".*\\b(play|reel|reels|short|shorts|post|comment|like|share|analyze|analyse|make|write|create|banao|likho|send|bhejo|filter|apply|swipe|edit)\\b.*"))
             return new Commands(Kind.PLAN, q);
         if (q.matches(
                 ".*(?:draft (?:a )?reply|reply draft|first post|top post|pehli post|पहली"
@@ -385,9 +385,9 @@ final class Commands {
                             .trim();
             boolean isMultiStep =
                     uniqueUrl(raw) == null
-                            && (target.split("\s+").length > 3
+                            && (target.split("\\s+").length > 3
                                     || target.matches(
-                                            ".*\b(and|aur|karke|pe|me|mein|search|play|post|make|write|send|banao|likho|bhejo|comment|like|share|swipe|edit|call|delete|find|dhundo)\b.*"));
+                                            ".*\\b(and|aur|karke|pe|me|mein|search|play|post|make|write|send|banao|likho|bhejo|comment|like|share|swipe|edit|call|delete|find|dhundo)\\b.*"));
             if (!isMultiStep && !target.isEmpty()) {
                 return new Commands(Kind.OPEN, target);
             }

@@ -22,7 +22,6 @@ function NativeAuth() {
     setError("");
     const query = new URLSearchParams(location.search),
       hash = new URLSearchParams(location.hash.slice(1));
-    history.replaceState(history.state, "", "/auth/native");
     try {
       const pair = query.has("publicKey") ? await acceptPair(query) : getPair();
       retryable(!!pair);
@@ -35,6 +34,10 @@ function NativeAuth() {
       if (!pair) {
         // Android 3.0.2 still holds its own PKCE verifier. No token fragments.
         if (hash.size) throw new Error();
+        if (!query.has("code")) {
+          location.replace("riffli://auth#retry=1");
+          return;
+        }
         dest = nativeReturn(query.toString());
       } else {
         const { url, key } = publicConfig();
@@ -92,6 +95,9 @@ function NativeAuth() {
         }
         clearPair();
       }
+      try {
+        history.replaceState(history.state, "", "/auth/native");
+      } catch {}
       setLink(dest);
       location.replace(dest);
     } catch {

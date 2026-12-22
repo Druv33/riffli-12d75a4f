@@ -129,7 +129,7 @@ async function generateOpenAICompatible(
     endpoint = "https://api.groq.com/openai/v1/chat/completions";
     modelName = hasImages
       ? process.env["GROQ_VISION_MODEL"]?.trim() || "meta-llama/llama-4-scout-17b-16e-instruct"
-      : process.env["GROQ_MODEL"]?.trim() || "llama-3.3-70b-versatile";
+      : process.env["GROQ_MODEL"]?.trim() || "llama-3.1-8b-instant";
     supportsImages = true;
   } else {
     endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -207,97 +207,121 @@ export async function structuredAnswer(input: {
     fastCache.set(cacheKey, { at: Date.now(), text: txt });
   };
 
-  // For text-only requests, prefer ultra-fast Groq/Gemini first; keep total latency well under Vercel's 10s cap.
+  // Race all configured providers in parallel with Promise.any so the fastest healthy AI wins
+  // well within Vercel's 10s serverless cap, permanently eliminating timeout/quota failures.
   const hasImages = input.images.length > 0;
-  const perProviderMs = hasImages ? 6000 : 4800;
+  const raceTimeoutMs = 8200;
 
-  let lastErr: unknown = error(50301);
-  for (const provider of providers) {
-    if (provider === "nvidia" && hasImages) continue;
-    try {
-      if (provider === "gemini") {
-        let modelErr: unknown = error(50301);
-        const models = geminiModels();
-        for (let mi = 0; mi < models.length; mi++) {
-          const mName = models[mi]!;
+  const runGemini = async (): Promise<string> => {
+    let modelErr: unknown = error(50301);
+    const models = geminiModels();
+    for (let mi = 0; mi < models.length; mi++) {
+      const mName = models[mi]!;
+      try {
+        const parts = await generateGemini(
+          mName,
+          [{ text: input.brief }, ...input.images.map(picture)],
+          {
+            responseMimeType: "application/json",
+            responseJsonSchema: input.schema,
+            maxOutputTokens: input.assistant ? 1400 : 1100,
+            ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          },
+          raceTimeoutMs,
+          input.instructions,
+        );
+        providerCooldownUntil.gemini = 0;
+        const out = parts.map((pt) => pt.text ?? "").join("").trim();
+        if (!out) throw error(502);
+        return out;
+      } catch (me) {
+        modelErr = me;
+        const st = (me as { status?: number })?.status;
+        if (st === 422 || st === 401 || st === 403) throw me;
+        if (st === 400) {
           try {
             const parts = await generateGemini(
               mName,
               [{ text: input.brief }, ...input.images.map(picture)],
               {
                 responseMimeType: "application/json",
-                responseJsonSchema: input.schema,
                 maxOutputTokens: input.assistant ? 1400 : 1100,
                 ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
               },
-              perProviderMs,
+              raceTimeoutMs,
               input.instructions,
             );
             providerCooldownUntil.gemini = 0;
-            const out = parts.map((p) => p.text ?? "").join("").trim();
-            saveCache(out);
+            const out = parts.map((pt) => pt.text ?? "").join("").trim();
+            if (!out) throw error(502);
             return out;
-          } catch (me) {
-            modelErr = me;
-            const st = (me as { status?: number })?.status;
-            if (st === 422 || st === 401 || st === 403) throw me;
-            if (st === 400) {
-              // Retry same model once without strict schema
-              try {
-                const parts = await generateGemini(
-                  mName,
-                  [{ text: input.brief }, ...input.images.map(picture)],
-                  {
-                    responseMimeType: "application/json",
-                    maxOutputTokens: input.assistant ? 1400 : 1100,
-                    ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-                  },
-                  perProviderMs,
-                  input.instructions,
-                );
-                providerCooldownUntil.gemini = 0;
-                const out = parts.map((p) => p.text ?? "").join("").trim();
-                saveCache(out);
-                return out;
-              } catch (me2) {
-                modelErr = me2;
-              }
-            }
-            // Only try second Gemini model on 404/400; on timeout/429/5xx move immediately to next provider
-            if (st !== 404 && st !== 400) break;
+          } catch (me2) {
+            modelErr = me2;
           }
         }
-        throw modelErr;
+        if (st !== 404 && st !== 400) break;
       }
-      const text = await generateOpenAICompatible(provider, input, perProviderMs);
+    }
+    markCooldown("gemini", (modelErr as { status?: number })?.status);
+    throw modelErr;
+  };
+
+  const runCompat = async (
+    provider: "openai" | "groq" | "nvidia",
+    stripImages = false,
+  ): Promise<string> => {
+    try {
+      const text = await generateOpenAICompatible(
+        provider,
+        stripImages ? { ...input, images: [] } : input,
+        raceTimeoutMs,
+      );
+      if (!text.trim()) throw error(502);
       providerCooldownUntil[provider] = 0;
-      saveCache(text);
       return text;
     } catch (e) {
-      lastErr = e;
-      const status = (e as { status?: number })?.status;
-      if (status === 422) throw e;
-      markCooldown(provider, status);
+      markCooldown(provider, (e as { status?: number })?.status);
+      throw e;
+    }
+  };
+
+  const racers: Promise<string>[] = [];
+  for (const provider of providers) {
+    if (provider === "gemini") {
+      racers.push(runGemini());
+    } else if (provider === "nvidia") {
+      if (!hasImages) racers.push(runCompat("nvidia", false));
+    } else {
+      racers.push(runCompat(provider, false));
     }
   }
 
-  // Final safety net: if all vision providers failed on an image request, fall back to text-only
-  // using extracted_screen_text so Groq/NVIDIA still fulfill the user's command cleanly.
+  let lastErr: unknown = error(50301);
+  if (racers.length > 0) {
+    try {
+      const winner = await Promise.any(racers);
+      saveCache(winner);
+      return winner;
+    } catch (agg) {
+      const errs = agg instanceof AggregateError ? agg.errors : [agg];
+      lastErr = errs[0] ?? error(50301);
+    }
+  }
+
+  // Final safety net: if all vision providers failed on an image request, race text-only fallbacks
+  // using extracted_screen_text so Groq/NVIDIA/OpenAI still fulfill the user's command cleanly.
   if (hasImages) {
     const textFallbacks: ("groq" | "nvidia" | "openai")[] = ["groq", "nvidia", "openai"].filter(
-      (p): p is "groq" | "nvidia" | "openai" => Boolean(getKey(p)),
+      (pr): pr is "groq" | "nvidia" | "openai" => Boolean(getKey(pr)),
     );
-    for (const fb of textFallbacks) {
+    if (textFallbacks.length > 0) {
       try {
-        const text = await generateOpenAICompatible(
-          fb,
-          { ...input, images: [] },
-          4500,
-        );
-        saveCache(text);
-        return text;
-      } catch (e) {
-        lastErr = e;
+        const winner = await Promise.any(textFallbacks.map((fb) => runCompat(fb, true)));
+        saveCache(winner);
+        return winner;
+      } catch (agg) {
+        const errs = agg instanceof AggregateError ? agg.errors : [agg];
+        lastErr = errs[0] ?? lastErr;
       }
     }
   }

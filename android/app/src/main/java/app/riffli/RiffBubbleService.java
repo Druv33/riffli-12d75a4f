@@ -287,6 +287,15 @@ public class RiffBubbleService extends Service {
         boolean changed = bubbleAssistantTheme != assistant;
         bubbleAssistantTheme = assistant;
         int art = assistant ? R.drawable.riff_arrow : R.drawable.riff_bloom;
+        if (!assistant && listeningPill) hideWorkingPill();
+        if (assistant && visible && !HandsFreeService.active && cachedCredits != 0 && running
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", false)) {
+            try {
+                startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+            } catch (RuntimeException ignored) {}
+        }
         if (bubble != null) {
             bubble.setImageResource(art);
             bubble.setBackground(null);
@@ -358,7 +367,7 @@ public class RiffBubbleService extends Service {
                 bubble.setScaleY(1f);
             }
 
-            if (!HandsFreeService.active && cachedCredits != 0 && running
+            if (bubbleAssistantTheme && !HandsFreeService.active && cachedCredits != 0 && running
                     && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                             == android.content.pm.PackageManager.PERMISSION_GRANTED
                     && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", false)) {
@@ -1522,6 +1531,7 @@ public class RiffBubbleService extends Service {
         if (panel != null
                 || counter != null
                 || taskInProgress
+                || !bubbleAssistantTheme
                 || !voiceAllowed()
                 || !HandsFreeService.active
                 || state.startsWith("Voice off")
@@ -1557,10 +1567,7 @@ public class RiffBubbleService extends Service {
         liveDot.setContentDescription(cachedCredits < 0 ? "Checking credits" : cachedCredits + " credits left");
         liveDot.setVisibility(bubbleAssistantTheme ? View.VISIBLE : View.GONE);
         if (micButton != null) {
-            micButton.setVisibility(View.VISIBLE);
-            micButton.setImageResource(android.R.drawable.ic_btn_speak_now);
-            micButton.setColorFilter(HandsFreeService.active ? 0xFF177557 : 0xFF7B4633);
-            micButton.setContentDescription(HandsFreeService.active ? "Stop mic" : "Start mic");
+            micButton.setVisibility(View.GONE);
         }
         if(moreButton!=null) moreButton.setVisibility(View.GONE);
     }
@@ -1989,8 +1996,19 @@ public class RiffBubbleService extends Service {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
-        if (!assistant) restoreDrafts();
-        else restoreAssistant();
+        if (!assistant) {
+            restoreDrafts();
+        } else {
+            if (!HandsFreeService.active && cachedCredits != 0 && running
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", true).apply();
+                try {
+                    startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                } catch (RuntimeException ignored) {}
+            }
+            restoreAssistant();
+        }
     }
 
     private volatile String frameAccount = "", framePackage = "";
@@ -4354,7 +4372,7 @@ public class RiffBubbleService extends Service {
         });
         micButton.setOnLongClickListener(v->{stopVoice();ui.postDelayed(this::dictate,320);return true;});
         micButton.setImageResource(android.R.drawable.ic_btn_speak_now);
-        micButton.setVisibility(View.VISIBLE);
+        micButton.setVisibility(View.GONE);
         inputRow.addView(micButton,new LinearLayout.LayoutParams(dp(36),dp(40)));
         voiceBadge(HandsFreeService.state);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(40), dp(38));

@@ -549,7 +549,7 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
         break;
       }
       if (status === 429) {
-        failure = "The Gemini quota is busy. Try again later.";
+        failure = "AI is momentarily busy. Tap Try again.";
         break;
       }
       if (status === 50301) {

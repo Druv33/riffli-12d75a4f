@@ -1557,7 +1557,10 @@ public class RiffBubbleService extends Service {
         liveDot.setContentDescription(cachedCredits < 0 ? "Checking credits" : cachedCredits + " credits left");
         liveDot.setVisibility(bubbleAssistantTheme ? View.VISIBLE : View.GONE);
         if (micButton != null) {
-            micButton.setVisibility(View.GONE);
+            micButton.setVisibility(View.VISIBLE);
+            micButton.setImageResource(android.R.drawable.ic_btn_speak_now);
+            micButton.setColorFilter(HandsFreeService.active ? 0xFF177557 : 0xFF7B4633);
+            micButton.setContentDescription(HandsFreeService.active ? "Stop mic" : "Start mic");
         }
         if(moreButton!=null) moreButton.setVisibility(View.GONE);
     }
@@ -3055,14 +3058,21 @@ public class RiffBubbleService extends Service {
         stage(seq, (guided ? "2/4" : "2/3") + " · Searching");
         String report =
                 follow ? "Entered search · " + spec.query : a.search(spec.query, dest, live);
+        if (report == null && !follow && live.getAsBoolean()) {
+            // Self-heal: if currently inside a sub-screen (e.g. Reels/full video), press Back and retry Search!
+            stage(seq, "Finding Search…");
+            a.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            SystemClock.sleep(520);
+            if (live.getAsBoolean() && a.matches(dest)) {
+                report = a.search(spec.query, dest, live);
+            }
+        }
         if (!follow) rememberQuery(dest, spec.query, report, seq);
         if (!live.getAsBoolean()) return;
         if (report == null) {
             finishPlan(
                     seq,
-                    "I couldn’t verify a search field in "
-                            + title
-                            + ". Select the search box and ask again.");
+                    "Tap the Search tab in " + title + " and try again.");
             return;
         }
         boolean searched = report.matches("^(Entered|Submitted).*");
@@ -4012,6 +4022,7 @@ public class RiffBubbleService extends Service {
         panelMascot = new ImageView(this);
         panelMascot.setImageResource(
                 "assistant".equals(activeMode) ? R.drawable.riff_arrow : R.drawable.riff_bloom);
+        panelMascot.setVisibility(View.GONE);
         top.addView(panelMascot, new LinearLayout.LayoutParams(dp(29), dp(29)));
 
         LinearLayout modeWrap = new LinearLayout(this);
@@ -4259,12 +4270,29 @@ public class RiffBubbleService extends Service {
         micButton.setPadding(dp(8),dp(8),dp(6),dp(8));
         micButton.setBackgroundColor(Color.TRANSPARENT);
         micButton.setOnClickListener(v->{
-            if(HandsFreeService.active) stopVoice();
-            else if(attachment!=null) dictate();
-            else offerVoice(true);
+            if (HandsFreeService.active) {
+                getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", false).apply();
+                stopVoice();
+                voiceBadge("Voice paused");
+            } else if (attachment != null) {
+                dictate();
+            } else {
+                getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", true).apply();
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        && cachedCredits != 0 && running) {
+                    try {
+                        startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                        voiceBadge("Listening");
+                        return;
+                    } catch (RuntimeException ignored) {}
+                }
+                offerVoice(true);
+            }
         });
         micButton.setOnLongClickListener(v->{stopVoice();ui.postDelayed(this::dictate,320);return true;});
-        micButton.setVisibility(View.GONE);
+        micButton.setImageResource(android.R.drawable.ic_btn_speak_now);
+        micButton.setVisibility(View.VISIBLE);
         inputRow.addView(micButton,new LinearLayout.LayoutParams(dp(36),dp(40)));
         voiceBadge(HandsFreeService.state);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(40), dp(38));

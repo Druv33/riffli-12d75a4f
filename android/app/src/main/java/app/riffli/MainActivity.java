@@ -108,27 +108,31 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private static final int REQ_STARTUP_PERMS = 9041;
+    private static final int REQ_NOTIF_PERM = 9041;
+    private static final int REQ_MIC_PERM = 9042;
 
     void requestPostLoginPermissions() {
         try {
-            java.util.List<String> needed = new java.util.ArrayList<>();
             if (android.os.Build.VERSION.SDK_INT >= 33
                     && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                             != PackageManager.PERMISSION_GRANTED) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS);
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+                return;
             }
+            requestMicAfterNotification();
+        } catch (Exception ignored) {}
+    }
+
+    private void requestMicAfterNotification() {
+        try {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
-                needed.add(Manifest.permission.RECORD_AUDIO);
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERM);
             } else {
                 getSharedPreferences("riff", MODE_PRIVATE)
                         .edit()
                         .putBoolean("voiceConsent3", true)
                         .apply();
-            }
-            if (!needed.isEmpty()) {
-                requestPermissions(needed.toArray(new String[0]), REQ_STARTUP_PERMS);
             }
         } catch (Exception ignored) {}
     }
@@ -136,7 +140,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_STARTUP_PERMS && permissions != null && grantResults != null) {
+        if (requestCode == REQ_NOTIF_PERM) {
+            getWindow().getDecorView().postDelayed(this::requestMicAfterNotification, 220);
+        } else if (requestCode == REQ_MIC_PERM && permissions != null && grantResults != null) {
             for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
                 if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])
                         && grantResults[i] == PackageManager.PERMISSION_GRANTED) {

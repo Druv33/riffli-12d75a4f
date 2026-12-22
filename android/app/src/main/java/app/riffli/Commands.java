@@ -139,7 +139,9 @@ final class Commands {
         if (q.matches(
                 "show commands|what can you do[?]?|help|command list|how to use riff|commands"
                         + " dikhao")) return cmd(Kind.HELP);
-        if (TaskPlan.parse(q) != null) return new Commands(Kind.PLAN, q);
+        if (TaskPlan.parse(q) != null
+                && !q.matches(".*\b(play|reel|reels|short|shorts|post|comment|like|share|analyze|analyse|make|write|create|banao|likho|send|bhejo|filter|apply|swipe|edit)\b.*"))
+            return new Commands(Kind.PLAN, q);
         if (q.matches(
                 ".*(?:draft (?:a )?reply|reply draft|first post|top post|pehli post|पहली"
                     + " पोस्ट|रिप्लाई ड्राफ्ट).*"))
@@ -372,14 +374,23 @@ final class Commands {
                     q.replaceFirst("^(search|find|खोजो) (for )?", "")
                             .replaceFirst(" search (karo|kar do)$", "")
                             .replaceFirst(" ((on|in) )?(instagram|insta|youtube)( id)?$", ""));
-        if (q.matches("(open|launch|start) .+|.+ (kholo|khol do|open|open karo|open kar do|खोलो)"))
-            return new Commands(
-                    Kind.OPEN,
+        if (q.matches("(open|launch|start) .+|.+ (kholo|khol do|open|open karo|open kar do|खोलो)")) {
+            String target =
                     (uniqueUrl(raw) != null ? uniqueUrl(raw) : q)
                             .replaceFirst("^(open|launch|start) ", "")
                             .replaceFirst(" (kholo|khol do|open|open karo|open kar do|खोलो)$", "")
                             .replace("इंस्टाग्राम", "instagram")
-                            .replace("यूट्यूब", "youtube"));
+                            .replace("यूट्यूब", "youtube")
+                            .trim();
+            boolean isMultiStep =
+                    uniqueUrl(raw) == null
+                            && (target.split("\s+").length > 3
+                                    || target.matches(
+                                            ".*\b(and|aur|karke|pe|me|mein|search|play|post|make|write|send|banao|likho|bhejo|comment|like|share|swipe|edit|call|delete|find|dhundo)\b.*"));
+            if (!isMultiStep && !target.isEmpty()) {
+                return new Commands(Kind.OPEN, target);
+            }
+        }
         return new Commands(Kind.ASK, raw);
     }
 

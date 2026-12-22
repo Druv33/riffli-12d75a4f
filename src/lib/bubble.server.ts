@@ -29,7 +29,7 @@ const task = z.object({
   directness: z.number().min(1).max(5).optional(),
   playfulness: z.number().min(1).max(5).optional(),
   previousSteps: z.string().max(1200).optional(),
-  stepNumber: z.number().int().min(1).max(8).optional(),
+  stepNumber: z.number().int().min(1).max(15).optional(),
 });
 const fail = (status: number, error: string, errorCode = "GENERATION_FAILED", extra = {}) =>
   Response.json(
@@ -47,8 +47,8 @@ const ok = (v: unknown) => Response.json(v, { headers: { "Cache-Control": "no-st
 export function bubbleProtocol() {
   return ok({
     product: "riffli",
-    protocol: 28,
-    version: "3.0.12",
+    protocol: 29,
+    version: "3.0.13",
     features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email", "skydive"],
   });
 }
@@ -302,8 +302,8 @@ export async function handleBubble(request: Request) {
   const baseCost = d.draftKind
     ? 2
     : computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
-  // Autonomous Skydive fair metering: charge on step 1, +1 credit on deep step 5, free on steps 2-4 & 6-8.
-  const cost = stepNumber === 1 ? baseCost : stepNumber === 5 ? 1 : 0;
+  // Autonomous Skydive fair metering: charge on step 1, +1 credit on step 6 & step 11; intermediate steps free.
+  const cost = stepNumber === 1 ? baseCost : (stepNumber === 6 || stepNumber === 11) ? 1 : 0;
   const ref = userId + ":" + crypto.randomUUID();
   let balance: number;
   if (cost > 0) {
@@ -385,8 +385,11 @@ export async function handleBubble(request: Request) {
         assistant &&
         !d.draftKind &&
         Boolean(result.continueLoop) &&
-        stepNumber < 8 &&
+        stepNumber < 15 &&
         outActions.length > 0,
+      confirmRequired:
+        assistant && !d.draftKind && Boolean(result.confirmRequired) && outActions.length > 0,
+      confirmReason: assistant && !d.draftKind ? (result.confirmReason || "") : "",
       creditsUsed: cost,
       creditsRemaining: balance,
     });

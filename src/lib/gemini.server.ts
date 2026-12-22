@@ -134,8 +134,9 @@ async function generateOpenAICompatible(
     supportsImages = false;
   }
 
-  const schemaReminder =
-    '\nReturn ONLY valid JSON matching: {"language":string,"script":string,"meaning":string,"summary":string,"detectedTone":string,"detectedMood":string,"nextStep":string,"memoryNote":"","blocked":boolean,"suggestions":[{"label":string,"text":string}]}.';
+  const schemaReminder = input.assistant
+    ? '\nReturn ONLY valid JSON matching: {"blocked":boolean,"continueLoop":boolean,"confirmRequired":boolean,"confirmReason":string,"suggestions":[{"label":string,"text":string}],"actions":[{"type":string,"text":string,"x":number,"y":number,"x2":number,"y2":number,"direction":string,"submit":boolean}]}.'
+    : '\nReturn ONLY valid JSON matching: {"language":string,"script":string,"meaning":string,"summary":string,"detectedTone":string,"detectedMood":string,"nextStep":string,"memoryNote":"","blocked":boolean,"suggestions":[{"label":string,"text":string}]}.';
 
   const userContent: unknown =
     hasImages && supportsImages

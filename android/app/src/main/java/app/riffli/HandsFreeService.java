@@ -194,7 +194,6 @@ public final class HandsFreeService extends Service {
 
     private boolean currentTurn() {
         return !ending && unlocked() && sessionOwner.equals(RiffBubbleService.userId)
-                && RiffAccessibilityService.enabledWindow
                 && RiffBubbleService.voiceAllowed();
     }
 
@@ -250,80 +249,96 @@ public final class HandsFreeService extends Service {
         AcousticEchoCanceler echo=null;
         NoiseSuppressor noise=null;
         byte[] frame=new byte[3200], lead=new byte[3200];
+        new Thread(this::loadShortWords, "Riff-short-commands").start();
         try {
-            new Thread(this::loadShortWords, "Riff-short-commands").start();
-            long deadline = SystemClock.elapsedRealtime() + 95000;
-            while (!ending && unlocked() && RiffBubbleService.waitingForVoiceSetup()
-                    && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100);
-            if (!currentTurn()) { shutdown("Voice stopped"); releaseShortWords(); return; }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            shutdown("Voice stopped");
-            releaseShortWords();
-            return;
-        }
-        try (SpeechFocus focus=new SpeechFocus(this)) {
-            if (!currentTurn()) return;
-            if (!focus.usable()) { shutdown("Pause playback, then tap the mic."); return; }
-            int size=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
-            mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
-                    AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(size*2,32768));
-            recording=mic;
-            try {
-                if (AcousticEchoCanceler.isAvailable()) echo=AcousticEchoCanceler.create(mic.getAudioSessionId());
-                if (echo!=null) echo.setEnabled(true);
-                if (NoiseSuppressor.isAvailable()) noise=NoiseSuppressor.create(mic.getAudioSessionId());
-                if (noise!=null) noise.setEnabled(true);
-            } catch(RuntimeException unsupported) {}
-            mic.startRecording();
-            if (mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IOException();
-            status("Listening");
-            VoiceRules.Turn turn=new VoiceRules.Turn();
-            ByteArrayOutputStream clip=new ByteArrayOutputStream();
-            int leadSize=0;
-            String clipPackage = "";
-            boolean interruptOnly = false;
-            while(currentTurn() && focus.usable()) {
-                int n=mic.read(frame,0,frame.length);
-                if(n<=0)throw new IOException();
-                if (!currentTurn() || !focus.usable()) break;
-                String activePkg = RiffAccessibilityService.lastPackage;
-                if (activePkg == null || activePkg.isEmpty() || !activePkg.equals(clipPackage)) {
-                    clip.reset(); leadSize=0; turn=new VoiceRules.Turn(); clipPackage=activePkg;
+            while (!ending && RiffBubbleService.running) {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    shutdown("Mic permission needed");
+                    return;
+                }
+                if (!currentTurn()) {
+                    status(unlocked() ? "Paused · Waiting for bubble" : "Paused · Unlock to resume");
+                    Thread.sleep(unlocked() ? 350 : 1200);
                     continue;
                 }
-                if (clip.size() == 0) interruptOnly = !RiffBubbleService.readyForUtterance();
-                if (!RiffBubbleService.readyForUtterance()) interruptOnly = true;
-                int rms=VoiceRules.volume(frame,n);
-                if (clip.size()==0 && rms<380) {
-                    System.arraycopy(frame,0,lead,0,n); leadSize=n; continue;
-                }
-                if (clip.size()==0 && leadSize>0) clip.write(lead,0,leadSize);
-                clip.write(frame,0,n);
-                boolean done=turn.completed(rms);
-                if (done || turn.tooLong() || (!turn.speaking() && rms<380)) {
-                    if(done && currentTurn() && focus.usable()) {
-                        byte[] bytes=clip.toByteArray();
-                        try {
-                            String direct = fastCommand(bytes);
-                            if (direct != null && direct.startsWith("stop"))
-                                RiffBubbleService.heard(activePkg, direct, null);
-                            else if (!interruptOnly && RiffBubbleService.readyForUtterance())
-                                RiffBubbleService.heard(activePkg, direct, direct == null ? VoiceRules.wav(bytes,0) : null);
-                        } finally { java.util.Arrays.fill(bytes,(byte)0); }
-                    } else if(turn.tooLong()) status("Use a shorter voice command");
-                    clip.reset(); turn=new VoiceRules.Turn(); leadSize=0;
+                mic = null;
+                echo = null;
+                noise = null;
+                try (SpeechFocus focus = new SpeechFocus(this)) {
+                    if (!currentTurn() || !focus.usable()) {
+                        status("Mic paused · Resuming automatically");
+                        Thread.sleep(500);
+                        continue;
+                    }
+                    int size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                    mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(size * 2, 32768));
+                    if (mic.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException();
+                    recording = mic;
+                    try {
+                        if (AcousticEchoCanceler.isAvailable()) echo = AcousticEchoCanceler.create(mic.getAudioSessionId());
+                        if (echo != null) echo.setEnabled(true);
+                        if (NoiseSuppressor.isAvailable()) noise = NoiseSuppressor.create(mic.getAudioSessionId());
+                        if (noise != null) noise.setEnabled(true);
+                    } catch (RuntimeException unsupported) {}
+                    mic.startRecording();
+                    if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException();
+                    status("Listening");
+                    VoiceRules.Turn turn = new VoiceRules.Turn();
+                    ByteArrayOutputStream clip = new ByteArrayOutputStream();
+                    int leadSize = 0;
+                    String clipPackage = "";
+                    boolean interruptOnly = false;
+                    while (currentTurn() && focus.usable()) {
+                        int n = mic.read(frame, 0, frame.length);
+                        if (n <= 0) throw new IOException();
+                        if (!currentTurn() || !focus.usable()) break;
+                        String activePkg = RiffAccessibilityService.lastPackage;
+                        if (activePkg == null) activePkg = "";
+                        if (!activePkg.equals(clipPackage)) {
+                            clip.reset(); leadSize = 0; turn = new VoiceRules.Turn(); clipPackage = activePkg;
+                            continue;
+                        }
+                        if (clip.size() == 0) interruptOnly = !RiffBubbleService.readyForUtterance();
+                        if (!RiffBubbleService.readyForUtterance()) interruptOnly = true;
+                        int rms = VoiceRules.volume(frame, n);
+                        if (clip.size() == 0 && rms < 380) {
+                            System.arraycopy(frame, 0, lead, 0, n); leadSize = n; continue;
+                        }
+                        if (clip.size() == 0 && leadSize > 0) clip.write(lead, 0, leadSize);
+                        clip.write(frame, 0, n);
+                        boolean done = turn.completed(rms);
+                        if (done || turn.tooLong() || (!turn.speaking() && rms < 380)) {
+                            if (done && currentTurn() && focus.usable()) {
+                                byte[] bytes = clip.toByteArray();
+                                try {
+                                    String direct = fastCommand(bytes);
+                                    if (direct != null && direct.startsWith("stop"))
+                                        RiffBubbleService.heard(activePkg, direct, null);
+                                    else if (!interruptOnly && RiffBubbleService.readyForUtterance())
+                                        RiffBubbleService.heard(activePkg, direct, direct == null ? VoiceRules.wav(bytes, 0) : null);
+                                } finally { java.util.Arrays.fill(bytes, (byte) 0); }
+                            } else if (turn.tooLong()) status("Use a shorter voice command");
+                            clip.reset(); turn = new VoiceRules.Turn(); leadSize = 0;
+                        }
+                    }
+                } catch (Exception transientErr) {
+                    if (ending || !RiffBubbleService.running) break;
+                    status("Mic busy · Retrying automatically");
+                    try { Thread.sleep(650); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                } finally {
+                    recording = null;
+                    if (echo != null) try { echo.release(); } catch (Exception ignored) {}
+                    if (noise != null) try { noise.release(); } catch (Exception ignored) {}
+                    if (mic != null) try { mic.release(); } catch (Exception ignored) {}
                 }
             }
-        } catch(Exception error) {
-            shutdown("Mic busy. Tap the mic to retry.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } finally {
-            java.util.Arrays.fill(frame,(byte)0);
-            java.util.Arrays.fill(lead,(byte)0);
-            recording=null;
-            if(echo!=null) echo.release();
-            if(noise!=null) noise.release();
-            if(mic!=null) mic.release();
+            java.util.Arrays.fill(frame, (byte) 0);
+            java.util.Arrays.fill(lead, (byte) 0);
             shutdown("Voice stopped");
             releaseShortWords();
         }

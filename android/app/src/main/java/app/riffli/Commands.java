@@ -42,6 +42,8 @@ final class Commands {
         RESUME,
         UNMUTE,
         MUTE,
+        SKIP_FWD,
+        SKIP_BACK,
         VOL_UP,
         VOL_DOWN,
         TAP,
@@ -193,9 +195,7 @@ final class Commands {
         if (m.matches()) return new Commands(Kind.MOVE, m.group(1) + m.group(2));
         Matcher timer =
                 Pattern.compile(
-                                "(?:(?:set|start)(?: a)? )?(?:timer (?:for )?)?(\\d{1,3})"
-                                    + " ?(minutes?|mins?|seconds?|secs?|hours?|मिनट|सेकंड)(?: (?:ka"
-                                    + " )?timer(?: lagao)?)?")
+                                "(\\d{1,3})\\s*(minutes?|mins?|min|seconds?|secs?|sec|hours?|hrs?|hr|मिनट|सेकंड|घंटा)")
                         .matcher(q);
         Matcher alarm =
                 Pattern.compile(
@@ -233,12 +233,10 @@ final class Commands {
         if (q.matches("(?:call|dial) [+]?[0-9][0-9 -]{4,16}"))
             return new Commands(
                     Kind.CALL, q.replaceFirst("^(?:call|dial) ", "").replaceAll("[^+0-9]", ""));
-        if (q.contains("timer") && timer.matches()) {
-            int seconds =
-                    Integer.parseInt(timer.group(1))
-                            * (timer.group(2).matches("min.*|मिनट")
-                                    ? 60
-                                    : timer.group(2).startsWith("hour") ? 3600 : 1);
+        if (q.contains("timer") && timer.find()) {
+            String unit = timer.group(2);
+            int mult = unit.matches("min.*|मिनट") ? 60 : (unit.matches("h.*|घंटा") ? 3600 : 1);
+            int seconds = Integer.parseInt(timer.group(1)) * mult;
             if (seconds >= 1 && seconds <= 86400) return new Commands(Kind.TIMER, "" + seconds);
         }
         if (q.matches("(show on maps|maps|directions to|open maps for) .+"))
@@ -255,14 +253,17 @@ final class Commands {
         if (q.matches(
                 "(auto ?scroll|endless scroll|start scrolling|scroll endlessly)( every \\d{1,2}"
                         + " seconds?)?")) return new Commands(Kind.AUTO, q.replaceAll("\\D", ""));
+        if (q.matches(".*\b(skip 10|forward 10|10 ?sec(?:onds?)? (?:skip|forward|aage)|aage karo)\b.*"))
+            return cmd(Kind.SKIP_FWD);
+        if (q.matches(".*\b(back 10|rewind 10|10 ?sec(?:onds?)? (?:back|rewind|piche)|piche karo)\b.*"))
+            return cmd(Kind.SKIP_BACK);
         if (q.matches(
-                "scroll( down| bottom| end| karo| kar do)?|niche scroll( karo)?|end tak"
-                    + " scroll|swipe up|next( (reel|short|video|page))?|agla reel|niche"
-                    + " (jao|karo)|स्क्रॉल( करो)?|अगली रील|નીચે જાઓ"))
+                "(?:thoda )?scroll(?: down| bottom| end| kar| karo| kar do)?|(?:thoda )?niche(?: scroll)?(?: kar| karo| jao)?|end tak"
+                    + " scroll|swipe up|next(?: (?:reel|short|video|page))?|agla reel|स्क्रॉल(?: करो)?|अगली रील|નીચે જાઓ"))
             return cmd(Kind.NEXT);
         if (q.matches(
-                "scroll( up| top)|uper scroll( karo)?|upar scroll( karo)?|swipe down|previous("
-                    + " (reel|short|video|page))?|upar jao|ऊपर जाओ|ઉપર જાઓ")) return cmd(Kind.PREV);
+                "(?:thoda )?scroll(?: up| top)|(?:thoda )?(?:uper|upar)(?: scroll)?(?: kar| karo| jao)?|swipe down|previous(?:"
+                    + " (?:reel|short|video|page))?|ऊपर जाओ|ઉપર જાઓ")) return cmd(Kind.PREV);
         if (q.matches("(swipe left|left swipe)( karo| kar do)?|pass|nope|dislike"))
             return cmd(Kind.LEFT);
         if (q.matches("(swipe right|right swipe)( karo| kar do)?|like this( profile)?"))

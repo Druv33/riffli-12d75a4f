@@ -979,6 +979,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                             || !enabledWindow
                             || !pkg.equals(lastPackage)) return;
                     try {
+                        RiffBubbleService.glideBubbleTo(tx, ty, Math.max(170, Math.min(340, ms)));
                         if (cue == null) cue = new MotionCue(this);
                         cue.play(x, y, tx, ty, ms);
                     } catch (RuntimeException ignored) {

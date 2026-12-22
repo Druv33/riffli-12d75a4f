@@ -712,11 +712,7 @@ public class RiffAccessibilityService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
-        if (LiveAgentService.active() && (e.isPassword() || pkg.contains("permissioncontroller")))
-            LiveAgentService.stopLive();
         if (BubbleVisibility.isTransientPackage(pkg)) return;
-        if (!pkg.equals(getPackageName()) && LiveAgentService.active())
-            LiveAgentService.observe(pkg, e.getEventType(), e.isPassword());
         if (pkg.equals(getPackageName())) {
             if (MainActivity.foreground && enabledWindow) {
                 enabledWindow = false;
@@ -914,7 +910,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    static boolean isSecret(AccessibilityNodeInfo n) {
+    private static boolean isSecret(AccessibilityNodeInfo n) {
         if (n == null) return false;
         int type =
                 n.getInputType()
@@ -972,47 +968,6 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     // ==================== DEVICE ACTION ENGINE ====================
 
-    // Only launch an enabled, known app. Do not resolve arbitrary URIs supplied by a model.
-    String livePackage(String name) {
-        String target=APP_ALIASES.get(name);
-        if ("camera".equals(name)) {
-            ResolveInfo camera = getPackageManager().resolveActivity(
-                    new Intent("android.media.action.STILL_IMAGE_CAMERA"), PackageManager.MATCH_DEFAULT_ONLY);
-            if(camera!=null && camera.activityInfo!=null)target=camera.activityInfo.packageName;
-        }
-        if (target==null || !allowed(target) || LiveRules.restricted(target,"")
-                ||checkRestrictedScreen("",target)!=null || disabledPackages.contains(target))return null;
-        return target;
-    }
-
-    boolean liveLaunch(String name) {
-        String target=livePackage(name);
-        if(target==null)return false;
-        Intent intent=getPackageManager().getLaunchIntentForPackage(target);
-        if(intent==null)return false;
-        startActivity(intent.setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        return true;
-    }
-
-    boolean livePath(float[] points,int duration){
-        if(points.length<4 || points.length>96 || duration<160 || duration>800)return false;
-        String pkg=lastPackage;
-        Path path=new Path();
-        path.moveTo(points[0],points[1]);
-        for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);
-        GestureDescription g=new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path,0,duration)).build();
-        if(!matches(pkg)||!LiveAgentService.active())return false;
-        ui.post(()->{
-            if(instance!=this||!LiveAgentService.active()||!pkg.equals(lastPackage))return;
-            try {
-                if(cue==null)cue=new MotionCue(this);
-                cue.stroke(path,duration);
-            }catch(RuntimeException ignored){}
-        });
-        return dispatchGestureSync(g);
-    }
-
     private MotionCue cue;
 
     private void indicate(float x, float y, float tx, float ty, int ms) {
@@ -1031,7 +986,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                 });
     }
 
-    void indicate(AccessibilityNodeInfo node) {
+    private void indicate(AccessibilityNodeInfo node) {
         Rect r = new Rect();
         node.getBoundsInScreen(r);
         if (!r.isEmpty()) indicate(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 85);
@@ -1084,6 +1039,18 @@ public class RiffAccessibilityService extends AccessibilityService {
         return dispatchGestureSync(g);
     }
 
+    private float toScreenX(float v) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float px = (v >= 0f && v <= 1000f) ? (v / 1000f) * dm.widthPixels : v;
+        return Math.max(1f, Math.min(dm.widthPixels - 1f, px));
+    }
+
+    private float toScreenY(float v) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float py = (v >= 0f && v <= 1000f) ? (v / 1000f) * dm.heightPixels : v;
+        return Math.max(1f, Math.min(dm.heightPixels - 1f, py));
+    }
+
     public boolean performTap(float x, float y) {
         if (x < 0 || y < 0) return false;
         Path path = new Path();
@@ -1091,6 +1058,88 @@ public class RiffAccessibilityService extends AccessibilityService {
         GestureDescription.StrokeDescription stroke =
                 new GestureDescription.StrokeDescription(path, 0, 70);
         indicate(x, y, x, y, 140);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    public boolean tapNormalized(float nx, float ny) {
+        if (nx < 0 || ny < 0) return false;
+        return performTap(toScreenX(nx), toScreenY(ny));
+    }
+
+    public boolean doubleTapNormalized(float nx, float ny) {
+        if (nx < 0 || ny < 0) return false;
+        float x = toScreenX(nx);
+        float y = toScreenY(ny);
+        Path p1 = new Path();
+        p1.moveTo(x, y);
+        Path p2 = new Path();
+        p2.moveTo(x, y);
+        GestureDescription g =
+                new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(p1, 0, 55))
+                        .addStroke(new GestureDescription.StrokeDescription(p2, 115, 55))
+                        .build();
+        indicate(x, y, x, y, 180);
+        return dispatchGestureSync(g);
+    }
+
+    public boolean longPressNormalized(float nx, float ny) {
+        if (nx < 0 || ny < 0) return false;
+        float x = toScreenX(nx);
+        float y = toScreenY(ny);
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription g =
+                new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(p, 0, 620))
+                        .build();
+        indicate(x, y, x, y, 620);
+        return dispatchGestureSync(g);
+    }
+
+    public boolean swipeNormalized(float nx1, float ny1, float nx2, float ny2) {
+        if (nx1 < 0 || ny1 < 0 || nx2 < 0 || ny2 < 0) return false;
+        float x1 = toScreenX(nx1);
+        float y1 = toScreenY(ny1);
+        float x2 = toScreenX(nx2);
+        float y2 = toScreenY(ny2);
+        Path path = new Path();
+        path.moveTo(x1, y1);
+        path.lineTo(x2, y2);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 240);
+        indicate(x1, y1, x2, y2, 240);
+        return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    /** Freehand stroke from normalized 0..1000 points ("x1,y1;x2,y2;...") for doodling/drawing. */
+    public boolean drawPathNormalized(String pointsSpec) {
+        if (pointsSpec == null || pointsSpec.trim().isEmpty()) return false;
+        String[] pairs = pointsSpec.trim().split("[;|\s]+");
+        List<float[]> pts = new ArrayList<>();
+        for (String pair : pairs) {
+            if (pts.size() >= 40) break;
+            String[] xy = pair.split(",");
+            if (xy.length != 2) continue;
+            try {
+                float x = toScreenX(Float.parseFloat(xy[0].trim()));
+                float y = toScreenY(Float.parseFloat(xy[1].trim()));
+                pts.add(new float[] {x, y});
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (pts.size() < 2) return false;
+        Path path = new Path();
+        float[] first = pts.get(0);
+        float[] last = pts.get(pts.size() - 1);
+        path.moveTo(first[0], first[1]);
+        for (int i = 1; i < pts.size(); i++) {
+            path.lineTo(pts.get(i)[0], pts.get(i)[1]);
+        }
+        int dur = Math.min(1400, Math.max(260, pts.size() * 65));
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, dur);
+        indicate(first[0], first[1], last[0], last[1], dur);
         return dispatchGestureSync(new GestureDescription.Builder().addStroke(stroke).build());
     }
 
@@ -1144,7 +1193,7 @@ public class RiffAccessibilityService extends AccessibilityService {
                         null);
         if (!dispatched) return false;
         try {
-            latch.await(1200, TimeUnit.MILLISECONDS);
+            latch.await(2400, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ignored) {
         }
         return ok.get();
@@ -1381,7 +1430,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         return putText(box, text);
     }
 
-    boolean putText(AccessibilityNodeInfo box, String text) {
+    private boolean putText(AccessibilityNodeInfo box, String text) {
         if (!matches(lastPackage)
                 || !lastPackage.contentEquals(box.getPackageName())
                 || isSecret(box)) return false;
@@ -1475,7 +1524,7 @@ public class RiffAccessibilityService extends AccessibilityService {
         }
     }
 
-    static String plain(AccessibilityNodeInfo n) {
+    private static String plain(AccessibilityNodeInfo n) {
         CharSequence t = n.getText();
         if (t == null || t.length() == 0) t = n.getContentDescription();
         return t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();
@@ -2511,10 +2560,12 @@ public class RiffAccessibilityService extends AccessibilityService {
                     }
                 };
         try {
-            if (Build.VERSION.SDK_INT >= 34)
-                takeScreenshotOfWindow(getActiveAppRoot().getWindowId(), frames, callback);
+            AccessibilityNodeInfo activeRoot = getActiveAppRoot();
+            if (Build.VERSION.SDK_INT >= 34 && activeRoot != null)
+                takeScreenshotOfWindow(activeRoot.getWindowId(), frames, callback);
             else takeScreenshot(Display.DEFAULT_DISPLAY, frames, callback);
-            if (wait.await(2100, TimeUnit.MILLISECONDS) && matches(pkg)) return result.get();
+            if (wait.await(2100, TimeUnit.MILLISECONDS) && (pkg == null || pkg.isEmpty() || matches(pkg)))
+                return result.get();
         } catch (Exception ignored) {
         }
         return null;
@@ -2543,6 +2594,9 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     public String captureScreenshotDataUrl() {
         Bitmap frame = capturePixels(lastPackage);
+        if (frame == null && Build.VERSION.SDK_INT >= 30) {
+            frame = capturePixels("");
+        }
         if (frame == null) return null;
         try {
             return encodePhoto(frame);

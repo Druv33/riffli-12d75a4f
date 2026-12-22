@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <queries>
-        <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -77,11 +76,6 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
         <activity android:name=".AttachmentActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
-        <activity android:name=".LiveConsentActivity" android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true" android:taskAffinity="" />
-        <service android:name=".LiveAgentService" android:exported="false"
-            android:foregroundServiceType="microphone" />
         <activity android:name=".ScreenGrantActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
         <service android:name=".FrameService" android:exported="false" android:foregroundServiceType="mediaProjection" />

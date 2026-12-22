@@ -350,7 +350,7 @@ export function Setup() {
             <p className="rt-device-note">
               Allow the mic in Assistant to speak without a wake word. Short speech clips go to Gemini.
               Listening continues with the panel closed until you stop it or leave enabled apps.
-              Say “stop listening” or tap Stop. Voice + screen captures one still. Live asks for separate consent.
+              Say “stop listening” or tap Stop. Screen sharing is optional and captures one still.
             </p>
           </div>
         )}
@@ -420,11 +420,6 @@ export function Setup() {
           Riffli can insert drafts, search, scroll, open a matching result, tap, hold or drag
           labelled controls, and tap Add for an item you select. You review and send messages and
           complete checkout yourself.
-        </p>
-        <p>
-          In optional Live sessions, your mic streams to Google Gemini. During tasks, Accessibility
-          shares visible controls and up to one screen image per second. Review each proposed
-          action or drawing and tap Allow once or Skip. Tap Stop to end.
         </p>
         <p>
           You can decline and paste text inside Riffli, or turn access off in Android Settings at

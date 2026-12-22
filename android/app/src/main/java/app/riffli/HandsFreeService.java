@@ -95,7 +95,7 @@ public final class HandsFreeService extends Service {
     public int onStartCommand(Intent i, int flags, int id) {
         if (i == null
                 || "STOP".equals(i.getAction())
-                || LiveAgentService.active() || !RiffBubbleService.running
+                || !RiffBubbleService.running
                 || RiffBubbleService.cachedCredits == 0
                 || !getSharedPreferences("riff", 0).getBoolean("voiceConsent3", false)) {
             getSharedPreferences("riff", 0).edit().putBoolean("voiceConsent3", false).apply();

@@ -18,7 +18,6 @@ import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as YouRouteImport } from './routes/you'
-import { Route as ApiLiveTokenRouteImport } from './routes/api/live-token'
 import { Route as ApiPlayBillingVerifyRouteImport } from './routes/api/play-billing-verify'
 import { Route as ApiReplyRouteImport } from './routes/api/reply'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
@@ -69,11 +68,6 @@ const YouRoute = YouRouteImport.update({
   path: '/you',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLiveTokenRoute = ApiLiveTokenRouteImport.update({
-  id: '/api/live-token',
-  path: '/api/live-token',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPlayBillingVerifyRoute = ApiPlayBillingVerifyRouteImport.update({
   id: '/api/play-billing-verify',
   path: '/api/play-billing-verify',
@@ -105,7 +99,6 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/live-token': typeof ApiLiveTokenRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
   '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -121,7 +114,6 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/live-token': typeof ApiLiveTokenRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
   '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -138,7 +130,6 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/terms': typeof TermsRoute
   '/you': typeof YouRoute
-  '/api/live-token': typeof ApiLiveTokenRoute
   '/api/play-billing-verify': typeof ApiPlayBillingVerifyRoute
   '/api/reply': typeof ApiReplyRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -156,7 +147,6 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/live-token'
     | '/api/play-billing-verify'
     | '/api/reply'
     | '/auth/callback'
@@ -172,7 +162,6 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/live-token'
     | '/api/play-billing-verify'
     | '/api/reply'
     | '/auth/callback'
@@ -188,7 +177,6 @@ export interface FileRouteTypes {
     | '/setup'
     | '/terms'
     | '/you'
-    | '/api/live-token'
     | '/api/play-billing-verify'
     | '/api/reply'
     | '/auth/callback'
@@ -205,7 +193,6 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   TermsRoute: typeof TermsRoute
   YouRoute: typeof YouRoute
-  ApiLiveTokenRoute: typeof ApiLiveTokenRoute
   ApiPlayBillingVerifyRoute: typeof ApiPlayBillingVerifyRoute
   ApiReplyRoute: typeof ApiReplyRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -277,13 +264,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof YouRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/live-token': {
-      id: '/api/live-token'
-      path: '/api/live-token'
-      fullPath: '/api/live-token'
-      preLoaderRoute: typeof ApiLiveTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/play-billing-verify': {
       id: '/api/play-billing-verify'
       path: '/api/play-billing-verify'
@@ -325,7 +305,6 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   TermsRoute: TermsRoute,
   YouRoute: YouRoute,
-  ApiLiveTokenRoute: ApiLiveTokenRoute,
   ApiPlayBillingVerifyRoute: ApiPlayBillingVerifyRoute,
   ApiReplyRoute: ApiReplyRoute,
   AuthCallbackRoute: AuthCallbackRoute,

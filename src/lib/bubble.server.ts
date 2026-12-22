@@ -29,6 +29,7 @@ const task = z.object({
   directness: z.number().min(1).max(5).optional(),
   playfulness: z.number().min(1).max(5).optional(),
   previousSteps: z.string().max(1200).optional(),
+  stepNumber: z.number().int().min(1).max(8).optional(),
 });
 const fail = (status: number, error: string, errorCode = "GENERATION_FAILED", extra = {}) =>
   Response.json(
@@ -46,9 +47,9 @@ const ok = (v: unknown) => Response.json(v, { headers: { "Cache-Control": "no-st
 export function bubbleProtocol() {
   return ok({
     product: "riffli",
-    protocol: 27,
+    protocol: 28,
     version: "3.0.12",
-    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email", "live-v1"],
+    features: ["balance", "transcribe", "attachment", "post", "draft", "charge", "composer", "device-v1", "email", "skydive"],
   });
 }
 export async function handleBubble(request: Request) {
@@ -297,24 +298,36 @@ export async function handleBubble(request: Request) {
       "For image generation, type /image followed by a description. This uses 1–3 credits.",
     );
   }
-  const cost = d.draftKind
+  const stepNumber = assistant && !d.draftKind && !spec?.isImageRequest ? (d.stepNumber ?? 1) : 1;
+  const baseCost = d.draftKind
     ? 2
     : computeAssistantCreditCost({ ...d, custom: command, length: "Short" });
-  // The client may not grant a continuation, pick an old charge ID or dictate its price.
+  // Autonomous Skydive fair metering: charge on step 1, +1 credit on deep step 5, free on steps 2-4 & 6-8.
+  const cost = stepNumber === 1 ? baseCost : stepNumber === 5 ? 1 : 0;
   const ref = userId + ":" + crypto.randomUUID();
   let balance: number;
-  try {
-    balance = (await reserveCredits(supabase, userId, ref, cost)).balance;
-  } catch (e) {
-    const message = String((e as { message?: string })?.message ?? e);
-    if (!/NO_CREDITS|insufficient|not enough|zero credits|out of credits/i.test(message))
-      return unavailable();
-    const { data } = await supabase
+  if (cost > 0) {
+    try {
+      balance = (await reserveCredits(supabase, userId, ref, cost)).balance;
+    } catch (e) {
+      const message = String((e as { message?: string })?.message ?? e);
+      if (!/NO_CREDITS|insufficient|not enough|zero credits|out of credits/i.test(message))
+        return unavailable();
+      const { data } = await supabase
+        .from("credit_wallets")
+        .select("balance")
+        .eq("user_id", userId)
+        .maybeSingle();
+      return topUp(cost, data?.balance ?? undefined);
+    }
+  } else {
+    const { data, error } = await supabase
       .from("credit_wallets")
       .select("balance")
       .eq("user_id", userId)
       .maybeSingle();
-    return topUp(cost, data?.balance ?? undefined);
+    if (error || !data || !Number.isSafeInteger(data.balance)) return unavailable();
+    balance = data.balance;
   }
   let complete = false;
   try {
@@ -348,6 +361,7 @@ export async function handleBubble(request: Request) {
     }
     const result = await generateReplies({
       ...d,
+      stepNumber,
       images: d.attachment ? [d.attachment] : d.images,
       contactContext: assistant ? memory : (d.contactContext ?? ""),
       previousSteps: assistant ? d.previousSteps : undefined,
@@ -363,10 +377,16 @@ export async function handleBubble(request: Request) {
     if (result.error || !result.suggestions.length)
       return fail(502, result.error || "No usable result.");
     if (request.signal.aborted) return fail(499, "Request cancelled.");
+    const outActions = Array.isArray(result.actions) ? result.actions.slice(0, 6) : [];
     const response = ok({
       ...result,
-      actions: [],
-      continueLoop: false,
+      actions: outActions,
+      continueLoop:
+        assistant &&
+        !d.draftKind &&
+        Boolean(result.continueLoop) &&
+        stepNumber < 8 &&
+        outActions.length > 0,
       creditsUsed: cost,
       creditsRemaining: balance,
     });
@@ -380,6 +400,6 @@ export async function handleBubble(request: Request) {
         : "The assistant couldn’t complete that request.",
     );
   } finally {
-    if (!complete) await refundCredits(supabase, userId, ref, cost);
+    if (!complete && cost > 0) await refundCredits(supabase, userId, ref, cost);
   }
 }

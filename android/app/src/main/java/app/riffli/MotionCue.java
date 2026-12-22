@@ -16,24 +16,9 @@ final class MotionCue extends View {
     private ValueAnimator motion;
     private float phase;
     private boolean added;
-    private long lastMove;
-    private float lastX,lastY;
-    private void restart() {
-        removeCallbacks(expire);
-        if (motion!=null) {
-            motion.removeAllUpdateListeners();
-            motion.cancel();
-            motion=null;
-        }
-    }
-    void stroke(Path path,int ms){
-        PathMeasure pathMeasure=new PathMeasure(path,false);
-        float[] endpoints=new float[4],point=new float[2];
-        if(!pathMeasure.getPosTan(0,point,null))return;
-        endpoints[0]=point[0];endpoints[1]=point[1];
-        pathMeasure.getPosTan(pathMeasure.getLength(),point,null);
-        playPath(endpoints[0],endpoints[1],point[0],point[1],ms,pathMeasure);
-    }
+    private float lastX = Float.NaN;
+    private float lastY = Float.NaN;
+    private long lastAt;
 
     MotionCue(RiffAccessibilityService service) {
         super(service);
@@ -55,20 +40,19 @@ final class MotionCue extends View {
     }
 
     void play(float x0, float y0, float x1, float y1, int ms) {
-        playPath(x0,y0,x1,y1,ms,null);
-    }
-
-    private void playPath(float x0,float y0,float x1,float y1,int ms,PathMeasure measure) {
-        restart();
-        if (!ValueAnimator.areAnimatorsEnabled()) { clear(); return; }
-        boolean tap = measure==null && x0 == x1 && y0 == y1;
+        clear();
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        boolean tap = x0 == x1 && y0 == y1;
+        long now = SystemClock.elapsedRealtime();
+        boolean chain = !Float.isNaN(lastX) && (now - lastAt) < 6500L;
         Point origin = RiffBubbleService.cueOrigin();
-        boolean recent=lastMove!=0 && SystemClock.uptimeMillis()-lastMove<3500;
-        float startX = recent?lastX:origin != null ? origin.x : x0 + 22 * unit;
-        float startY = recent?lastY:origin != null ? origin.y : y0 + 22 * unit;
-        float[] point=new float[2];
-        int travel = tap ? 180 : Math.max(1,ms);
-        int duration = travel + 340;
+        float startX = chain ? lastX : (origin != null ? origin.x : x0 + 22 * unit);
+        float startY = chain ? lastY : (origin != null ? origin.y : y0 + 22 * unit);
+        lastX = x1;
+        lastY = y1;
+        lastAt = now;
+        int travel = tap ? 190 : ms;
+        int duration = travel + Math.max(340, tap ? ms : 0);
         motion = ValueAnimator.ofFloat(0, duration);
         motion.setDuration(duration);
         motion.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -79,10 +63,6 @@ final class MotionCue extends View {
                     float inverse = (float) Math.pow(1 - progress, 2);
                     float x = tap ? x1 + inverse * (startX - x1) : x0 + (x1 - x0) * progress;
                     float y = tap ? y1 + inverse * (startY - y1) : y0 + (y1 - y0) * progress;
-                    if(measure!=null && measure.getPosTan(measure.getLength()*progress,point,null)) {
-                        x=point[0];y=point[1];
-                    }
-                    lastX=x;lastY=y;lastMove=SystemClock.uptimeMillis();
                     phase = Math.max(0, (t - travel) / (duration - travel));
                     params.x = Math.round(x) - params.width / 2;
                     params.y = Math.round(y) - params.height / 2;
@@ -101,14 +81,15 @@ final class MotionCue extends View {
         postDelayed(expire, duration + 45);
     }
 
-    private final Runnable expire = this::detach;
+    private final Runnable expire = this::clear;
 
     void clear() {
-        lastMove=0;
-        detach();
-    }
-    private void detach(){
-        restart();
+        removeCallbacks(expire);
+        if (motion != null) {
+            motion.removeAllUpdateListeners();
+            motion.cancel();
+            motion = null;
+        }
         if (added) {
             try {
                 wm.removeViewImmediate(this);

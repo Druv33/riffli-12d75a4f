@@ -215,19 +215,33 @@ export async function structuredAnswer(input: {
   const hasImages = input.images.length > 0;
   const raceTimeoutMs = 8200;
 
-  const runGemini = async (): Promise<string> => {
-    let modelErr: unknown = error(50301);
-    const models = geminiModels();
-    for (let mi = 0; mi < models.length; mi++) {
-      const mName = models[mi]!;
-      try {
+  const runGeminiModel = async (mName: string): Promise<string> => {
+    try {
+      const parts = await generateGemini(
+        mName,
+        [{ text: input.brief }, ...input.images.map(picture)],
+        {
+          responseMimeType: "application/json",
+          responseJsonSchema: input.schema,
+          maxOutputTokens: input.assistant ? 1800 : 1400,
+          ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+        raceTimeoutMs,
+        input.instructions,
+      );
+      providerCooldownUntil.gemini = 0;
+      const out = parts.map((pt) => pt.text ?? "").join("").trim();
+      if (!out) throw error(502);
+      return out;
+    } catch (me) {
+      const st = (me as { status?: number })?.status;
+      if (st === 400) {
         const parts = await generateGemini(
           mName,
           [{ text: input.brief }, ...input.images.map(picture)],
           {
             responseMimeType: "application/json",
-            responseJsonSchema: input.schema,
-            maxOutputTokens: input.assistant ? 1400 : 1100,
+            maxOutputTokens: input.assistant ? 1800 : 1400,
             ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           },
           raceTimeoutMs,
@@ -237,36 +251,21 @@ export async function structuredAnswer(input: {
         const out = parts.map((pt) => pt.text ?? "").join("").trim();
         if (!out) throw error(502);
         return out;
-      } catch (me) {
-        modelErr = me;
-        const st = (me as { status?: number })?.status;
-        if (st === 422 || st === 401 || st === 403) throw me;
-        if (st === 400) {
-          try {
-            const parts = await generateGemini(
-              mName,
-              [{ text: input.brief }, ...input.images.map(picture)],
-              {
-                responseMimeType: "application/json",
-                maxOutputTokens: input.assistant ? 1400 : 1100,
-                ...(mName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-              },
-              raceTimeoutMs,
-              input.instructions,
-            );
-            providerCooldownUntil.gemini = 0;
-            const out = parts.map((pt) => pt.text ?? "").join("").trim();
-            if (!out) throw error(502);
-            return out;
-          } catch (me2) {
-            modelErr = me2;
-          }
-        }
-        if (st !== 404 && st !== 400) break;
       }
+      throw me;
     }
-    markCooldown("gemini", (modelErr as { status?: number })?.status);
-    throw modelErr;
+  };
+
+  const runGemini = async (): Promise<string> => {
+    const models = geminiModels();
+    try {
+      return await Promise.any(models.map((m) => runGeminiModel(m)));
+    } catch (agg) {
+      const errs = agg instanceof AggregateError ? agg.errors : [agg];
+      const firstErr = errs[0] ?? error(50301);
+      markCooldown("gemini", (firstErr as { status?: number })?.status);
+      throw firstErr;
+    }
   };
 
   const runCompat = async (

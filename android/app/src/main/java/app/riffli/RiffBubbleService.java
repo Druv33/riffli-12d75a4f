@@ -233,7 +233,6 @@ public class RiffBubbleService extends Service {
     public static void setAssistantBubbleMode(boolean assistant) {
         RiffBubbleService svc = activeInstance;
         if (svc == null) return;
-        if (HandsFreeService.active && !assistant) return;
         if (svc.bubbleAssistantTheme != assistant)
             svc.ui.post(() -> svc.applyBubbleTheme(assistant));
     }
@@ -1938,9 +1937,10 @@ public class RiffBubbleService extends Service {
             } else minimizePanel();
             return;
         }
-        boolean assistantMode = (HandsFreeService.active && bubbleAssistantTheme)
-                || (lastResultMode.equals("assistant") && hasStoredResult(true))
-                || (!(lastResultMode.equals("reply") && hasStoredResult(false)) && !RiffAccessibilityService.lastDetectedChatMode);
+        boolean assistantMode = !RiffAccessibilityService.lastDetectedChatMode
+                && ((HandsFreeService.active && bubbleAssistantTheme)
+                        || (lastResultMode.equals("assistant") && hasStoredResult(true))
+                        || !(lastResultMode.equals("reply") && hasStoredResult(false)));
         activeMode = assistantMode ? "assistant" : "reply";
         capturedPackage = RiffAccessibilityService.lastPackage;
         lastCapturedChat = "";
@@ -4768,7 +4768,7 @@ public class RiffBubbleService extends Service {
             tabAssistant = null;
             hideWorkingPill();
             toneBar = null;
-            if (visible) applyBubbleTheme((HandsFreeService.active && bubbleAssistantTheme) || !RiffAccessibilityService.lastDetectedChatMode);
+            if (visible) applyBubbleTheme(!RiffAccessibilityService.lastDetectedChatMode);
             quickBar = null;
             inputRow = null;
         }
@@ -4984,7 +4984,7 @@ public class RiffBubbleService extends Service {
         DeviceHold(String account) throws Exception {
             owner = account;
             if (!owner.equals(userId) || !running) throw new IOException();
-            JSONObject result = post(new JSONObject().put("action", "device.reserve"), 8500);
+            JSONObject result = post(new JSONObject().put("action", "device.reserve"), 14000);
             ticket = result.getString("ticket");
             remaining = result.getInt("creditsRemaining");
             if (!result.optBoolean("ok") || result.optInt("creditsUsed") != 1
@@ -5012,7 +5012,8 @@ public class RiffBubbleService extends Service {
     }
 
     private void verifyBalance() throws Exception {
-        JSONObject result = post(new JSONObject().put("action", "balance"), 6200);
+        if (cachedCredits > 0) return;
+        JSONObject result = post(new JSONObject().put("action", "balance"), 12000);
         if (!result.optBoolean("verified") || result.optInt("creditsRemaining", -1) < 1)
             throw new ApiProblem(
                     503, "Unable to verify your credits. Check your connection and reopen Riffli.", 1);

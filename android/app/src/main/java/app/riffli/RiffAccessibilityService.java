@@ -1590,6 +1590,14 @@ public class RiffAccessibilityService extends AccessibilityService {
     private void collectControls(
             AccessibilityNodeInfo n,
             String query,
+            int[] remaining,
+            List<AccessibilityNodeInfo> found) {
+        collectControls(n, query, false, remaining, found);
+    }
+
+    private void collectControls(
+            AccessibilityNodeInfo n,
+            String query,
             boolean partial,
             int[] remaining,
             List<AccessibilityNodeInfo> found) {

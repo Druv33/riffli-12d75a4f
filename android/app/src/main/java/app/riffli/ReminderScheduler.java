@@ -97,7 +97,7 @@ final class ReminderScheduler {
                 target.set(Calendar.DAY_OF_MONTH, day);
                 target.set(Calendar.HOUR_OF_DAY, hour);
                 target.set(Calendar.MINUTE, minute);
-                if (target.getTimeInMillis() <= now + 15_000L) {
+                if (target.getTimeInMillis() <= now + 2_000L) {
                     target.set(Calendar.YEAR, currentYear + 1);
                 }
             } else {
@@ -132,14 +132,58 @@ final class ReminderScheduler {
             }
 
             PendingIntent pi = buildPending(context, id, title, body);
+            long triggerAt = target.getTimeInMillis();
             try {
-                if (Build.VERSION.SDK_INT >= 23) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target.getTimeInMillis(), pi);
+                if (Build.VERSION.SDK_INT >= 21) {
+                    Intent show = new Intent(context, MainActivity.class);
+                    show.putExtra(MainActivity.EXTRA_OPEN_PATH, "/saved");
+                    PendingIntent showPi = PendingIntent.getActivity(
+                            context,
+                            Math.abs((id + "_show").hashCode() % 50000) + 51000,
+                            show,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showPi), pi);
                 } else {
-                    am.set(AlarmManager.RTC_WAKEUP, target.getTimeInMillis(), pi);
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
                 }
-            } catch (SecurityException ignored) {
+            } catch (SecurityException e) {
+                try {
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                    } else {
+                        am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                    }
+                } catch (SecurityException ignored) {
+                }
             }
+        }
+    }
+
+    static boolean addQuickReminder(
+            Context context,
+            String name,
+            String type,
+            String dateYmd,
+            String timeHm,
+            String repeat,
+            String note) {
+        if (context == null || dateYmd == null || dateYmd.trim().isEmpty()) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_LIST, "[]"));
+            JSONObject item = new JSONObject();
+            item.put("id", "q_" + System.currentTimeMillis());
+            item.put("name", name == null ? "Reminder" : name.trim());
+            item.put("type", type == null ? "Reminder" : type.trim());
+            item.put("date", dateYmd.trim());
+            item.put("time", (timeHm == null || timeHm.trim().isEmpty()) ? "09:00" : timeHm.trim());
+            item.put("repeat", repeat == null ? "once" : repeat.trim());
+            item.put("note", note == null ? "" : note.trim());
+            arr.put(item);
+            syncAll(context, arr);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

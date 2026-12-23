@@ -1590,42 +1590,59 @@ public class RiffAccessibilityService extends AccessibilityService {
     private void collectControls(
             AccessibilityNodeInfo n,
             String query,
+            boolean partial,
             int[] remaining,
             List<AccessibilityNodeInfo> found) {
-        if (n == null || remaining[0]-- <= 0 || isSecret(n) || found.size() > 10) return;
-        if (n.isVisibleToUser() && n.isEnabled() && query.equalsIgnoreCase(plain(n))) found.add(n);
+        if (n == null || remaining[0]-- <= 0 || isSecret(n) || found.size() > 12) return;
+        if (n.isVisibleToUser() && n.isEnabled()) {
+            String label = plain(n);
+            if (!label.isEmpty()) {
+                boolean match = partial
+                        ? label.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))
+                        : query.equalsIgnoreCase(label);
+                if (match) found.add(n);
+            }
+        }
         for (int i = 0; i < n.getChildCount() && remaining[0] > 0; i++)
-            collectControls(n.getChild(i), query, remaining, found);
+            collectControls(n.getChild(i), query, partial, remaining, found);
     }
 
     String navigate(String pkg, String name, java.util.function.BooleanSupplier live) {
         if (!matches(pkg) || home(pkg) || !live.getAsBoolean() || !TaskPlan.safeLabel(name))
             return "Choose a non-sensitive navigation button.";
+        AccessibilityNodeInfo root = getActiveAppRoot();
         List<AccessibilityNodeInfo> hits = new ArrayList<>();
-        collectControls(getActiveAppRoot(), name, new int[] {340}, hits);
-        if (hits.size() != 1) return "I need one visible “" + name + "” control. No tap sent.";
-        AccessibilityNodeInfo n = hits.get(0);
-        for (int i = 0; i < 3 && n != null; i++, n = n.getParent()) {
-            if (!n.isClickable()) continue;
-            String desc = plain(n);
-            if (!desc.equalsIgnoreCase(name) && !desc.isEmpty()) break;
-            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
-            if (id.matches(
-                    ".*(cart|checkout|confirm|send|post_button|subscribe_button|payment|pay_button|delete|order|permission).*"))
-                break;
-            if (!pkg.contentEquals(n.getPackageName())
-                    || !n.isEnabled()
-                    || !n.isVisibleToUser()
-                    || isSecret(n)) break;
-            if (live.getAsBoolean()
-                    && matches(pkg)
-                    && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                indicate(n);
-                return "Tapped “" + name + "”. Check the selected tab.";
-            }
-            break;
+        collectControls(root, name, false, new int[] {380}, hits);
+        boolean usedPartial = false;
+        if (hits.isEmpty() && name.trim().length() >= 3) {
+            collectControls(root, name.trim(), true, new int[] {380}, hits);
+            usedPartial = !hits.isEmpty();
         }
-        return "That label has no separate button. I didn’t tap.";
+        if (hits.isEmpty()) return "";
+        for (AccessibilityNodeInfo hit : hits) {
+            AccessibilityNodeInfo n = hit;
+            for (int i = 0; i < 5 && n != null; i++, n = n.getParent()) {
+                if (!n.isClickable()) continue;
+                String desc = plain(n);
+                if (!usedPartial && !desc.equalsIgnoreCase(name) && !desc.isEmpty()) break;
+                String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+                if (id.matches(
+                        ".*(cart|checkout|confirm|send|post_button|subscribe_button|payment|pay_button|delete|order|permission).*"))
+                    break;
+                if (!pkg.contentEquals(n.getPackageName())
+                        || !n.isEnabled()
+                        || !n.isVisibleToUser()
+                        || isSecret(n)) break;
+                if (live.getAsBoolean()
+                        && matches(pkg)
+                        && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    indicate(n);
+                    return "Tapped “" + name + "”.";
+                }
+                break;
+            }
+        }
+        return "";
     }
 
     private AccessibilityNodeInfo safeNamedTarget(String pkg, String name) {

@@ -1494,7 +1494,7 @@ public class RiffBubbleService extends Service {
     private static final class Spoken {
         final String app, words, account;
         final byte[] wav;
-        final long expires = SystemClock.elapsedRealtime() + 16000;
+        final long expires = SystemClock.elapsedRealtime() + 45000;
 
         Spoken(String pkg, String direct, byte[] clip) {
             app = pkg;
@@ -1743,12 +1743,8 @@ public class RiffBubbleService extends Service {
                         ui.post(
                                 () -> {
                                     if (epoch != speechEpoch) return;
-                                    if (!acceptSpeech(item)) {
-                                        if (panel != null
-                                                && item.account.equals(userId)
-                                                && item.app.equals(
-                                                        RiffAccessibilityService.lastPackage))
-                                            sayLine("Command expired · Please speak again");
+                                    if (activeInstance != RiffBubbleService.this
+                                            || !item.account.equals(userId)) {
                                         return;
                                     }
                                     if (words.isEmpty()) {
@@ -2269,8 +2265,136 @@ public class RiffBubbleService extends Service {
 
     // ==================== USER COMMAND AND SESSION CONTROLS ====================
 
+    private String pendingReminderSubject = "";
+    private String pendingReminderType = "Reminder";
+
+    private void startSkydiveFromLocal(String cmd) {
+        if (panel == null) return;
+        taskInProgress = false;
+        localAction = false;
+        activeMode = "assistant";
+        askAssistant(cmd);
+    }
+
+    private boolean tryHandleReminderCommand(String raw) {
+        if (!"assistant".equals(activeMode) || raw == null) return false;
+        String lower = raw.toLowerCase(java.util.Locale.ROOT).trim();
+        boolean isPendingFollowup = !pendingReminderSubject.isEmpty()
+                && (lower.matches(".*\b(today|tomorrow|kal|aaj|am|pm|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2})\b.*"));
+        boolean isRemIntent = lower.matches(
+                ".*\b(remind me|set reminder|add reminder|birthday reminder|anniversary reminder|festival reminder|yaad dilana|reminder set|reminder add|birthday set)\b.*")
+                || (lower.contains("birthday") && (lower.contains("remind") || lower.contains("save") || lower.contains("add") || lower.contains("set")));
+        if (!isRemIntent && !isPendingFollowup) return false;
+
+        String type = isPendingFollowup ? pendingReminderType : "Reminder";
+        if (lower.contains("birthday") || lower.contains("bday")) type = "Birthday";
+        else if (lower.contains("anniversary")) type = "Anniversary";
+        else if (lower.contains("festival") || lower.contains("diwali") || lower.contains("holi")) type = "Festival";
+        else if (lower.contains("event") || lower.contains("meeting")) type = "Event";
+
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        boolean hasDate = false;
+        if (lower.contains("tomorrow") || lower.contains("kal")) {
+            cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
+            hasDate = true;
+        } else if (lower.contains("today") || lower.contains("aaj")) {
+            hasDate = true;
+        }
+        java.util.regex.Matcher ymdM = java.util.regex.Pattern.compile("\b(20\d{2})-(\d{1,2})-(\d{1,2})\b").matcher(lower);
+        java.util.regex.Matcher dmyM = java.util.regex.Pattern.compile("\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b").matcher(lower);
+        if (ymdM.find()) {
+            cal.set(Integer.parseInt(ymdM.group(1)), Integer.parseInt(ymdM.group(2)) - 1, Integer.parseInt(ymdM.group(3)));
+            hasDate = true;
+        } else if (dmyM.find()) {
+            int d = Integer.parseInt(dmyM.group(1));
+            int m = Integer.parseInt(dmyM.group(2));
+            int y = dmyM.group(3) != null ? Integer.parseInt(dmyM.group(3)) : cal.get(java.util.Calendar.YEAR);
+            if (y < 100) y += 2000;
+            cal.set(y, m - 1, d);
+            hasDate = true;
+        }
+
+        int hour = 9, minute = 0;
+        boolean hasTime = false;
+        java.util.regex.Matcher tM = java.util.regex.Pattern.compile("\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b").matcher(lower);
+        java.util.regex.Matcher t24 = java.util.regex.Pattern.compile("\b([01]?\d|2[0-3]):([0-5]\d)\b").matcher(lower);
+        if (tM.find()) {
+            hour = Integer.parseInt(tM.group(1));
+            minute = tM.group(2) != null ? Integer.parseInt(tM.group(2)) : 0;
+            String ap = tM.group(3);
+            if ("pm".equals(ap) && hour < 12) hour += 12;
+            if ("am".equals(ap) && hour == 12) hour = 0;
+            hasTime = true;
+        } else if (t24.find()) {
+            hour = Integer.parseInt(t24.group(1));
+            minute = Integer.parseInt(t24.group(2));
+            hasTime = true;
+        }
+
+        String subject = isPendingFollowup ? pendingReminderSubject : raw.replaceAll("(?i)\b(remind me to|remind me|set a|set|add a|add|birthday|anniversary|festival|reminder|for|on|at|today|tomorrow|aaj|kal|yaad dilana|karo|kar do)\b", "").replaceAll("\b\d{1,2}(:\d{2})?\s*(am|pm)?\b", "").replaceAll("\s+", " ").trim();
+        if (subject.isEmpty()) subject = type;
+
+        if (!hasDate && !hasTime) {
+            pendingReminderSubject = subject;
+            pendingReminderType = type;
+            clearResultsCompact();
+            sayLine("You · " + raw);
+            TextView q = new TextView(this);
+            q.setText("🔔 When should I remind you about “" + subject + "” (" + type + ")?
+Tap a quick time below or type/speak a date & time:");
+            q.setTextSize(12.5f);
+            q.setTextColor(Color.parseColor("#24212B"));
+            q.setPadding(dp(10), dp(8), dp(10), dp(8));
+            resultsBox.addView(q);
+
+            LinearLayout chips = new LinearLayout(this);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            String[] opts = new String[] {"Today 6:00 PM", "Tomorrow 9:00 AM", "Tomorrow 6:00 PM"};
+            for (String opt : opts) {
+                TextView ch = new TextView(this);
+                ch.setText(opt);
+                ch.setTextSize(11.5f);
+                ch.setTextColor(Color.parseColor("#784526"));
+                ch.setPadding(dp(10), dp(6), dp(10), dp(6));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xFFFFEFE6);
+                bg.setCornerRadius(dp(14));
+                bg.setStroke(dp(1), 0xFFE8B89E);
+                ch.setBackground(bg);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+                clp.rightMargin = dp(6);
+                ch.setOnClickListener(v -> handlePromptSend(opt));
+                chips.addView(ch, clp);
+            }
+            resultsBox.addView(chips);
+            return true;
+        }
+
+        String dateYmd = String.format(java.util.Locale.US, "%04d-%02d-%02d",
+                cal.get(java.util.Calendar.YEAR),
+                cal.get(java.util.Calendar.MONTH) + 1,
+                cal.get(java.util.Calendar.DAY_OF_MONTH));
+        String timeHm = String.format(java.util.Locale.US, "%02d:%02d", hour, minute);
+        String repeat = ("Birthday".equals(type) || "Anniversary".equals(type) || "Festival".equals(type)) ? "yearly" : "once";
+        ReminderScheduler.addQuickReminder(this, subject, type, dateYmd, timeHm, repeat, raw);
+        pendingReminderSubject = "";
+        pendingReminderType = "Reminder";
+        clearResultsCompact();
+        sayLine("You · " + raw);
+        TextView done = new TextView(this);
+        done.setText("🔔 Reminder set!
+" + subject + " (" + type + ")
+" + dateYmd + " at " + timeHm + ("yearly".equals(repeat) ? " · Repeats yearly" : ""));
+        done.setTextSize(12.5f);
+        done.setTextColor(Color.parseColor("#177557"));
+        done.setPadding(dp(10), dp(8), dp(10), dp(8));
+        resultsBox.addView(done);
+        return true;
+    }
+
     private void handlePromptSend(String raw) {
         String command = raw.trim();
+        if (tryHandleReminderCommand(command)) return;
         Commands c = Commands.parse(command);
         if (c.kind == Commands.Kind.STOP
                 || c.kind == Commands.Kind.STOP_COUNT
@@ -3699,8 +3823,12 @@ public class RiffBubbleService extends Service {
                             + shortcut.name
                             + "”.";
                 }
-            case NAVIGATE:
-                return a.navigate(pkg, q, () -> seq == requestSeq && running);
+            case NAVIGATE: {
+                String navOut = a.navigate(pkg, q, () -> seq == requestSeq && running);
+                if (navOut != null && !navOut.isEmpty()) return navOut;
+                ui.post(() -> startSkydiveFromLocal("click " + q));
+                return "Looking on screen…";
+            }
             case HELP:
                 return "Speak while Listening is on, or type. Device tasks cost 1 credit.\n\n"
                         + "Open Instagram · Next reel · Count my reels · Stop counting\n\n"

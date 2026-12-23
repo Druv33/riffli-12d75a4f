@@ -1213,7 +1213,7 @@ public class RiffBubbleService extends Service {
         if (s == null || !s.visible || s.bubble == null || s.bp == null || s.wm == null) return;
         s.ui.post(() -> {
             if (!s.visible || s.bubble == null || s.bp == null || !s.bubble.isAttachedToWindow()) return;
-            android.util.android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
+            android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
             int bw = s.bp.width > 0 ? s.bp.width : s.dp(56);
             int bh = s.bp.height > 0 ? s.bp.height : s.dp(56);
             if (s.savedRestX == Integer.MIN_VALUE) {

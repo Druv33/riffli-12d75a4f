@@ -112,6 +112,7 @@ async function generateOpenAICompatible(
     assistant: boolean;
   },
   timeout: number,
+  modelOverride?: string,
 ): Promise<string> {
   const key = getKey(provider);
   if (!key) throw error(50301);
@@ -127,9 +128,11 @@ async function generateOpenAICompatible(
     supportsImages = true;
   } else if (provider === "groq") {
     endpoint = "https://api.groq.com/openai/v1/chat/completions";
-    modelName = hasImages
-      ? process.env["GROQ_VISION_MODEL"]?.trim() || "meta-llama/llama-4-scout-17b-16e-instruct"
-      : process.env["GROQ_MODEL"]?.trim() || "llama-3.1-8b-instant";
+    modelName =
+      modelOverride ||
+      (hasImages
+        ? process.env["GROQ_VISION_MODEL"]?.trim() || "meta-llama/llama-4-scout-17b-16e-instruct"
+        : process.env["GROQ_MODEL"]?.trim() || "llama-3.1-8b-instant");
     supportsImages = true;
   } else {
     endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -158,7 +161,7 @@ async function generateOpenAICompatible(
       { role: "user", content: userContent },
     ],
   };
-  if (provider === "openai" || (provider === "groq" && !hasImages)) {
+  if (provider === "openai") {
     body["response_format"] = { type: "json_object" };
   }
 
@@ -269,12 +272,14 @@ export async function structuredAnswer(input: {
   const runCompat = async (
     provider: "openai" | "groq" | "nvidia",
     stripImages = false,
+    modelOverride?: string,
   ): Promise<string> => {
     try {
       const text = await generateOpenAICompatible(
         provider,
         stripImages ? { ...input, images: [] } : input,
         raceTimeoutMs,
+        modelOverride,
       );
       if (!text.trim()) throw error(502);
       providerCooldownUntil[provider] = 0;
@@ -291,6 +296,11 @@ export async function structuredAnswer(input: {
       racers.push(runGemini());
     } else if (provider === "nvidia") {
       if (!hasImages) racers.push(runCompat("nvidia", false));
+    } else if (provider === "groq") {
+      racers.push(runCompat("groq", false));
+      if (!hasImages) {
+        racers.push(runCompat("groq", false, "llama-3.3-70b-versatile"));
+      }
     } else {
       racers.push(runCompat(provider, false));
     }

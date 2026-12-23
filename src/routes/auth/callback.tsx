@@ -23,7 +23,6 @@ function Callback() {
     const rawSearch = location.search;
     const finish = async () => {
       const params = new URLSearchParams(native && rawHash ? rawHash : rawSearch || rawHash);
-      history.replaceState(history.state, "", "/auth/callback");
       if (params.has("error") || params.has("error_description") || params.has("error_code")) {
         fail(oauthDetail(params));
         return;
@@ -31,11 +30,34 @@ function Callback() {
       const sealed = native && params.has("sealed");
       const pair = sealed ? await openNativeSession(params) : null;
       const code = sealed ? "" : authCode(params);
-      consumeLogin(native);
-      const { data, error } = pair
-        ? await supabase.auth.setSession(pair)
-        : await supabase.auth.exchangeCodeForSession(code);
-      if (error || !data.session) throw new Error("Try signing in again");
+
+      let activeSession = null;
+      if (!pair && !code) {
+        const existing = await supabase.auth.getSession();
+        if (existing.data.session) {
+          activeSession = existing.data.session;
+        } else {
+          throw new Error("Try signing in again");
+        }
+      } else {
+        consumeLogin(native);
+        const { data, error } = pair
+          ? await supabase.auth.setSession(pair)
+          : await supabase.auth.exchangeCodeForSession(code);
+        if (error || !data.session) {
+          const existing = await supabase.auth.getSession();
+          if (existing.data.session) {
+            activeSession = existing.data.session;
+          } else {
+            throw new Error("Try signing in again");
+          }
+        } else {
+          activeSession = data.session;
+        }
+      }
+      try {
+        history.replaceState(history.state, "", "/auth/callback");
+      } catch {}
       try {
         localStorage.setItem("riffli-has-signed-in", "1");
       } catch {
@@ -43,12 +65,25 @@ function Callback() {
       }
       if (native)
         await Phone.syncAuthTokens({
-          accessToken: data.session.access_token,
-          refreshToken: data.session.refresh_token,
+          accessToken: activeSession.access_token,
+          refreshToken: activeSession.refresh_token,
         });
       location.replace("/");
     };
-    void finish().catch(() => {
+    void finish().catch(async () => {
+      try {
+        const existing = await supabase.auth.getSession();
+        if (existing.data.session) {
+          if (native) {
+            await Phone.syncAuthTokens({
+              accessToken: existing.data.session.access_token,
+              refreshToken: existing.data.session.refresh_token,
+            });
+          }
+          location.replace("/");
+          return;
+        }
+      } catch {}
       callbackConsumed.current = false;
       fail("Return to Riffli and choose your Google account again on this device.");
     });

@@ -558,7 +558,7 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
       }
       if (status && status >= 400) {
         failure = "AI server took too long. Tap Try again.";
-        break;
+        if (attempt >= 1) break;
       }
     }
   }

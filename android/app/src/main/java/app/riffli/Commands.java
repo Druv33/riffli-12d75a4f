@@ -203,9 +203,13 @@ final class Commands {
                         .matcher(q);
         Matcher alarm =
                 Pattern.compile(
-                                "(?:.*\\balarm\\b.*?)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)?.*")
+                                ".*?\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)\\b.*")
                         .matcher(q);
-        if (q.contains("alarm")
+        boolean isAlarmIntent =
+                q.contains("alarm")
+                        || q.contains("wake me")
+                        || (q.contains("clock") && (q.contains("set") || q.contains("lagao") || q.contains("time") || q.contains("kar")));
+        if (isAlarmIntent
                 && alarm.matches()
                 && !q.matches("^(?:what|why|how|explain|can i).*")) {
             int hr = Integer.parseInt(alarm.group(1));

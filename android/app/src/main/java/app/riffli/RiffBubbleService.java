@@ -1539,21 +1539,11 @@ public class RiffBubbleService extends Service {
             return;
         }
         String label =
-                state.startsWith("Listening")
-                        ? "Listening"
-                        : state.equals("Live")
-                                ? "Listening now"
-                                : state.startsWith("Paused")
-                                        ? "Paused"
-                                        : state.startsWith("Mic")
-                                                ? "Check mic"
-                                                : state.startsWith("Starting")
-                                                        ? "Connecting…"
-                                                        : state.startsWith("Finishing")
-                                                                ? "Processing…"
-                                                                : state.startsWith("Heard")
-                                                                        ? "Say command"
-                                                                        : "Getting ready…";
+                state.startsWith("Paused")
+                        ? "Paused"
+                        : state.startsWith("Mic")
+                                ? "Check mic"
+                                : "Listening";
         displayPill(label, true);
     }
 
@@ -4568,7 +4558,7 @@ public class RiffBubbleService extends Service {
         int bh = (bubble != null && bubble.getHeight() > 0) ? bubble.getHeight() : dp(48);
         int by = bp != null ? bp.y : dp(38);
         int x = Math.max(dp(10), Math.min(screenW - panelW - dp(10), (screenW - panelW) / 2));
-        int y = Math.max(dp(44), Math.min(screenH - dp(240), by + bh + dp(6)));
+        int y = Math.max(dp(36), Math.min(screenH - dp(240), by + Math.min(bh, dp(42))));
         panelLp.x = x;
         panelLp.y = y;
     }
@@ -4780,7 +4770,19 @@ public class RiffBubbleService extends Service {
         rotation.start();
     }
 
+    private final Runnable loadingWatchdog = () -> {
+        if (taskInProgress || transcribing) {
+            taskInProgress = false;
+            transcribing = false;
+            localAction = false;
+            gestureMode(false);
+            showLoading(false, null);
+        }
+    };
+
     private void showLoading(boolean show, String label) {
+        ui.removeCallbacks(loadingWatchdog);
+        if (show) ui.postDelayed(loadingWatchdog, 20000);
         spin(show && "reply".equals(activeMode));
         if (show && sendBtn != null) {
             sendBtn.setText("■");
@@ -5703,8 +5705,9 @@ public class RiffBubbleService extends Service {
                     .start();
         }
 
+        String safeAnswerText = (answerText == null || answerText.trim().isEmpty()) ? "Done." : answerText.trim();
         TextView body = new TextView(this);
-        body.setText(answerText);
+        body.setText(safeAnswerText);
         body.setTextSize(13);
         body.setLineSpacing(dp(2), 1.05f);
         body.setTextColor(Color.parseColor("#24212B"));

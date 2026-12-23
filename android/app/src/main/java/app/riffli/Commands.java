@@ -140,7 +140,7 @@ final class Commands {
                 "show commands|what can you do[?]?|help|command list|how to use riff|commands"
                         + " dikhao")) return cmd(Kind.HELP);
         if (TaskPlan.parse(q) != null
-                && !q.matches(".*\\b(play|reel|reels|short|shorts|post|comment|like|share|analyze|analyse|make|write|create|banao|likho|send|bhejo|filter|apply|swipe|edit)\\b.*"))
+                && !q.matches(".*\\b(play|reel|reels|short|shorts|comment|like|share|analyze|analyse|make|write|create|banao|likho|send|bhejo|filter|apply|swipe|edit)\\b.*"))
             return new Commands(Kind.PLAN, q);
         if (q.matches(
                 ".*(?:draft (?:a )?reply|reply draft|first post|top post|pehli post|पहली"

@@ -1040,16 +1040,36 @@ public class RiffAccessibilityService extends AccessibilityService {
         return dispatchGestureSync(g);
     }
 
-    private float toScreenX(float v) {
+    private int[] realScreenSize() {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            if (wm != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                    if (b.width() > 0 && b.height() > 0) return new int[] {b.width(), b.height()};
+                } else {
+                    DisplayMetrics real = new DisplayMetrics();
+                    wm.getDefaultDisplay().getRealMetrics(real);
+                    if (real.widthPixels > 0 && real.heightPixels > 0)
+                        return new int[] {real.widthPixels, real.heightPixels};
+                }
+            }
+        } catch (Exception ignored) {
+        }
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        float px = (v >= 0f && v <= 1000f) ? (v / 1000f) * dm.widthPixels : v;
-        return Math.max(1f, Math.min(dm.widthPixels - 1f, px));
+        return new int[] {dm.widthPixels, dm.heightPixels};
+    }
+
+    private float toScreenX(float v) {
+        int w = realScreenSize()[0];
+        float px = (v >= 0f && v <= 1000f) ? (v / 1000f) * w : v;
+        return Math.max(1f, Math.min(w - 1f, px));
     }
 
     private float toScreenY(float v) {
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        float py = (v >= 0f && v <= 1000f) ? (v / 1000f) * dm.heightPixels : v;
-        return Math.max(1f, Math.min(dm.heightPixels - 1f, py));
+        int h = realScreenSize()[1];
+        float py = (v >= 0f && v <= 1000f) ? (v / 1000f) * h : v;
+        return Math.max(1f, Math.min(h - 1f, py));
     }
 
     public boolean performTap(float x, float y) {
@@ -1221,8 +1241,17 @@ public class RiffAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getActiveAppRoot();
         if (root == null) return false;
         String q = query.trim().toLowerCase(Locale.ROOT);
+        String clean = q.replaceAll("\\b(the|this|that|button|btn|tab|icon|video|song|option|link|item|card)\\b", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (clean.isEmpty()) clean = q;
         AccessibilityNodeInfo match = findNodeMatching(root, q, true);
-        if (match == null) match = findNodeMatching(root, q, false);
+        if (match == null && !clean.equals(q)) match = findNodeMatching(root, clean, true);
+        if (match == null) match = findNodeMatching(root, clean, false);
+        if (match == null) {
+            String compact = clean.replaceAll("\\s+", "");
+            if (compact.length() >= 2 && !compact.equals(clean)) match = findNodeMatching(root, compact, false);
+        }
         if (match == null) return false;
         return clickNodeOrCenter(match);
     }

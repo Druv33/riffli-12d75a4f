@@ -490,8 +490,8 @@ public final class HandsFreeService extends Service {
             int rms = VoiceRules.volume(bytes, n);
             if (signal && armedUntil == 0 && !partial)
                 floor = Math.min(1200, rms < floor ? (floor * 2 + rms) / 3 : floor + 4);
-            if (zeros >= 55) throw new IOException();
-            if (zeros >= 16) {
+            if (zeros >= 240) throw new IOException();
+            if (zeros >= 45) {
                 status("Mic muted or in use · Waiting for audio");
                 if (clip.size() != 0) {
                     previousSamples += clip.size() / 2;

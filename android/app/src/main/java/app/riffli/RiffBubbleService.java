@@ -1925,10 +1925,8 @@ public class RiffBubbleService extends Service {
             voiceOpened = false;
             if (collapsed) {
                 collapsed = false;
-                if (!taskInProgress && !transcribing || "reply".equals(activeMode)) {
-                    panel.setVisibility(View.VISIBLE);
-                    hideWorkingPill();
-                }
+                panel.setVisibility(View.VISIBLE);
+                hideWorkingPill();
             } else minimizePanel();
             return;
         }
@@ -2677,7 +2675,10 @@ public class RiffBubbleService extends Service {
         workers.execute(
                 () -> {
                     try {
-                        if (a == null || !a.matches(pkg))
+                        if (a == null)
+                            throw new ApiProblem(
+                                    409, "Open an enabled, unlocked app and try again.", 1);
+                        if (!a.matches(pkg) && reply)
                             throw new ApiProblem(
                                     409, "Open an enabled, unlocked app and try again.", 1);
                         if (seq != requestSeq || !who.equals(userId)) return;
@@ -3011,7 +3012,8 @@ public class RiffBubbleService extends Service {
                                                         : shorten(raw, 1180))
                                         .put("custom", raw)
                                         .put("autoMemory", autoMemory);
-                        if ("note".equals(context)) body.put("language","Auto").put("autoMemory",false);
+                        if ("note".equals(context) || "post".equals(context)) body.put("language","Auto");
+                        if ("note".equals(context)) body.put("autoMemory",false);
                         if (draft != null)
                             body.put("draftKind", draft.gmail ? "gmail" : "whatsapp")
                                 .put("text", "")
@@ -5767,7 +5769,7 @@ public class RiffBubbleService extends Service {
                         && !answerText.contains("\n")
                         && answerText.trim().length() <= 54
                         && answerText.trim().matches(
-                                "(?i)^(done\\.?|tapped .*|clicked .*|opened .*|opening .*|back requested\\.?|home requested\\.?|recent apps requested\\.?|scrolled .*|swiped .*|skipped .*|rewound .*|alarm set .*|timer started.*|step counter .*|selected the video tab\\.?|auto .* started\\.?)$");
+                                "(?i)^(done\\.?|tapped .*|clicked .*|opened .*|opening .*|launch requested .*|launched .*|requested .*|back requested\\.?|home requested\\.?|recent apps requested\\.?|scrolled .*|swiped .*|skipped .*|rewound .*|alarm set .*|timer started.*|step counter .*|selected the video tab\\.?|auto .* started\\.?|closing .*|closed .*|playing .*|paused .*|resumed .*|muted .*|unmuted .*|volume .*)$");
         if (isShortActionReceipt) {
             showQuickToastPill(answerText.trim());
             return;

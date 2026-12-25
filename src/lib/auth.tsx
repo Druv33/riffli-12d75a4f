@@ -193,19 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
-  const requestedPermsForUser = useRef<string>("");
-  useEffect(() => {
-    const uid = session?.user?.id;
-    if (!uid || !isAndroidApp() || requestedPermsForUser.current === uid) return;
-    if (typeof window !== "undefined" && window.location.pathname !== "/") return;
-    requestedPermsForUser.current = uid;
-    const t = window.setTimeout(() => {
-      if (typeof window !== "undefined" && window.location.pathname === "/") {
-        void Riff.requestCorePermissions().catch(() => {});
-      }
-    }, 900);
-    return () => window.clearTimeout(t);
-  }, [session?.user?.id]);
+  // Notification & Mic permissions are triggered strictly inside Home ReplyScreen (src/routes/index.tsx)
 
   const value = useMemo<AuthContextValue>(
     () => ({

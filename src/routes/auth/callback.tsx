@@ -28,11 +28,17 @@ function Callback() {
         return;
       }
       const sealed = native && params.has("sealed");
-      const pair = sealed ? await openNativeSession(params) : null;
-      const code = sealed ? "" : authCode(params);
+      const directAccess = params.get("access_token") || "";
+      const directRefresh = params.get("refresh_token") || "";
+      let pair = sealed ? await openNativeSession(params).catch(() => null) : null;
+      if (!pair && directAccess && directRefresh) {
+        pair = { access_token: directAccess, refresh_token: directRefresh };
+      }
+      const code = pair ? "" : authCode(params);
 
       let activeSession = null;
       if (!pair && !code) {
+        await new Promise((r) => setTimeout(r, 300));
         const existing = await supabase.auth.getSession();
         if (existing.data.session) {
           activeSession = existing.data.session;
@@ -41,19 +47,22 @@ function Callback() {
         }
       } else {
         consumeLogin(native);
-        const { data, error } = pair
-          ? await supabase.auth.setSession(pair)
-          : await supabase.auth.exchangeCodeForSession(code);
-        if (error || !data.session) {
+        for (let attempt = 0; attempt < 2 && !activeSession; attempt++) {
+          const { data, error } = pair
+            ? await supabase.auth.setSession(pair)
+            : await supabase.auth.exchangeCodeForSession(code);
+          if (!error && data.session) {
+            activeSession = data.session;
+            break;
+          }
           const existing = await supabase.auth.getSession();
           if (existing.data.session) {
             activeSession = existing.data.session;
-          } else {
-            throw new Error("Try signing in again");
+            break;
           }
-        } else {
-          activeSession = data.session;
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 600));
         }
+        if (!activeSession) throw new Error("Try signing in again");
       }
       try {
         history.replaceState(history.state, "", "/auth/callback");

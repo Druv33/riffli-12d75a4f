@@ -479,7 +479,9 @@ public final class HandsFreeService extends Service {
             int n = mic.read(bytes, 0, bytes.length);
             if (n <= 0) throw new IOException();
             if (ending || !unlocked() || !RiffBubbleService.voiceAllowed()) return;
-            if (!pkg.equals(RiffAccessibilityService.lastPackage)) continue;
+            if (RiffAccessibilityService.lastPackage != null && !RiffAccessibilityService.lastPackage.isEmpty()) {
+                pkg = RiffAccessibilityService.lastPackage;
+            }
             boolean signal = false;
             for (int k = 0; k < n; k++)
                 if (bytes[k] != 0) {

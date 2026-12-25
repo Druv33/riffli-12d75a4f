@@ -376,6 +376,7 @@ public class RiffBubbleService extends Service {
                 } catch (RuntimeException ignored) {}
             }
             syncListenPill(HandsFreeService.state);
+            ui.postDelayed(() -> syncListenPill(HandsFreeService.state), 450);
         } else {
             stopCounter();
             forgetResults();
@@ -802,7 +803,7 @@ public class RiffBubbleService extends Service {
         stopAutoScroll(false);
         if (cachedCredits == 0) return;
         scrollingPkg = RiffAccessibilityService.lastPackage;
-        autoScrollIntervalMs = Math.min(20000, Math.max(3000, sec * 1000));
+        autoScrollIntervalMs = Math.min(20000, Math.max(1200, sec * 1000));
         autoScrolling = true;
         showAutoScrollPill();
         String pkg = scrollingPkg;
@@ -824,8 +825,7 @@ public class RiffBubbleService extends Service {
                                                 && autoScrolling
                                                 && autoScrollTask == this
                                                 && owner.equals(userId)
-                                                && a.matches(pkg)
-                                                && ReelCounter.feed(pkg, a.visibleLabels()))
+                                                && a.matches(pkg))
                                             ok = a.performVerticalSwipe(true);
                                         if (first != null) first.completed = ok;
                                     } catch (Exception ignored) {
@@ -3941,9 +3941,7 @@ public class RiffBubbleService extends Service {
                         ? "Counting from this video · Tap × to stop"
                         : "Open a Reel or Short with playback controls visible.";
             case AUTO:
-                return ReelCounter.feed(pkg, screen)
-                        ? "Auto-scroll · Up to 40 swipes. Tap Stop anytime."
-                        : "Open a Reel or Short before starting auto-scroll.";
+                return "Auto-scroll · Up to 40 swipes. Tap Stop anytime.";
             case NEXT:
             case PREV:
             case LEFT:

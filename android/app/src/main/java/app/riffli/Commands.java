@@ -88,6 +88,15 @@ final class Commands {
                         .replaceFirst("(?i)^(?:please|hey riff|like|just|now|ok|okay)[, ]+", "")
                         .replaceAll("\\s+", " ");
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
+        if (q.matches(".*\\b(and|then|aur|fir|phir|uske baad)\\b.*\\b(click|tap|open|play|photo|photos|image|images|pic|pics|video|send|comment|like|scroll|select|download|save|share|first|second|post|reply|type|search)\\b.*")) {
+            return new Commands(Kind.ASK, input);
+        }
+        if (q.matches("(scroll very fast|super fast scroll|turbo scroll|bahut tez scroll)")) {
+            return new Commands(Kind.AUTO, "1");
+        }
+        if (q.matches("(scroll fast|fast scroll|scroll faster|auto scroll fast|jaldi scroll|tez scroll|fast swipe)")) {
+            return new Commands(Kind.AUTO, "2");
+        }
         Commands browser = browserCommand(input.replaceFirst("[.!।]+$", "").trim());
         if (browser != null) return browser;
         // Keep free-form questions/drafts unchanged. Normalise only named navigation requests.

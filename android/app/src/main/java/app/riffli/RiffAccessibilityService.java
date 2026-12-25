@@ -949,8 +949,40 @@ public class RiffAccessibilityService extends AccessibilityService {
 
     String visibleLabels() {
         StringBuilder out = new StringBuilder();
-        appendLabels(getActiveAppRoot(), out, new int[] {260}, 0);
-        return out.substring(0, Math.min(out.length(), 5900)).trim();
+        AccessibilityNodeInfo root = getActiveAppRoot();
+        appendLabels(root, out, new int[] {220}, 0);
+        StringBuilder map = new StringBuilder();
+        int[] sz = realScreenSize();
+        appendInteractiveMap(root, map, new int[] {45}, 0, Math.max(1, sz[0]), Math.max(1, sz[1]));
+        if (map.length() > 0) {
+            out.append("\n[INTERACTIVE_ELEMENTS (x,y in 0..1000)]\n").append(map);
+        }
+        return out.substring(0, Math.min(out.length(), 6800)).trim();
+    }
+
+    private void appendInteractiveMap(
+            AccessibilityNodeInfo n, StringBuilder out, int[] budget, int depth, int sw, int sh) {
+        if (n == null || budget[0] <= 0 || depth >= 26 || isSecret(n) || out.length() > 2400) return;
+        if (n.isVisibleToUser() && n.isEnabled() && (n.isClickable() || n.isEditable())) {
+            CharSequence v = n.getText();
+            if (v == null || v.length() == 0) v = n.getContentDescription();
+            if (v != null && v.length() > 0) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                n.getBoundsInScreen(r);
+                if (!r.isEmpty() && r.width() > 6 && r.height() > 6) {
+                    int nx = Math.max(0, Math.min(1000, (r.centerX() * 1000) / sw));
+                    int ny = Math.max(0, Math.min(1000, (r.centerY() * 1000) / sh));
+                    String tag = n.isEditable() ? "INPUT" : "BTN";
+                    String label = v.toString().replace('\n', ' ').trim();
+                    if (label.length() > 60) label = label.substring(0, 60);
+                    out.append("[").append(nx).append(",").append(ny).append("] (").append(tag).append(") ").append(label).append('\n');
+                    budget[0]--;
+                }
+            }
+        }
+        for (int i = 0; i < n.getChildCount() && budget[0] > 0; i++) {
+            appendInteractiveMap(n.getChild(i), out, budget, depth + 1, sw, sh);
+        }
     }
 
     private void appendLabels(AccessibilityNodeInfo n, StringBuilder out, int[] budget, int depth) {

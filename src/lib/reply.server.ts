@@ -515,7 +515,7 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
           ? ""
           : `MANDATORY OUTPUT LANGUAGE LOCK: You MUST write ALL replies strictly in ${i.language}. NEVER reply in English if ${i.language} is Hindi, Gujarati, or any other language — even if the incoming message is in English. Also strictly obey Length=${i.length}, Emoji=${i.emoji}, Formality=${i.formality}/5, Playfulness=${i.playfulness}/5, Directness=${i.directness}/5.\n\n`;
       const actionLock = isAssistant
-        ? "\nSTRICT UI ACTION RULE: Whenever the user asks to click, tap, press, open, play, dismiss, close, search, type, or scroll an item on screen, you MUST return at least one concrete entry in actions (click_text or normalized tap(x,y)). NEVER return actions: [] with 'Done.' when a UI action was requested."
+        ? "\nSTRICT AUTONOMOUS AGENT RULES:\n1. NEVER repeat or echo the user's command back as your answer.\n2. Whenever the user asks to click, tap, press, open, play, dismiss, close, search, type, or scroll, you MUST emit concrete actions (prefer exact [x,y] coordinates from [INTERACTIVE_ELEMENTS] when present, or click_text / web_search / open_app).\n3. For multi-step requests like 'open chrome search Jungkook and click photo': Step 1 emits web_search with ONLY the clean subject ('Jungkook', NEVER include 'and click photo' in the search query!) and sets continueLoop=true. Step 2 taps 'Images' or the first photo using exact [x,y] coordinates.\n4. NEVER return actions: [] with 'Done.' when a UI action was requested."
         : "";
       const instructions =
         langLock +

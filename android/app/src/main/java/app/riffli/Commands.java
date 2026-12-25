@@ -32,6 +32,8 @@ final class Commands {
         STOP_COUNT,
         START_STEPS,
         STOP_STEPS,
+        START_TRACKER,
+        STOP_TRACKER,
         AUTO,
         STOP,
         SEARCH,
@@ -177,6 +179,12 @@ final class Commands {
                         + " करो|બંધ કરો")) return cmd(Kind.STOP);
         if (q.matches("clear (chat|context|history)|new chat|forget this chat"))
             return cmd(Kind.CLEAR);
+        if (q.matches(
+                "stop (the )?(time tracker|stopwatch|tracker)|tracker (off|band karo)"))
+            return cmd(Kind.STOP_TRACKER);
+        if (q.matches(
+                "(start )?(time tracker|stopwatch|track(ing)? (my )?time)|time track karo"))
+            return cmd(Kind.START_TRACKER);
         if (q.matches(
                 "stop (the )?(step(s)?( counter)?|counting steps?)|step(s)? counter (off|band karo)"))
             return cmd(Kind.STOP_STEPS);

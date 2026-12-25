@@ -119,6 +119,7 @@ public class RiffBubbleService extends Service {
             showAssistantAnswer(recentAnswer, cachedCredits, requestSeq, answerImage);
         } else {
             forgetAnswer();
+            showAssistantQuickTools();
             offerVoice(false);
         }
     }
@@ -290,7 +291,7 @@ public class RiffBubbleService extends Service {
         if (assistant && visible && !HandsFreeService.active && cachedCredits != 0 && running
                 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                         == android.content.pm.PackageManager.PERMISSION_GRANTED
-                && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", false)) {
+                && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", true)) {
             try {
                 startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
             } catch (RuntimeException ignored) {}
@@ -369,7 +370,7 @@ public class RiffBubbleService extends Service {
             if (bubbleAssistantTheme && !HandsFreeService.active && cachedCredits != 0 && running
                     && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                             == android.content.pm.PackageManager.PERMISSION_GRANTED
-                    && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", false)) {
+                    && getSharedPreferences("riff", MODE_PRIVATE).getBoolean("voiceConsent3", true)) {
                 try {
                     startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
                 } catch (RuntimeException ignored) {}
@@ -793,6 +794,7 @@ public class RiffBubbleService extends Service {
             }
         counter = null;
         stopStepCounter();
+        stopTimeTracker();
         syncListenPill(HandsFreeService.state);
     }
 
@@ -1531,12 +1533,16 @@ public class RiffBubbleService extends Service {
     private android.hardware.SensorManager stepSensorMgr;
     private android.hardware.SensorEventListener stepListener;
     private long lastAccelStepMs;
+    private boolean timeTrackerActive;
+    private int timeTrackerSec;
+    private Runnable timeTrackerTick;
     private Runnable quickPillClear;
 
     private void syncListenPill(String state) {
         if (panel != null
                 || counter != null
                 || stepCounterActive
+                || timeTrackerActive
                 || timerRemaining > 0
                 || taskInProgress
                 || !bubbleAssistantTheme
@@ -1747,7 +1753,8 @@ public class RiffBubbleService extends Service {
                                         return;
                                     }
                                     if (words.isEmpty()) {
-                                        sayLine("No words detected. Please try again.");
+                                        if (panel != null && compactVoice) closePanel();
+                                        syncListenPill(HandsFreeService.state);
                                         return;
                                     }
                                     if (taskInProgress) {
@@ -1764,11 +1771,10 @@ public class RiffBubbleService extends Service {
                         ui.post(
                                 () -> {
                                     if (epoch == speechEpoch
-                                            && panel != null
                                             && item.account.equals(userId)
                                             && !taskInProgress) {
-                                        sayLine("Voice command");
-                                        problem(error, "");
+                                        if (panel != null && compactVoice) closePanel();
+                                        syncListenPill(HandsFreeService.state);
                                     }
                                 });
                     } finally {
@@ -1849,7 +1855,7 @@ public class RiffBubbleService extends Service {
         if (HandsFreeService.active || cachedCredits == 0 || !running) return;
         SharedPreferences p = getSharedPreferences("riff", MODE_PRIVATE);
         boolean micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        if (micGranted && p.getBoolean("voiceConsent3", false)) {
+        if (micGranted && p.getBoolean("voiceConsent3", true)) {
             try {
                 startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
                 return;
@@ -2390,6 +2396,16 @@ public class RiffBubbleService extends Service {
         String command = raw.trim();
         if (tryHandleReminderCommand(command)) return;
         Commands c = Commands.parse(command);
+        if (c.kind == Commands.Kind.START_TRACKER) {
+            startTimeTracker();
+            return;
+        }
+        if (c.kind == Commands.Kind.STOP_TRACKER) {
+            int tracked = timeTrackerSec;
+            stopTimeTracker();
+            showQuickToastPill("Tracked " + formatTimer(tracked));
+            return;
+        }
         if (c.kind == Commands.Kind.START_STEPS) {
             startStepCounter();
             return;
@@ -3906,6 +3922,13 @@ public class RiffBubbleService extends Service {
                             : "Private tabs are unavailable in this Chrome version. The link stayed"
                                     + " closed.";
                 }
+            case START_TRACKER:
+                ui.post(this::startTimeTracker);
+                return "Time tracker started.";
+            case STOP_TRACKER:
+                int tracked = timeTrackerSec;
+                ui.post(this::stopTimeTracker);
+                return "Tracked " + formatTimer(tracked) + ".";
             case START_STEPS:
                 ui.post(this::startStepCounter);
                 return "Step counter started.";
@@ -4661,6 +4684,12 @@ public class RiffBubbleService extends Service {
                             stopStepCounter();
                             return;
                         }
+                        if (timeTrackerActive) {
+                            int tracked = timeTrackerSec;
+                            stopTimeTracker();
+                            showQuickToastPill("Tracked " + formatTimer(tracked));
+                            return;
+                        }
                         ++requestSeq;
                         stopFloatingTimer();
                         parkBubble();
@@ -4855,8 +4884,78 @@ public class RiffBubbleService extends Service {
             }
         }
         stepListener = null;
-        if (timerRemaining <= 0) hideWorkingPill();
+        if (timerRemaining <= 0 && !timeTrackerActive) hideWorkingPill();
         syncListenPill(HandsFreeService.state);
+    }
+
+    private void startTimeTracker() {
+        ui.post(() -> {
+            stopTimeTracker();
+            timeTrackerSec = 0;
+            timeTrackerActive = true;
+            if (panel != null) closePanel();
+            timeTrackerTick = new Runnable() {
+                @Override
+                public void run() {
+                    if (!running || !timeTrackerActive) return;
+                    showWorkingPill("⏳ " + formatTimer(timeTrackerSec) + " · Tap to stop");
+                    timeTrackerSec++;
+                    ui.postDelayed(this, 1000);
+                }
+            };
+            ui.post(timeTrackerTick);
+        });
+    }
+
+    private void stopTimeTracker() {
+        timeTrackerActive = false;
+        if (timeTrackerTick != null) {
+            ui.removeCallbacks(timeTrackerTick);
+            timeTrackerTick = null;
+        }
+        if (timerRemaining <= 0 && !stepCounterActive) hideWorkingPill();
+        syncListenPill(HandsFreeService.state);
+    }
+
+    private void showAssistantQuickTools() {
+        if (resultsBox == null) return;
+        resultsBox.removeAllViews();
+        android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(2), dp(4), dp(2), dp(4));
+        String[][] tools = new String[][] {
+            {"⏱ 1m Timer", "timer"},
+            {"⏳ Tracker", "tracker"},
+            {"👟 Steps", "steps"},
+            {"🎬 Reels", "reels"}
+        };
+        for (String[] t : tools) {
+            TextView chip = new TextView(this);
+            chip.setText(t[0]);
+            chip.setTextSize(12);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setTextColor(Color.parseColor("#2A221E"));
+            chip.setPadding(dp(12), dp(8), dp(12), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xF0FFFFFF);
+            bg.setCornerRadius(dp(999));
+            bg.setStroke(dp(1), 0x26000000);
+            chip.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(7);
+            final String action = t[1];
+            chip.setOnClickListener(v -> {
+                if ("timer".equals(action)) startFloatingTimer(60);
+                else if ("tracker".equals(action)) startTimeTracker();
+                else if ("steps".equals(action)) startStepCounter();
+                else if ("reels".equals(action)) handlePromptSend("start reel counter");
+            });
+            row.addView(chip, lp);
+        }
+        hsv.addView(row);
+        resultsBox.addView(hsv);
     }
 
     private void showQuickToastPill(String msg) {
@@ -4938,7 +5037,7 @@ public class RiffBubbleService extends Service {
                 if (bubble.getVisibility() != View.VISIBLE) bubble.setVisibility(View.VISIBLE);
             }
             if (show && "assistant".equals(activeMode)) {
-                showWorkingPill(label != null ? label : "Working…");
+                if (!stepCounterActive && !timeTrackerActive && timerRemaining <= 0) hideWorkingPill();
                 if (panel != null) panel.setVisibility(View.INVISIBLE);
                 return;
             }
@@ -5302,13 +5401,9 @@ public class RiffBubbleService extends Service {
                 showSignInCard(e.getMessage());
                 return;
             }
-            showDiagnosticErrorCard("Couldn’t finish", e.getMessage(), retry);
+            showQuickToastPill(e.getMessage());
         } else
-            showDiagnosticErrorCard(
-                    "Connection interrupted",
-                    "Check your connection and the Riffli server. Check your balance before"
-                            + " retrying.",
-                    retry);
+            showQuickToastPill("Connection slow · Speak or tap again");
     }
 
     private void launchRiffliApp(String openPath) {
@@ -6107,6 +6202,7 @@ public class RiffBubbleService extends Service {
         stopService(new Intent(this, HandsFreeService.class));
         stopCounter();
         stopStepCounter();
+        stopTimeTracker();
         workers.shutdownNow();
         ui.removeCallbacksAndMessages(null);
         stopAutoScroll(false);

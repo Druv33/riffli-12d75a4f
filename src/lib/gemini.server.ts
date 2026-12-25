@@ -48,7 +48,7 @@ function getKey(provider: ProviderId): string {
 }
 
 function orderedProviders(): ProviderId[] {
-  const all: ProviderId[] = ["gemini", "openai", "groq", "nvidia"];
+  const all: ProviderId[] = ["openai", "gemini", "groq", "nvidia"];
   const configured = all.filter((p) => Boolean(getKey(p)));
   const now = Date.now();
   const ready = configured.filter((p) => providerCooldownUntil[p] <= now);
@@ -353,6 +353,7 @@ async function transcribeWithWhisper(
   const form = new FormData();
   form.append("file", new Blob([bin], { type: "audio/wav" }), "command.wav");
   form.append("model", whisperModel);
+  form.append("prompt", "Hindi, Hinglish, Gujarati, English voice commands: open YouTube, Instagram, WhatsApp, Maps, search Isanpur Ahmedabad, scroll down, click, back, timer, step counter, reel counter, time tracker");
   const res = await fetch(endpoint, {
     method: "POST",
     signal: AbortSignal.timeout(12000),

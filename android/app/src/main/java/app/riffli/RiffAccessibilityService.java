@@ -1668,7 +1668,7 @@ public class RiffAccessibilityService extends AccessibilityService {
             if (live.getAsBoolean() && matches(pkg) && hit.isVisibleToUser() && !isSecret(hit)) {
                 android.graphics.Rect r = new android.graphics.Rect();
                 hit.getBoundsInScreen(r);
-                if (!r.isEmpty() && tap(r.centerX(), r.centerY())) {
+                if (!r.isEmpty() && tapAt(r.centerX(), r.centerY())) {
                     indicate(hit);
                     return "Tapped “" + cleanName + "”.";
                 }

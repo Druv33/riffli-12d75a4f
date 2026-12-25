@@ -1619,20 +1619,36 @@ public class RiffAccessibilityService extends AccessibilityService {
         if (!matches(pkg) || home(pkg) || !live.getAsBoolean() || !TaskPlan.safeLabel(name))
             return "Choose a non-sensitive navigation button.";
         AccessibilityNodeInfo root = getActiveAppRoot();
+        String cleanName = name.trim()
+                .replaceAll("(?i)\\b(the|this|that|button|btn|tab|icon|video|song|option|link|item|card)\\b", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (cleanName.isEmpty()) cleanName = name.trim();
         List<AccessibilityNodeInfo> hits = new ArrayList<>();
-        collectControls(root, name, false, new int[] {380}, hits);
+        collectControls(root, name.trim(), false, new int[] {380}, hits);
         boolean usedPartial = false;
-        if (hits.isEmpty() && name.trim().length() >= 3) {
-            collectControls(root, name.trim(), true, new int[] {380}, hits);
+        if (hits.isEmpty() && !cleanName.equalsIgnoreCase(name.trim())) {
+            collectControls(root, cleanName, false, new int[] {380}, hits);
             usedPartial = !hits.isEmpty();
+        }
+        if (hits.isEmpty() && cleanName.length() >= 2) {
+            collectControls(root, cleanName, true, new int[] {380}, hits);
+            usedPartial = !hits.isEmpty();
+        }
+        if (hits.isEmpty()) {
+            String compact = cleanName.replaceAll("\\s+", "");
+            if (compact.length() >= 2 && !compact.equalsIgnoreCase(cleanName)) {
+                collectControls(root, compact, true, new int[] {380}, hits);
+                usedPartial = !hits.isEmpty();
+            }
         }
         if (hits.isEmpty()) return "";
         for (AccessibilityNodeInfo hit : hits) {
             AccessibilityNodeInfo n = hit;
-            for (int i = 0; i < 5 && n != null; i++, n = n.getParent()) {
+            for (int i = 0; i < 6 && n != null; i++, n = n.getParent()) {
                 if (!n.isClickable()) continue;
                 String desc = plain(n);
-                if (!usedPartial && !desc.equalsIgnoreCase(name) && !desc.isEmpty()) break;
+                if (!usedPartial && !desc.equalsIgnoreCase(name) && !desc.equalsIgnoreCase(cleanName) && !desc.isEmpty()) break;
                 String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
                 if (id.matches(
                         ".*(cart|checkout|confirm|send|post_button|subscribe_button|payment|pay_button|delete|order|permission).*"))
@@ -1645,9 +1661,17 @@ public class RiffAccessibilityService extends AccessibilityService {
                         && matches(pkg)
                         && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                     indicate(n);
-                    return "Tapped “" + name + "”.";
+                    return "Tapped “" + cleanName + "”.";
                 }
                 break;
+            }
+            if (live.getAsBoolean() && matches(pkg) && hit.isVisibleToUser() && !isSecret(hit)) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                hit.getBoundsInScreen(r);
+                if (!r.isEmpty() && tap(r.centerX(), r.centerY())) {
+                    indicate(hit);
+                    return "Tapped “" + cleanName + "”.";
+                }
             }
         }
         return "";

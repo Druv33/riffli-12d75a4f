@@ -546,7 +546,7 @@ public final class HandsFreeService extends Service {
                 clip.reset();
                 continue;
             }
-            if ((heard || follow || directFast)
+            if ((heard || (!mediaPlaying && (follow || directFast)))
                     && !ending
                     && RiffBubbleService.voiceAllowed()
                     && pkg.equals(RiffAccessibilityService.lastPackage)) {

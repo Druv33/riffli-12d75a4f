@@ -197,10 +197,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const uid = session?.user?.id;
     if (!uid || !isAndroidApp() || requestedPermsForUser.current === uid) return;
+    if (typeof window !== "undefined" && window.location.pathname !== "/") return;
     requestedPermsForUser.current = uid;
     const t = window.setTimeout(() => {
-      void Riff.requestCorePermissions().catch(() => {});
-    }, 600);
+      if (typeof window !== "undefined" && window.location.pathname === "/") {
+        void Riff.requestCorePermissions().catch(() => {});
+      }
+    }, 900);
     return () => window.clearTimeout(t);
   }, [session?.user?.id]);
 
@@ -237,7 +240,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isAndroidApp()) {
           await Riff.clearAuthTokens().catch(() => {});
         }
-        await supabase.auth.signOut();
+        await supabase.auth.signOut().catch(() => {});
+        setSession(null);
         try {
           localStorage.removeItem("riffli-state-v1");
           localStorage.removeItem("riffli-has-signed-in");

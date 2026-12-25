@@ -30,6 +30,8 @@ final class Commands {
         RECENTS,
         START_COUNT,
         STOP_COUNT,
+        START_STEPS,
+        STOP_STEPS,
         AUTO,
         STOP,
         SEARCH,
@@ -176,6 +178,12 @@ final class Commands {
         if (q.matches("clear (chat|context|history)|new chat|forget this chat"))
             return cmd(Kind.CLEAR);
         if (q.matches(
+                "stop (the )?(step(s)?( counter)?|counting steps?)|step(s)? counter (off|band karo)"))
+            return cmd(Kind.STOP_STEPS);
+        if (q.matches(
+                "(start )?count(ing)? (the |my |mere )?steps?|(start )?step(s)? counter|(mere )?steps? (gino|count karo)|कदम (गिनो|काउंट करो)"))
+            return cmd(Kind.START_STEPS);
+        if (q.matches(
                 "stop (the )?(counter|counting( (my )?(reels?|shorts?))?)|counter (off|band karo)"))
             return cmd(Kind.STOP_COUNT);
         if (q.matches(
@@ -261,9 +269,9 @@ final class Commands {
         if (q.matches(
                 "(auto ?scroll|endless scroll|start scrolling|scroll endlessly)( every \\d{1,2}"
                         + " seconds?)?")) return new Commands(Kind.AUTO, q.replaceAll("\\D", ""));
-        if (q.matches(".*\b(skip 10|forward 10|10 ?sec(?:onds?)? (?:skip|forward|aage)|aage karo)\b.*"))
+        if (q.matches(".*\\b(skip 10|forward 10|10 ?sec(?:onds?)? (?:skip|forward|aage)|aage karo)\\b.*"))
             return cmd(Kind.SKIP_FWD);
-        if (q.matches(".*\b(back 10|rewind 10|10 ?sec(?:onds?)? (?:back|rewind|piche)|piche karo)\b.*"))
+        if (q.matches(".*\\b(back 10|rewind 10|10 ?sec(?:onds?)? (?:back|rewind|piche)|piche karo)\\b.*"))
             return cmd(Kind.SKIP_BACK);
         if (q.matches(
                 "(?:thoda )?scroll(?: down| bottom| end| kar| karo| kar do)?|(?:thoda )?niche(?: scroll)?(?: kar| karo| jao)?|end tak"
@@ -280,7 +288,7 @@ final class Commands {
             return cmd(Kind.LEFT);
         if (q.matches("(?:swipe right|right swipe)(?: (?:kar|karo|kar do|karna|करो|कर|करना))?|like this(?: profile)?|राइट स्वाइप(?: करो)?"))
             return cmd(Kind.RIGHT);
-        if (q.matches("(go )?back|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
+        if (q.matches("(go )?back|cancel( and close)?|close (this|it|dialog|popup)|wapas jao|पीछे जाओ")) return cmd(Kind.BACK);
         if (q.matches(
                 "(go )?home|home screen|(?:close|band)(?: kar| karo| kar do)? [a-z0-9 ]+(?: ko)?|.+"
                     + " (?:close|band) (?:kar|karo|kar do)"))

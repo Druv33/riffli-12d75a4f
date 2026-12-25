@@ -442,13 +442,7 @@ export function normalizeParsedResult(
 export async function generateReplies(i: ReplyInput): Promise<ReplyResult> {
   const isAssistant = i.mode === "assistant";
   if (isAssistant && i.draftKind) i = { ...i, language: "Auto" };
-  if (
-    !isAssistant &&
-    i.replyContext !== "draft" &&
-    i.text.startsWith("VISIBLE_CHAT_ONLY") &&
-    i.text.includes("\nLAST_INCOMING_MESSAGE: ")
-  )
-    i = { ...i, language: "Auto" };
+  // Respect explicit user language selection (e.g. Hindi, Gujarati) from Reply settings
   const allImages = [...(i.images ?? []), ...(i.image ? [i.image] : [])].slice(0, 4);
   const systemPrompt = isAssistant
     ? ASSISTANT_SYSTEM +
@@ -516,13 +510,17 @@ ${i.text || (allImages.length ? "Use visible messages" : "No conversation availa
   let failure = "";
   for (let n = 0; n < 2; n++) {
     try {
-      const instructions =
-        systemPrompt +
-        (i.language === "Auto"
+      const langLock =
+        i.language === "Auto"
           ? ""
-          : "\nAlways produce the requested text in " +
-            i.language +
-            ". This overrides inferred conversation language.") +
+          : `MANDATORY OUTPUT LANGUAGE LOCK: You MUST write ALL replies strictly in ${i.language}. NEVER reply in English if ${i.language} is Hindi, Gujarati, or any other language — even if the incoming message is in English. Also strictly obey Length=${i.length}, Emoji=${i.emoji}, Formality=${i.formality}/5, Playfulness=${i.playfulness}/5, Directness=${i.directness}/5.\n\n`;
+      const actionLock = isAssistant
+        ? "\nSTRICT UI ACTION RULE: Whenever the user asks to click, tap, press, open, play, dismiss, close, search, type, or scroll an item on screen, you MUST return at least one concrete entry in actions (click_text or normalized tap(x,y)). NEVER return actions: [] with 'Done.' when a UI action was requested."
+        : "";
+      const instructions =
+        langLock +
+        systemPrompt +
+        actionLock +
         (n ? "\nCheck each draft for uniqueness and match the requested schema." : "");
       const raw = await structuredAnswer({
         instructions,

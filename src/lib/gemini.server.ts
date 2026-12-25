@@ -258,14 +258,18 @@ export async function structuredAnswer(input: {
 
   const runGemini = async (): Promise<string> => {
     const models = geminiModels();
-    try {
-      return await Promise.any(models.map((m) => runGeminiModel(m)));
-    } catch (agg) {
-      const errs = agg instanceof AggregateError ? agg.errors : [agg];
-      const firstErr = errs[0] ?? error(50301);
-      markCooldown("gemini", (firstErr as { status?: number })?.status);
-      throw firstErr;
+    let lastGeminiErr: unknown = error(50301);
+    for (const m of models) {
+      try {
+        return await runGeminiModel(m);
+      } catch (e) {
+        lastGeminiErr = e;
+        const st = (e as { status?: number })?.status;
+        if (st === 422) throw e;
+      }
     }
+    markCooldown("gemini", (lastGeminiErr as { status?: number })?.status);
+    throw lastGeminiErr;
   };
 
   const runCompat = async (
@@ -297,9 +301,6 @@ export async function structuredAnswer(input: {
       if (!hasImages) racers.push(runCompat("nvidia", false));
     } else if (provider === "groq") {
       racers.push(runCompat("groq", false));
-      if (!hasImages) {
-        racers.push(runCompat("groq", false, "llama-3.3-70b-versatile"));
-      }
     } else {
       racers.push(runCompat(provider, false));
     }

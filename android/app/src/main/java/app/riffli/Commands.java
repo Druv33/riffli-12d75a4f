@@ -88,7 +88,7 @@ final class Commands {
                         .replaceFirst("(?i)^(?:please|hey riff|like|just|now|ok|okay)[, ]+", "")
                         .replaceAll("\\s+", " ");
         String q = input.toLowerCase(Locale.ROOT).replaceAll("[.!।]+$", "").trim();
-        if (q.matches(".*\\b(and|then|aur|fir|phir|uske baad)\\b.*\\b(click|tap|open|play|photo|photos|image|images|pic|pics|video|send|comment|like|scroll|select|download|save|share|first|second|post|reply|type|search)\\b.*")) {
+        if (q.matches(".*\\b(and|then|aur|fir|phir|uske baad)\\b.*\\b(click|tap|photo|photos|image|images|pic|pics|send|comment|like|scroll|select|download|save|share|first|second|post|reply)\\b.*")) {
             return new Commands(Kind.ASK, input);
         }
         if (q.matches("(scroll very fast|super fast scroll|turbo scroll|bahut tez scroll)")) {

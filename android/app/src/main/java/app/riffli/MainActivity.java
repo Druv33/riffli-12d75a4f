@@ -112,15 +112,7 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_MIC_PERM = 9042;
 
     void requestPostLoginPermissions() {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
-                return;
-            }
-            requestMicAfterNotification();
-        } catch (Exception ignored) {}
+        requestMicAfterNotification();
     }
 
     private void requestMicAfterNotification() {

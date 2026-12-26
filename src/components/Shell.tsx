@@ -20,6 +20,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link
               key={to}
               to={to}
+              preload="render"
               className="press flex flex-col items-center gap-0.5 rounded-2xl border border-transparent py-2 text-[11px] font-bold text-muted-foreground transition-all"
               activeProps={{
                 className:

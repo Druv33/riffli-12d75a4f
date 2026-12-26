@@ -68,12 +68,14 @@ public final class HandsFreeService extends Service {
         IntentFilter changes = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         changes.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(locked, changes);
-        getSystemService(NotificationManager.class)
-                .createNotificationChannel(
-                        new NotificationChannel(
-                                CHANNEL,
-                                "Hands-free commands",
-                                NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel vc = new NotificationChannel(
+                CHANNEL,
+                "Riffli voice",
+                NotificationManager.IMPORTANCE_MIN);
+        vc.setShowBadge(false);
+        vc.setSound(null, null);
+        vc.enableVibration(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(vc);
     }
 
     private Notification note(String text) {
@@ -86,11 +88,9 @@ public final class HandsFreeService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_riff)
                 .setContentTitle("Riffli voice")
-                .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .addAction(new Notification.Action.Builder(null, "Stop listening", stop).build())
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .build();
     }
 

@@ -110,7 +110,7 @@ export function AppGate({ children }: { children: ReactNode }) {
     }
   }, [ready, account.isFetching, account.data?.balance]);
 
-  if ((loading && !session) || needsCheck) return <Loading />;
+  if (loading && !session) return <Loading />;
   let hasSignedInBefore = false;
   try {
     hasSignedInBefore =

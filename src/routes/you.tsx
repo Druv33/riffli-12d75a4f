@@ -344,7 +344,33 @@ export function You() {
         Delete account
       </Button>
 
-      <p className="mt-3 text-center text-xs font-semibold text-muted-foreground">
+      <section className="mt-6 rounded-3xl border border-border/80 bg-card p-4 shadow-xs">
+        <h2 className="text-sm font-black tracking-tight text-foreground">
+          How Riff Assistant Works
+        </h2>
+        <p className="mt-1 text-xs font-semibold leading-relaxed text-muted-foreground">
+          Use voice or type in the floating bubble for fast everyday actions. Advanced multi-app
+          automations are coming soon.
+        </p>
+        <div className="mt-3 space-y-2 text-xs font-semibold text-foreground/90">
+          <div className="rounded-2xl bg-muted/50 px-3 py-2">
+            <span className="font-extrabold text-[#EE5336]">Quick Actions:</span> Open apps, Scroll
+            / Fast scroll, Swipe, Search, Click / Tap, Play / Pause, Back &amp; Home
+          </div>
+          <div className="rounded-2xl bg-muted/50 px-3 py-2">
+            <span className="font-extrabold text-[#EE5336]">Live Floating Tools:</span> Timers
+            (&ldquo;2 min timer&rdquo;), Time Tracker (&ldquo;start time tracker&rdquo;), Step
+            Counter (&ldquo;count my steps&rdquo;), Reel Counter (&ldquo;count my reels&rdquo;)
+          </div>
+          <div className="rounded-2xl bg-muted/50 px-3 py-2">
+            <span className="font-extrabold text-[#EE5336]">Smart Replies:</span> Automatically
+            matches the chat or comment language. Customize tone &amp; language anytime on the Reply
+            screen.
+          </div>
+        </div>
+      </section>
+
+      <p className="mt-4 text-center text-xs font-semibold text-muted-foreground">
         Sign out keeps your credits safe. Delete account permanently removes all your cloud data.
       </p>
 

@@ -902,14 +902,16 @@ public class RiffBubbleService extends Service {
     // ==================== FOREGROUND NOTIFICATION ====================
 
     private void startForegroundNote() {
-        String ch = "riff_v2";
+        String ch = "riff_min_v3";
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel =
                     new NotificationChannel(
-                            ch, "Riffli Floating Assistant", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Keeps the Riffli floating bubble ready over your apps");
+                            ch, "Riffli Background", NotificationManager.IMPORTANCE_MIN);
+            channel.setDescription("Silent background service for Riffli bubble");
             channel.setShowBadge(false);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
             nm.createNotificationChannel(channel);
         }
         Intent openIntent = new Intent(this, MainActivity.class);
@@ -935,16 +937,11 @@ public class RiffBubbleService extends Service {
         Notification n =
                 nb.setSmallIcon(R.drawable.ic_stat_riff)
                         .setColor(0xFFFF5A36)
-                        .setLargeIcon(largeIcon)
-                        .setColor(Color.parseColor("#FF6B35"))
                         .setOngoing(true)
-                        .setContentTitle("Riffli is ready")
-                        .setContentText("Tap Riff on an enabled screen")
+                        .setOnlyAlertOnce(true)
+                        .setVisibility(Notification.VISIBILITY_SECRET)
+                        .setContentTitle("Riffli active")
                         .setContentIntent(openPi)
-                        .addAction(
-                                new Notification.Action.Builder(null, "Open App", openPi).build())
-                        .addAction(
-                                new Notification.Action.Builder(null, "Turn Off", stopPi).build())
                         .build();
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
@@ -1482,8 +1479,7 @@ public class RiffBubbleService extends Service {
         hideWorkingPill();
     }
     private void toggleTools() {
-        if(quickBar==null || !"assistant".equals(activeMode)) return;
-        quickBar.setVisibility(quickBar.getVisibility()==View.VISIBLE ? View.GONE : View.VISIBLE);
+        if (quickBar != null) quickBar.setVisibility(View.GONE);
         refreshPanelLayout();
     }
     private boolean voiceOpened;
@@ -1582,7 +1578,8 @@ public class RiffBubbleService extends Service {
                 text == null
                         || text.isEmpty()
                         || "reply".equals(activeMode)
-                        || text.startsWith("Hey Riff");
+                        || text.startsWith("Hey Riff")
+                        || text.startsWith("You ");
         transcript.setText(hide ? "" : text);
         transcript.setVisibility(hide ? View.GONE : View.VISIBLE);
     }

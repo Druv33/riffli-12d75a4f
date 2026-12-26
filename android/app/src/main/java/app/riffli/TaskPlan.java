@@ -185,13 +185,13 @@ final class TaskPlan {
             Matcher simple =
                     Pattern.compile(
                                     "^(?:open"
-                                        + " )?(blinkit|amazon|flipkart|youtube|instagram|spotify|linkedin|zepto|gmail|whatsapp|pinterest)"
-                                        + " (?:and |then |aur )?(.+)$")
+                                        + " )?(blinkit|amazon|flipkart|youtube|instagram|spotify|linkedin|zepto|gmail|whatsapp|pinterest|chrome|google|play store|maps|swiggy|zomato|myntra|nykaa|meesho|snapchat|telegram|facebook|reddit|twitter)"
+                                        + " (?:and |then |aur |waha |wahan |usme )?(.+)$")
                             .matcher(s);
             Matcher end =
                     Pattern.compile(
                                     "^((?:search|find|look for) .+?) (?:on|in)"
-                                        + " (blinkit|amazon|flipkart|youtube|instagram|spotify|linkedin|zepto|gmail|whatsapp|pinterest)("
+                                        + " (blinkit|amazon|flipkart|youtube|instagram|spotify|linkedin|zepto|gmail|whatsapp|pinterest|chrome|google|play store|maps|swiggy|zomato|myntra|nykaa|meesho|snapchat|telegram|facebook|reddit|twitter)("
                                         + " .*)?$")
                             .matcher(s);
             if (simple.matches()) {

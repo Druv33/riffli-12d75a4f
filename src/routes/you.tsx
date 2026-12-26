@@ -359,8 +359,7 @@ export function You() {
           </div>
           <div className="rounded-2xl bg-muted/50 px-3 py-2">
             <span className="font-extrabold text-[#EE5336]">Live Floating Tools:</span> Timers
-            (&ldquo;2 min timer&rdquo;), Time Tracker (&ldquo;start time tracker&rdquo;), Step
-            Counter (&ldquo;count my steps&rdquo;), Reel Counter (&ldquo;count my reels&rdquo;)
+            (&ldquo;2 min timer&rdquo;), Time Tracker (&ldquo;start time tracker&rdquo;), Reel Counter (&ldquo;count my reels&rdquo;)
           </div>
           <div className="rounded-2xl bg-muted/50 px-3 py-2">
             <span className="font-extrabold text-[#EE5336]">Smart Replies:</span> Automatically

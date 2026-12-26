@@ -192,12 +192,7 @@ final class Commands {
         if (q.matches(
                 "(start )?(time tracker|stopwatch|track(ing)? (my )?time)|time track karo"))
             return cmd(Kind.START_TRACKER);
-        if (q.matches(
-                "stop (the )?(step(s)?( counter)?|counting steps?)|step(s)? counter (off|band karo)"))
-            return cmd(Kind.STOP_STEPS);
-        if (q.matches(
-                "(start )?count(ing)? (the |my |mere )?steps?|(start )?step(s)? counter|(mere )?steps? (gino|count karo)|कदम (गिनो|काउंट करो)"))
-            return cmd(Kind.START_STEPS);
+        // Step counter removed in v3.0.28
         if (q.matches(
                 "stop (the )?(counter|counting( (my )?(reels?|shorts?))?)|counter (off|band karo)"))
             return cmd(Kind.STOP_COUNT);

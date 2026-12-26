@@ -59,20 +59,27 @@ function Apps() {
   const [customName, setCustomName] = useState("");
   const [customPackage, setCustomPackage] = useState("");
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
+  const [iconTick, setIconTick] = useState(0);
   const [installedFilter, setInstalledFilter] = useState("");
   const [loadingInstalled, setLoadingInstalled] = useState(false);
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (!add || !isAndroidApp() || installedApps.length > 0) return;
+    if (!isAndroidApp() || installedApps.length > 0) return;
     setLoadingInstalled(true);
     RiffNative.getInstalledApps()
       .then(({ apps }) => {
-        if (Array.isArray(apps)) setInstalledApps(apps);
+        if (Array.isArray(apps)) {
+          for (const a of apps) {
+            if (a.icon) saveCustomAppIcon(a.name, a.icon);
+          }
+          setInstalledApps(apps);
+          setIconTick((v) => v + 1);
+        }
       })
       .catch(() => {})
       .finally(() => setLoadingInstalled(false));
-  }, [add, installedApps.length]);
+  }, [installedApps.length]);
 
   const customApps = (account.data?.apps ?? []).map((a) => a.app_name);
   const visibleApps = [...new Set([...ALL_APPS, ...customApps])];
@@ -225,7 +232,7 @@ function Apps() {
                   )}
                 </span>
               ) : (
-                <PlatformIcon name={app} className="size-11" />
+                <PlatformIcon key={`${app}-${iconTick}`} name={app} packageName={account.data?.apps.find((a) => a.app_name === app)?.package_name} className="size-11" />
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{app}</span>
@@ -412,7 +419,7 @@ function ProfileSheet({
         <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] max-w-md flex-col rounded-t-[28px] bg-background px-5 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3">
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" />
           <div className="flex items-center gap-3">
-            {app && <PlatformIcon name={app} className="size-12" />}
+            {app && <PlatformIcon name={app} packageName={account.data?.apps.find((a) => a.app_name === app)?.package_name} className="size-12" />}
             <div className="flex-1">
               <Drawer.Title className="text-2xl font-bold">{app}</Drawer.Title>
               <Drawer.Description className="text-sm text-muted-foreground">

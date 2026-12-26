@@ -1947,8 +1947,17 @@ public class RiffBubbleService extends Service {
             showTopUpCard("Your balance is empty.", 1);
             return;
         }
-        if (assistantMode) restoreAssistant();
-        else restoreDrafts();
+        if (assistantMode) {
+            if (!HandsFreeService.active && cachedCredits != 0 && running
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", true).apply();
+                try {
+                    startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                } catch (RuntimeException ignored) {}
+            }
+            restoreAssistant();
+        } else restoreDrafts();
     }
 
     private void ensureAssistant() {
@@ -3227,6 +3236,26 @@ public class RiffBubbleService extends Service {
             finishPlan(seq, "App changed · Stopped.");
             return;
         }
+        if (spec.goal == TaskPlan.Goal.SEARCH && !spec.cart) {
+            if ("com.android.chrome".equals(dest) || "com.google.android.googlequicksearchbox".equals(dest)) {
+                boolean ok = a.webSearch(spec.query);
+                if (hold != null) hold.completed = ok;
+                finishPlan(seq, ok ? "Searched “" + spec.query + "”" : "Couldn’t open browser search. Open Chrome and search “" + spec.query + "”.");
+                return;
+            }
+            if ("com.google.android.youtube".equals(dest)) {
+                boolean ok = a.searchYouTube(spec.query, false);
+                if (hold != null) hold.completed = ok;
+                finishPlan(seq, ok ? "YouTube search requested · " + spec.query : "Couldn’t open YouTube search. Make sure YouTube is installed and added in Riffli → Apps.");
+                return;
+            }
+            if ("com.spotify.music".equals(dest)) {
+                boolean ok = a.playOnSpotify(spec.query);
+                if (hold != null) hold.completed = ok;
+                finishPlan(seq, ok ? "Spotify request sent · " + spec.query : "Couldn’t open Spotify search. Make sure Spotify is installed and added in Riffli → Apps.");
+                return;
+            }
+        }
         if (!dest.equals(from)) {
             stage(seq, guided ? "1/4 · Opening " + title : "1/3 · Opening " + title);
             if (!a.launchTarget(dest)) {
@@ -3548,6 +3577,7 @@ public class RiffBubbleService extends Service {
             boolean needConfirm = firstConfirmReq;
             String confirmWhy = firstConfirmReason;
             int step = 1;
+            int[] actionStats = new int[2];
             try {
                 while (seq == requestSeq && running && who.equals(userId)) {
                     if (needConfirm) {
@@ -3560,7 +3590,7 @@ public class RiffBubbleService extends Service {
                             if (seq == requestSeq && running) showWorkingPill(okPill);
                         });
                     }
-                    boolean openedApp = executeActionBatch(a, curActions, seq, stepLog, step);
+                    boolean openedApp = executeActionBatch(a, curActions, seq, stepLog, step, actionStats);
                     if (seq != requestSeq || !running || !who.equals(userId)) break;
                     if (!shouldContinue || step >= 15) break;
                     SystemClock.sleep(openedApp ? 880 : 340);
@@ -3631,9 +3661,16 @@ public class RiffBubbleService extends Service {
                 }
             } finally {
                 parkBubble();
-                final String finalAnswer = lastAnswer;
+                String resolvedAnswer = lastAnswer == null ? "" : lastAnswer.trim();
+                boolean looksLikeDone = resolvedAnswer.isEmpty()
+                        || resolvedAnswer.matches("(?i)^(done|completed|finished|ok|okay)\\.?$");
+                if (actionStats[0] > 0 && actionStats[1] == 0 && looksLikeDone) {
+                    resolvedAnswer = "I couldn’t complete that automatically on this screen. Open the app first (make sure it’s added in Riffli → Apps) or try one short step like “open YouTube” or “search …”.";
+                    looksLikeDone = false;
+                }
+                final String finalAnswer = resolvedAnswer;
                 final int finalCredits = lastCredits;
-                final boolean showDetailedPanel = finalAnswer.length() > 48;
+                final boolean showDetailedPanel = !looksLikeDone && finalAnswer.length() > 48;
                 ui.post(() -> {
                     if (seq != requestSeq || !who.equals(userId)) return;
                     taskInProgress = false;
@@ -3650,8 +3687,8 @@ public class RiffBubbleService extends Service {
                             }
                         } else {
                             showQuickToastPill(
-                                    (finalAnswer != null && !finalAnswer.trim().isEmpty())
-                                            ? finalAnswer.trim()
+                                    !finalAnswer.isEmpty()
+                                            ? finalAnswer
                                             : "Done");
                         }
                     }
@@ -3665,7 +3702,8 @@ public class RiffBubbleService extends Service {
             JSONArray actions,
             int seq,
             StringBuilder stepLog,
-            int step) {
+            int step,
+            int[] stats) {
         boolean openedApp = false;
         if (a == null || actions == null) return false;
         for (int i = 0; i < actions.length() && i < 6; i++) {
@@ -3678,28 +3716,29 @@ public class RiffBubbleService extends Service {
             boolean submit = act.optBoolean("submit", false);
             stepLog.append("S").append(step).append(":").append(type);
             if (!txt.isEmpty()) stepLog.append("(").append(shorten(txt, 28)).append(")");
-            stepLog.append("; ");
+            boolean ok = false;
+            if (stats != null) stats[0]++;
             try {
                 switch (type) {
                     case "open_app":
                         if (!txt.isEmpty()) {
-                            if (!a.openAppByName(txt)) a.clickNodeByQuery(txt);
-                            openedApp = true;
-                            SystemClock.sleep(500);
+                            ok = a.openAppByName(txt) || a.clickNodeByQuery(txt);
+                            if (ok) openedApp = true;
+                            SystemClock.sleep(ok ? 480 : 120);
                         }
                         break;
                     case "click_text":
                         if (!txt.isEmpty()) {
-                            a.clickNodeByQuery(txt);
-                            SystemClock.sleep(280);
+                            ok = a.clickNodeByQuery(txt);
+                            SystemClock.sleep(ok ? 240 : 100);
                         }
                         break;
                     case "tap": {
                         float x = (float) act.optDouble("x", -1);
                         float y = (float) act.optDouble("y", -1);
                         if (x >= 0 && y >= 0) {
-                            a.tapNormalized(x, y);
-                            SystemClock.sleep(240);
+                            ok = a.tapNormalized(x, y);
+                            SystemClock.sleep(220);
                         }
                         break;
                     }
@@ -3707,8 +3746,8 @@ public class RiffBubbleService extends Service {
                         float x = (float) act.optDouble("x", -1);
                         float y = (float) act.optDouble("y", -1);
                         if (x >= 0 && y >= 0) {
-                            a.doubleTapNormalized(x, y);
-                            SystemClock.sleep(260);
+                            ok = a.doubleTapNormalized(x, y);
+                            SystemClock.sleep(240);
                         }
                         break;
                     }
@@ -3716,8 +3755,8 @@ public class RiffBubbleService extends Service {
                         float x = (float) act.optDouble("x", -1);
                         float y = (float) act.optDouble("y", -1);
                         if (x >= 0 && y >= 0) {
-                            a.longPressNormalized(x, y);
-                            SystemClock.sleep(260);
+                            ok = a.longPressNormalized(x, y);
+                            SystemClock.sleep(240);
                         }
                         break;
                     }
@@ -3727,101 +3766,105 @@ public class RiffBubbleService extends Service {
                         float x2 = (float) act.optDouble("x2", -1);
                         float y2 = (float) act.optDouble("y2", -1);
                         if (x1 >= 0 && y1 >= 0 && x2 >= 0 && y2 >= 0) {
-                            a.swipeNormalized(x1, y1, x2, y2);
-                            SystemClock.sleep(240);
+                            ok = a.swipeNormalized(x1, y1, x2, y2);
+                            SystemClock.sleep(220);
                         }
                         break;
                     }
                     case "draw_path":
                         if (!txt.isEmpty()) {
-                            a.drawPathNormalized(txt);
-                            SystemClock.sleep(260);
+                            ok = a.drawPathNormalized(txt);
+                            SystemClock.sleep(240);
                         }
                         break;
                     case "scroll":
-                        a.performVerticalSwipe(!"up".equals(dir));
-                        SystemClock.sleep(180);
+                        ok = a.performVerticalSwipe(!"up".equals(dir));
+                        SystemClock.sleep(160);
                         break;
                     case "swipe_left":
-                        a.performHorizontalSwipe(true);
-                        SystemClock.sleep(180);
+                        ok = a.performHorizontalSwipe(true);
+                        SystemClock.sleep(160);
                         break;
                     case "swipe_right":
-                        a.performHorizontalSwipe(false);
-                        SystemClock.sleep(180);
+                        ok = a.performHorizontalSwipe(false);
+                        SystemClock.sleep(160);
                         break;
                     case "search_in_app":
                         if (!txt.isEmpty()) {
-                            a.search(txt, RiffAccessibilityService.lastPackage, () -> seq == requestSeq && running);
-                            SystemClock.sleep(320);
+                            String res = a.search(txt, RiffAccessibilityService.lastPackage, () -> seq == requestSeq && running);
+                            ok = res != null && res.matches("^(Entered|Submitted).*");
+                            SystemClock.sleep(ok ? 280 : 120);
                         }
                         break;
                     case "web_search":
                         if (!txt.isEmpty()) {
-                            a.webSearch(txt);
-                            openedApp = true;
+                            ok = a.webSearch(txt);
+                            if (ok) openedApp = true;
                         }
                         break;
                     case "youtube_search":
                         if (!txt.isEmpty()) {
-                            a.searchYouTube(txt, false);
-                            openedApp = true;
+                            ok = a.searchYouTube(txt, false);
+                            if (ok) openedApp = true;
                         }
                         break;
                     case "play_spotify":
                         if (!txt.isEmpty()) {
-                            a.playOnSpotify(txt);
-                            openedApp = true;
+                            ok = a.playOnSpotify(txt);
+                            if (ok) openedApp = true;
                         }
                         break;
                     case "type":
                         if (!txt.isEmpty()) {
-                            a.typeText(txt, submit);
-                            SystemClock.sleep(220);
+                            ok = a.typeText(txt, submit) || a.typeIntoAnyBox(txt, submit);
+                            SystemClock.sleep(200);
                         }
                         break;
                     case "back":
-                        a.performBack();
-                        SystemClock.sleep(240);
+                        ok = a.performBack();
+                        SystemClock.sleep(220);
                         break;
                     case "home":
-                        a.performHome();
-                        openedApp = true;
-                        SystemClock.sleep(320);
+                        ok = a.performHome();
+                        if (ok) openedApp = true;
+                        SystemClock.sleep(280);
                         break;
                     case "volume_up":
-                        a.adjustVolume(true);
+                        ok = a.adjustVolume(true);
                         break;
                     case "volume_down":
-                        a.adjustVolume(false);
+                        ok = a.adjustVolume(false);
                         break;
                     case "mute":
-                        a.adjustMute(false);
+                        ok = a.adjustMute(false);
                         break;
                     case "unmute":
-                        a.adjustMute(true);
+                        ok = a.adjustMute(true);
                         break;
                     case "open_dialer":
                         if (!txt.isEmpty()) {
-                            a.dialNumber(txt);
-                            openedApp = true;
+                            ok = a.dialNumber(txt);
+                            if (ok) openedApp = true;
                         }
                         break;
                     case "skip_forward":
-                        a.doubleTapNormalized(820f, 340f);
+                        ok = a.doubleTapNormalized(820f, 340f);
                         SystemClock.sleep(160);
                         break;
                     case "skip_back":
-                        a.doubleTapNormalized(180f, 340f);
+                        ok = a.doubleTapNormalized(180f, 340f);
                         SystemClock.sleep(160);
                         break;
                     case "wait":
-                        SystemClock.sleep(650);
+                        SystemClock.sleep(500);
+                        ok = true;
                         break;
                     default:
                         break;
                 }
             } catch (Exception ignored) {}
+            if (ok && stats != null) stats[1]++;
+            stepLog.append(ok ? "=OK; " : "=FAILED; ");
         }
         return openedApp;
     }
@@ -4026,7 +4069,7 @@ public class RiffBubbleService extends Service {
                                 ? "Browser requested."
                                 : "No browser available.";
                     String res = a.openVerified(q);
-                    if (res.startsWith("No exact app match") && !a.home(pkg) && a.clickNodeByQuery(q)) {
+                    if (res.startsWith("Couldn’t open") && !a.home(pkg) && a.clickNodeByQuery(q)) {
                         return "Tapped " + q + ".";
                     }
                     return res;
@@ -4921,9 +4964,9 @@ public class RiffBubbleService extends Service {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(dp(2), dp(4), dp(2), dp(4));
         String[][] tools = new String[][] {
+            {HandsFreeService.active ? "🎙 Mic On" : "🎙 Listen", "voice"},
             {"⏱ 1m Timer", "timer"},
             {"⏳ Tracker", "tracker"},
-            {"👟 Steps", "steps"},
             {"🎬 Reels", "reels"}
         };
         for (String[] t : tools) {
@@ -4942,9 +4985,29 @@ public class RiffBubbleService extends Service {
             lp.rightMargin = dp(7);
             final String action = t[1];
             chip.setOnClickListener(v -> {
-                if ("timer".equals(action)) startFloatingTimer(60);
+                if ("voice".equals(action)) {
+                    if (HandsFreeService.active) {
+                        getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", false).apply();
+                        clearSpeech();
+                        stopService(new Intent(this, HandsFreeService.class));
+                        hideWorkingPill();
+                        showAssistantQuickTools();
+                    } else {
+                        getSharedPreferences("riff", MODE_PRIVATE).edit().putBoolean("voiceConsent3", true).apply();
+                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                                == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                && cachedCredits != 0 && running) {
+                            try {
+                                startForegroundService(new Intent(this, HandsFreeService.class).putExtra("conversation", true));
+                                closePanel();
+                                syncListenPill("Listening");
+                                return;
+                            } catch (RuntimeException ignored) {}
+                        }
+                        offerVoice(true);
+                    }
+                } else if ("timer".equals(action)) startFloatingTimer(60);
                 else if ("tracker".equals(action)) startTimeTracker();
-                else if ("steps".equals(action)) startStepCounter();
                 else if ("reels".equals(action)) handlePromptSend("start reel counter");
             });
             row.addView(chip, lp);
@@ -4988,20 +5051,11 @@ public class RiffBubbleService extends Service {
 
     private android.animation.ObjectAnimator rotation;
     private void spin(boolean on) {
-        if (!on || bubble == null || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            if (rotation != null) {
-                rotation.cancel();
-                rotation = null;
-                if (bubble != null) bubble.setRotation(0);
-            }
-            return;
+        if (rotation != null) {
+            rotation.cancel();
+            rotation = null;
         }
-        if (rotation != null) return;
-        rotation = android.animation.ObjectAnimator.ofFloat(bubble, View.ROTATION, 0f, 360f);
-        rotation.setDuration(1150);
-        rotation.setInterpolator(new android.view.animation.LinearInterpolator());
-        rotation.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        rotation.start();
+        if (bubble != null) bubble.setRotation(0);
     }
 
     private final Runnable loadingWatchdog = () -> {
@@ -5857,9 +5911,9 @@ public class RiffBubbleService extends Service {
                         && answerText != null
                         && !answerText.trim().isEmpty()
                         && !answerText.contains("\n")
-                        && answerText.trim().length() <= 54
+                        && answerText.trim().length() <= 72
                         && answerText.trim().matches(
-                                "(?i)^(done\\.?|tapped .*|clicked .*|opened .*|opening .*|launch requested .*|launched .*|requested .*|back requested\\.?|home requested\\.?|recent apps requested\\.?|scrolled .*|swiped .*|skipped .*|rewound .*|alarm set .*|timer started.*|step counter .*|selected the video tab\\.?|auto .* started\\.?|closing .*|closed .*|playing .*|paused .*|resumed .*|muted .*|unmuted .*|volume .*)$");
+                                "(?i)^(done\\.?|completed\\.?|finished\\.?|tapped .*|clicked .*|opened .*|opening .*|launch requested .*|launched .*|requested .*|searched .*|youtube search requested.*|spotify request sent.*|.* · (submitted|entered) .*|back requested\\.?|home requested\\.?|recent apps requested\\.?|scrolled .*|swiped .*|skipped .*|rewound .*|alarm set .*|timer started.*|selected the video tab\\.?|auto .* started\\.?|closing .*|closed .*|playing .*|paused .*|resumed .*|muted .*|unmuted .*|volume .*)$");
         if (isShortActionReceipt) {
             showQuickToastPill(answerText.trim());
             return;
@@ -5947,7 +6001,9 @@ public class RiffBubbleService extends Service {
                     .start();
         }
 
-        String safeAnswerText = (answerText == null || answerText.trim().isEmpty()) ? "Done." : answerText.trim();
+        String safeAnswerText = (answerText == null || answerText.trim().isEmpty())
+                ? "I couldn’t complete that automatically on this screen. Try opening the app first or giving one short step (like “open YouTube” or “scroll down”)."
+                : answerText.trim();
         TextView body = new TextView(this);
         body.setText(safeAnswerText);
         body.setTextSize(13);

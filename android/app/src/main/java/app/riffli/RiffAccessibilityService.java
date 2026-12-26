@@ -2235,7 +2235,7 @@ public class RiffAccessibilityService extends AccessibilityService {
     String openVerified(String name) {
         String target = APP_ALIASES.get(name);
         if (!openAppByName(name))
-            return "No exact app match for “" + name + "”. Use the app’s launcher name.";
+            return "Couldn’t open “" + name + "”. Make sure it’s installed and added in Riffli → Apps tab, then try again.";
         if (target != null) {
             for (int i = 0; i < 9; i++) {
                 AccessibilityNodeInfo top = getActiveAppRoot();
@@ -2299,16 +2299,31 @@ public class RiffAccessibilityService extends AccessibilityService {
         main.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
 
+        String qNorm = q.replaceAll("[^a-z0-9]", "");
+        String fuzzyPkg = null;
+        int fuzzyHits = 0;
         for (ResolveInfo ri : apps) {
-            String label = ri.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
-            String pkgLower = ri.activityInfo.packageName.toLowerCase(Locale.ROOT);
-            if (label.equals(q)) {
+            String label = ri.loadLabel(pm).toString().trim().toLowerCase(Locale.ROOT);
+            String lNorm = label.replaceAll("[^a-z0-9]", "");
+            if (label.equals(q) || (!qNorm.isEmpty() && lNorm.equals(qNorm))) {
                 Intent launch = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(launch);
                     return true;
                 }
+            }
+            if (qNorm.length() >= 3 && (lNorm.startsWith(qNorm) || lNorm.contains(qNorm) || qNorm.contains(lNorm))) {
+                fuzzyPkg = ri.activityInfo.packageName;
+                fuzzyHits++;
+            }
+        }
+        if (fuzzyHits == 1 && fuzzyPkg != null) {
+            Intent launch = pm.getLaunchIntentForPackage(fuzzyPkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
             }
         }
         return false;

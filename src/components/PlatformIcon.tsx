@@ -6,29 +6,38 @@ import { BriefcaseBusiness, Heart } from "lucide-react";
 import { PLATFORM_ICONS } from "@/lib/platform-icons";
 
 const CUSTOM_ICON_STORAGE = "riffli-custom-app-icons-v1";
+const memIconCache = new Map<string, string>();
 
 export function saveCustomAppIcon(appName: string, iconDataUrl: string): void {
-  if (typeof window === "undefined" || !iconDataUrl) return;
+  if (!appName || !iconDataUrl) return;
+  const key = appName.trim().toLowerCase();
+  memIconCache.set(key, iconDataUrl);
+  if (typeof window === "undefined") return;
   try {
     const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<
       string,
       string
     >;
-    map[appName.trim().toLowerCase()] = iconDataUrl;
+    map[key] = iconDataUrl;
     localStorage.setItem(CUSTOM_ICON_STORAGE, JSON.stringify(map));
   } catch {
-    /* A full device cache can still use the bundled icon. */
+    /* In-memory cache keeps the icon available even if localStorage is full. */
   }
 }
 
 export function getCustomAppIcon(appName: string): string | null {
+  const key = appName.trim().toLowerCase();
+  const inMem = memIconCache.get(key);
+  if (inMem) return inMem;
   if (typeof window === "undefined") return null;
   try {
     const map = JSON.parse(localStorage.getItem(CUSTOM_ICON_STORAGE) || "{}") as Record<
       string,
       string
     >;
-    return map[appName.trim().toLowerCase()] || null;
+    const found = map[key] || null;
+    if (found) memIconCache.set(key, found);
+    return found;
   } catch {
     return null;
   }
@@ -85,15 +94,17 @@ function getInitials(name: string): string {
 
 export function PlatformIcon({
   name,
+  packageName,
   className = "size-10",
 }: {
   name: string;
+  packageName?: string;
   className?: string;
 }) {
   const [broken, setBroken] = useState<string>();
   const [installed, setInstalled] = useState<{ name: string; icon: string } | null>(null);
   useEffect(() => {
-    const pkg = DEFAULT_PACKAGES[name];
+    const pkg = packageName || DEFAULT_PACKAGES[name];
     if (!isAndroidApp() || !pkg || pkg === "riffli.device.home") return;
     let active = true;
     if (!lookups.has(pkg))
@@ -111,7 +122,7 @@ export function PlatformIcon({
     return () => {
       active = false;
     };
-  }, [name]);
+  }, [name, packageName]);
   const cachedNativeIcon = installed?.name === name ? installed.icon : getCustomAppIcon(name);
   if (cachedNativeIcon && broken !== cachedNativeIcon) {
     return (
